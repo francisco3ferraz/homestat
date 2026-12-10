@@ -1,0 +1,67 @@
+# A generic home for the Homestat simulator.
+#
+# Each Device needs a name and an id: its stable MAC address as 12 lowercase
+# hex digits. Keep the id fixed, so restarting the simulator reuses the same
+# Device instead of creating a new one.
+#
+# A metric either names a default profile (temperature, humidity, motion, gas,
+# wetness) or defines itself in full. Any field next to `profile:` overrides it:
+#   key, name, unit, kind (numeric|boolean), interval (e.g. 30s)
+#   baseline (number, or true/false for boolean), noise (std dev), min, max
+#   pattern: {type: steady}
+#            {type: daily, amplitude: 2, peakHour: 15}     # numeric only
+#            {type: random, rate: 6, hold: 30s}            # boolean only: times/hour it leaves the baseline, each time for hold
+devices:
+  - id: 02a0c1000001
+    name: Living room
+    sensors:
+      - key: dht11
+        metrics:
+          - profile: temperature
+          - profile: humidity
+      - key: pir
+        metrics:
+          - profile: motion
+
+  - id: 02a0c1000002
+    name: Kitchen
+    sensors:
+      - key: dht11
+        metrics:
+          - profile: temperature
+            baseline: 22.5
+          - profile: humidity
+            baseline: 60
+      - key: mq2
+        metrics:
+          - profile: gas
+
+  - id: 02a0c1000003
+    name: Parents' bedroom
+    sensors:
+      - key: dht11
+        metrics:
+          - profile: temperature
+            baseline: 19.5
+            pattern: {type: daily, amplitude: 1.5, peakHour: 16}
+          - profile: humidity
+
+  - id: 02a0c1000004
+    name: Bathroom
+    sensors:
+      - key: dht11
+        metrics:
+          - profile: humidity
+            baseline: 70
+            noise: 3
+      - key: water
+        metrics:
+          - profile: wetness
+
+  - id: 02a0c1000005
+    name: Hallway
+    sensors:
+      - key: pir
+        metrics:
+          - profile: motion
+            pattern: {type: random, rate: 20, hold: 15s}
