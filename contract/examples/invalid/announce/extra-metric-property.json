@@ -1,0 +1,1 @@
+{"sensors":[{"key":"dht11","metrics":[{"key":"temperature","name":"Temperature","unit":"°C","kind":"numeric","interval":30,"min":0}]}]}

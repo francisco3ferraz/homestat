@@ -1,0 +1,18 @@
+{
+  "name": "Kitchen",
+  "sensors": [
+    {
+      "key": "dht11",
+      "metrics": [
+        { "key": "temperature", "name": "Temperature", "unit": "°C", "kind": "numeric", "interval": 30 },
+        { "key": "humidity", "name": "Humidity", "unit": "%", "kind": "numeric", "interval": 30 }
+      ]
+    },
+    {
+      "key": "mq2",
+      "metrics": [
+        { "key": "gas", "name": "Gas detected", "kind": "boolean", "interval": 60 }
+      ]
+    }
+  ]
+}

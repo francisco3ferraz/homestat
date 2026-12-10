@@ -1,0 +1,1 @@
+{"sensors":[{"metrics":[{"key":"motion","name":"Motion","kind":"boolean","interval":60}]}]}
