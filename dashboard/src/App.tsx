@@ -4,12 +4,13 @@ import { useHome } from './useHome'
 
 export default function App() {
   const home = useHome()
-  const { devices, rooms, error } = home
+  const { devices, rooms, live, error } = home
 
   return (
     <>
       <header className="topbar">
         <span className="brand">Homestat</span>
+        <span className={live ? 'badge online' : 'badge offline'}>{live ? 'Live' : 'Reconnecting…'}</span>
       </header>
       <main>
         {error && (

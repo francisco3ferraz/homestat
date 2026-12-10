@@ -31,6 +31,9 @@ body {
 }
 
 .topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   padding: 0.75rem 1.5rem;
   border-bottom: 1px solid var(--border);
   background: var(--card);
@@ -117,6 +120,22 @@ h2 {
 .sensor-key {
   font-family: ui-monospace, Consolas, monospace;
   min-width: 5rem;
+}
+
+.readings {
+  flex: 1;
+  margin: 0;
+}
+
+.readings div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.readings dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 h3 {

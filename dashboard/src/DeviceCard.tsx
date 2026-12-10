@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import type { Device, Room, SensorMetric } from './api/client'
+import type { Device, Reading, Room, SensorMetric } from './api/client'
 import type { Home } from './useHome'
 
 type Props = {
@@ -11,6 +11,7 @@ type Props = {
 export default function DeviceCard({ device, rooms, home }: Props) {
   const [renaming, setRenaming] = useState(false)
   const name = device.name ?? device.id
+  const readings = home.readings[device.id] ?? {}
 
   async function rename(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -40,7 +41,14 @@ export default function DeviceCard({ device, rooms, home }: Props) {
           {device.sensors.map((sensor) => (
             <li key={sensor.key}>
               <span className="sensor-key">{sensor.key}</span>
-              <span className="metrics">{sensor.metrics.map(describeMetric).join(', ')}</span>
+              <dl className="readings">
+                {sensor.metrics.map((metric) => (
+                  <div key={metric.key} title={describeTime(readings[metric.key])}>
+                    <dt>{metric.name}</dt>
+                    <dd>{formatValue(metric, readings[metric.key])}</dd>
+                  </div>
+                ))}
+              </dl>
             </li>
           ))}
         </ul>
@@ -80,8 +88,14 @@ export default function DeviceCard({ device, rooms, home }: Props) {
   )
 }
 
-function describeMetric(metric: SensorMetric) {
-  return metric.kind === 'numeric' ? `${metric.name} (${metric.unit})` : `${metric.name} (yes/no)`
+function formatValue(metric: SensorMetric, reading: Reading | undefined) {
+  if (reading === undefined) return 'No Readings yet'
+  if (typeof reading.value === 'boolean') return reading.value ? 'Yes' : 'No'
+  return `${reading.value.toLocaleString(undefined, { maximumFractionDigits: 2 })} ${metric.unit ?? ''}`.trim()
+}
+
+function describeTime(reading: Reading | undefined) {
+  return reading && `Taken ${new Date(reading.time).toLocaleString()}, received ${new Date(reading.receivedAt).toLocaleString()}`
 }
 
 function formatLastSeen(lastSeenAt: string | null) {
