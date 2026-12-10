@@ -1,0 +1,67 @@
+# docker compose up -d --build                      the platform
+# docker compose --profile simulator up -d --build  the platform plus a simulated home
+#
+# The passwords below have development defaults; set them in the environment (or
+# an .env file next to this one) for a real home.
+
+name: homestat
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    entrypoint: ["/bin/sh", "/mosquitto/config/entrypoint.sh"]
+    environment:
+      MQTT_DEVICE_PASSWORD: ${MQTT_DEVICE_PASSWORD:-homestat-device}
+      MQTT_BACKEND_PASSWORD: ${MQTT_BACKEND_PASSWORD:-homestat-backend}
+    volumes:
+      - ./deploy/mosquitto:/mosquitto/config:ro
+      - mosquitto-data:/mosquitto/data
+    ports:
+      - "1883:1883"
+
+  timescaledb:
+    image: timescale/timescaledb:latest-pg17
+    environment:
+      POSTGRES_DB: homestat
+      POSTGRES_USER: homestat
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-homestat}
+    volumes:
+      - timescaledb-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "homestat", "-d", "homestat"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      ConnectionStrings__homestat: Host=timescaledb;Database=homestat;Username=homestat;Password=${POSTGRES_PASSWORD:-homestat}
+      Mqtt__Host: mosquitto
+      Mqtt__Username: backend
+      Mqtt__Password: ${MQTT_BACKEND_PASSWORD:-homestat-backend}
+    ports:
+      - "8080:8080"
+    depends_on:
+      mosquitto:
+        condition: service_started
+      timescaledb:
+        condition: service_healthy
+
+  simulator:
+    profiles: [simulator]
+    build:
+      context: .
+      dockerfile: simulator/Dockerfile
+    environment:
+      SIM_BROKER_URL: tcp://mosquitto:1883
+      SIM_DEVICE_USERNAME: device
+      SIM_DEVICE_PASSWORD: ${MQTT_DEVICE_PASSWORD:-homestat-device}
+    depends_on:
+      - mosquitto
+
+volumes:
+  mosquitto-data:
+  timescaledb-data:

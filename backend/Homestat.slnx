@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Homestat.Api/Homestat.Api.csproj" />
+    <Project Path="src/Homestat.AppHost/Homestat.AppHost.csproj" />
+    <Project Path="src/Homestat.ServiceDefaults/Homestat.ServiceDefaults.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Homestat.Api.Tests/Homestat.Api.Tests.csproj" />
+  </Folder>
+</Solution>
