@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Dapper;
 using Homestat.Api.Contract;
 using Homestat.Api.Live;
@@ -7,7 +8,9 @@ namespace Homestat.Api.Devices;
 
 public sealed class DeviceRegistry(NpgsqlDataSource db, LiveEvents events)
 {
-    public async Task RecordAnnounceAsync(string id, AnnounceMessage announce, DateTimeOffset now, DateTimeOffset? seenAt)
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _changing = new();
+
+    public Task RecordAnnounceAsync(string id, AnnounceMessage announce, DateTimeOffset now, DateTimeOffset? seenAt) => OneChangeAtATimeAsync(id, async () =>
     {
         await using var conn = await db.OpenConnectionAsync();
         await using var tx = await conn.BeginTransactionAsync();
@@ -41,9 +44,9 @@ public sealed class DeviceRegistry(NpgsqlDataSource db, LiveEvents events)
             })), tx);
         await tx.CommitAsync();
         await PublishAsync(wasDiscovered ? LiveEventTypes.DeviceChanged : LiveEventTypes.DeviceDiscovered, id);
-    }
+    });
 
-    public async Task RecordStatusAsync(string id, bool online, DateTimeOffset? seenAt)
+    public Task RecordStatusAsync(string id, bool online, DateTimeOffset? seenAt) => OneChangeAtATimeAsync(id, async () =>
     {
         await using var conn = await db.OpenConnectionAsync();
         await using var tx = await conn.BeginTransactionAsync();
@@ -60,8 +63,8 @@ public sealed class DeviceRegistry(NpgsqlDataSource db, LiveEvents events)
         if (wasOnline != online)
             await PublishAsync(online ? LiveEventTypes.DeviceOnline : LiveEventTypes.DeviceOffline, id);
         else if (seenAt is not null)
-            await PublishChangedAsync(id);
-    }
+            await PublishAsync(LiveEventTypes.DeviceChanged, id);
+    });
 
     public async Task RecordSeenAsync(string id, DateTimeOffset seenAt)
     {
@@ -72,7 +75,7 @@ public sealed class DeviceRegistry(NpgsqlDataSource db, LiveEvents events)
             """, new { id, seenAt });
     }
 
-    public async Task<PlaceResult> PlaceAsync(string id, Guid roomId)
+    public Task<PlaceResult> PlaceAsync(string id, Guid roomId) => OneChangeAtATimeAsync(id, async () =>
     {
         await using var conn = await db.OpenConnectionAsync();
         try
@@ -81,36 +84,36 @@ public sealed class DeviceRegistry(NpgsqlDataSource db, LiveEvents events)
                 "update devices set room_id = @roomId where id = @id and discovered_at is not null", new { id, roomId });
             if (placed == 0)
                 return PlaceResult.NoSuchDevice;
-            await PublishChangedAsync(id);
+            await PublishAsync(LiveEventTypes.DeviceChanged, id);
             return PlaceResult.Placed;
         }
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation)
         {
             return PlaceResult.NoSuchRoom;
         }
-    }
+    });
 
     /// <returns>False when there is no such Device.</returns>
-    public async Task<bool> UnplaceAsync(string id)
+    public Task<bool> UnplaceAsync(string id) => OneChangeAtATimeAsync(id, async () =>
     {
         await using var conn = await db.OpenConnectionAsync();
         if (await conn.ExecuteAsync("update devices set room_id = null where id = @id and discovered_at is not null", new { id }) == 0)
             return false;
-        await PublishChangedAsync(id);
+        await PublishAsync(LiveEventTypes.DeviceChanged, id);
         return true;
-    }
+    });
 
     /// <param name="friendlyName">Null to go back to the name the Device announces.</param>
     /// <returns>False when there is no such Device.</returns>
-    public async Task<bool> RenameAsync(string id, string? friendlyName)
+    public Task<bool> RenameAsync(string id, string? friendlyName) => OneChangeAtATimeAsync(id, async () =>
     {
         await using var conn = await db.OpenConnectionAsync();
         if (await conn.ExecuteAsync(
                 "update devices set friendly_name = @friendlyName where id = @id and discovered_at is not null", new { id, friendlyName }) == 0)
             return false;
-        await PublishChangedAsync(id);
+        await PublishAsync(LiveEventTypes.DeviceChanged, id);
         return true;
-    }
+    });
 
     public async Task<bool> IsDiscoveredAsync(string id)
     {
@@ -120,7 +123,7 @@ public sealed class DeviceRegistry(NpgsqlDataSource db, LiveEvents events)
 
     /// <summary>Removes a Device's Room, name and Sensors and stops listing it. It comes back as a new Unassigned Device when it announces again.</summary>
     /// <returns>False when there is no such Device.</returns>
-    public async Task<bool> ForgetAsync(string id)
+    public Task<bool> ForgetAsync(string id) => OneChangeAtATimeAsync(id, async () =>
     {
         await using var conn = await db.OpenConnectionAsync();
         await using var tx = await conn.BeginTransactionAsync();
@@ -135,12 +138,36 @@ public sealed class DeviceRegistry(NpgsqlDataSource db, LiveEvents events)
         await tx.CommitAsync();
         events.Publish(LiveEventTypes.DeviceForgotten, new ForgottenDevice(id));
         return true;
-    }
+    });
 
     public Task<IReadOnlyList<Device>> ListAsync() => QueryAsync(null);
 
     /// <summary>Tells the event stream about a change to a Device made outside the registry, such as its Room being deleted.</summary>
-    public Task PublishChangedAsync(string id) => PublishAsync(LiveEventTypes.DeviceChanged, id);
+    public Task PublishChangedAsync(string id) => OneChangeAtATimeAsync(id, () => PublishAsync(LiveEventTypes.DeviceChanged, id));
+
+    // Each change to a Device and the event announcing it run one at a time. Otherwise two changes could
+    // each read the Device back and publish in the opposite order to their writes, leaving the stream's
+    // last word on the Device out of date.
+    private async Task<T> OneChangeAtATimeAsync<T>(string id, Func<Task<T>> change)
+    {
+        var gate = _changing.GetOrAdd(id, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync();
+        try
+        {
+            return await change();
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private Task OneChangeAtATimeAsync(string id, Func<Task> change) =>
+        OneChangeAtATimeAsync(id, async () =>
+        {
+            await change();
+            return true;
+        });
 
     // Every change to a discovered Device goes out on the event stream with the Device as it now is.
     private async Task PublishAsync(string type, string id)

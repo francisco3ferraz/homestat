@@ -158,6 +158,22 @@ public sealed class EventStreamTests(Infrastructure infra)
     }
 
     [Fact]
+    public async Task After_concurrent_changes_the_last_event_about_a_device_matches_it()
+    {
+        await using var app = await HomestatApp.StartAsync(infra);
+        await using var device = await app.AnnouncedDeviceAsync(Announce);
+        await using var events = await app.OpenEventsAsync();
+
+        var renames = await Task.WhenAll(Enumerable.Range(1, 20).Select(i => app.RenameDeviceAsync(device.Id, $"Name {i}")));
+        Assert.All(renames, r => r.EnsureSuccessStatusCode());
+
+        await Eventually.Get(() => Task.FromResult(events.About(device.Id).Count(e => e.Type == "device-changed") == 20 ? "" : null),
+            "an event for each rename");
+        var final = (await app.GetDeviceAsync(device.Id))!.Name;
+        Assert.Equal(final, events.About(device.Id).Last().As<DeviceView>().Name);
+    }
+
+    [Fact]
     public async Task Deleting_a_room_changes_its_devices_on_the_stream()
     {
         await using var app = await HomestatApp.StartAsync(infra);
