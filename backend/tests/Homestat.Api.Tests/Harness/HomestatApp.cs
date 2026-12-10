@@ -1,0 +1,87 @@
+using System.Net.Http.Json;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Time.Testing;
+
+namespace Homestat.Api.Tests.Harness;
+
+// The backend as a black box: tests drive it over MQTT and read it over REST.
+// The clock is swapped for a controllable one, and logs are recorded so a test
+// can see that a message was dropped.
+public sealed class HomestatApp : WebApplicationFactory<Program>
+{
+    public static readonly DateTimeOffset Start = new(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
+
+    private readonly Infrastructure _infra;
+    private readonly string _connectionString;
+
+    public FakeTimeProvider Clock { get; } = new(Start);
+    public LogRecorder Logs { get; } = new();
+    public HttpClient Api { get; private set; } = null!;
+
+    private HomestatApp(Infrastructure infra, string connectionString)
+    {
+        _infra = infra;
+        _connectionString = connectionString;
+    }
+
+    public static async Task<HomestatApp> StartAsync(Infrastructure infra)
+    {
+        var app = new HomestatApp(infra, await infra.CreateDatabaseAsync());
+        app.Api = app.CreateClient();
+        await app.WaitUntilHealthyAsync();
+        return app;
+    }
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseSetting("ConnectionStrings:homestat", _connectionString);
+        builder.UseSetting("Mqtt:Host", _infra.MqttHost);
+        builder.UseSetting("Mqtt:Port", _infra.MqttPort.ToString());
+        builder.UseSetting("Mqtt:Username", "backend");
+        builder.UseSetting("Mqtt:Password", Infrastructure.BackendPassword);
+        builder.UseSetting("Mqtt:ClientId", "homestat-test-" + Guid.NewGuid().ToString("N"));
+        builder.ConfigureTestServices(services =>
+        {
+            services.AddSingleton<TimeProvider>(Clock);
+            services.AddSingleton<ILoggerProvider>(Logs);
+        });
+    }
+
+    public FakeDevice Device() => _infra.Device();
+
+    public async Task<List<DeviceView>> GetDevicesAsync() =>
+        (await Api.GetFromJsonAsync<List<DeviceView>>("/api/devices"))!;
+
+    public async Task<DeviceView?> GetDeviceAsync(string id) =>
+        (await GetDevicesAsync()).SingleOrDefault(d => d.Id == id);
+
+    public Task<DeviceView> WaitForDeviceAsync(string id, Func<DeviceView, bool>? until = null) =>
+        Eventually.Get(async () =>
+        {
+            var device = await GetDeviceAsync(id);
+            return device is not null && (until is null || until(device)) ? device : null;
+        }, $"device {id}");
+
+    private Task WaitUntilHealthyAsync() =>
+        Eventually.Get(async () =>
+        {
+            var response = await Api.GetAsync("/health");
+            return response.IsSuccessStatusCode ? response : null;
+        }, "a healthy backend");
+
+    public override async ValueTask DisposeAsync()
+    {
+        Api.Dispose();
+        await base.DisposeAsync();
+    }
+}
+
+public record DeviceView(string Id, string? Name, bool Online, DateTimeOffset? LastSeenAt, List<SensorView> Sensors);
+
+public record SensorView(string Key, List<MetricView> Metrics);
+
+public record MetricView(string Key, string Name, string? Unit, string Kind, int IntervalSeconds);
