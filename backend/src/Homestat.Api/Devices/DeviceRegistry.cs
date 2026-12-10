@@ -11,9 +11,9 @@ public sealed class DeviceRegistry(NpgsqlDataSource db)
         await using var conn = await db.OpenConnectionAsync();
         await using var tx = await conn.BeginTransactionAsync();
         await conn.ExecuteAsync("""
-            insert into devices (id, name, discovered_at, last_seen_at) values (@id, @name, @now, @seenAt)
+            insert into devices (id, announced_name, discovered_at, last_seen_at) values (@id, @name, @now, @seenAt)
             on conflict (id) do update set
-                name = excluded.name,
+                announced_name = excluded.announced_name,
                 discovered_at = coalesce(devices.discovered_at, excluded.discovered_at),
                 last_seen_at = coalesce(excluded.last_seen_at, devices.last_seen_at)
             """, new { id, name = announce.Name, now, seenAt }, tx);
@@ -59,11 +59,43 @@ public sealed class DeviceRegistry(NpgsqlDataSource db)
             """, new { id, seenAt });
     }
 
+    public async Task<PlaceResult> PlaceAsync(string id, Guid roomId)
+    {
+        await using var conn = await db.OpenConnectionAsync();
+        try
+        {
+            var placed = await conn.ExecuteAsync(
+                "update devices set room_id = @roomId where id = @id and discovered_at is not null", new { id, roomId });
+            return placed > 0 ? PlaceResult.Placed : PlaceResult.NoSuchDevice;
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+        {
+            return PlaceResult.NoSuchRoom;
+        }
+    }
+
+    /// <returns>False when there is no such Device.</returns>
+    public async Task<bool> UnplaceAsync(string id)
+    {
+        await using var conn = await db.OpenConnectionAsync();
+        return await conn.ExecuteAsync(
+            "update devices set room_id = null where id = @id and discovered_at is not null", new { id }) > 0;
+    }
+
+    /// <param name="friendlyName">Null to go back to the name the Device announces.</param>
+    /// <returns>False when there is no such Device.</returns>
+    public async Task<bool> RenameAsync(string id, string? friendlyName)
+    {
+        await using var conn = await db.OpenConnectionAsync();
+        return await conn.ExecuteAsync(
+            "update devices set friendly_name = @friendlyName where id = @id and discovered_at is not null", new { id, friendlyName }) > 0;
+    }
+
     public async Task<IReadOnlyList<Device>> ListAsync()
     {
         await using var conn = await db.OpenConnectionAsync();
         var devices = await conn.QueryAsync<DeviceRow>("""
-            select id, name, online, last_seen_at as LastSeenAt from devices
+            select id, coalesce(friendly_name, announced_name) as name, room_id as RoomId, online, last_seen_at as LastSeenAt from devices
             where discovered_at is not null
             order by discovered_at, id
             """);
@@ -75,10 +107,17 @@ public sealed class DeviceRegistry(NpgsqlDataSource db)
             """)).ToLookup(m => (m.DeviceId, m.SensorKey));
 
         return devices.Select(d => new Device(
-            d.Id, d.Name, d.Online, AsUtc(d.LastSeenAt),
+            d.Id, d.Name, d.RoomId, d.Online, AsUtc(d.LastSeenAt),
             sensors[d.Id].Select(s => new Sensor(s.Key,
                 metrics[(d.Id, s.Key)].Select(m => new SensorMetric(m.Key, m.Name, m.Unit, KindFromDb(m.Kind), m.IntervalSeconds)).ToList())).ToList()
         )).ToList();
+    }
+
+    public enum PlaceResult
+    {
+        Placed,
+        NoSuchDevice,
+        NoSuchRoom,
     }
 
     private static string KindToDb(MetricKind kind) => kind.ToString().ToLowerInvariant();
@@ -88,7 +127,7 @@ public sealed class DeviceRegistry(NpgsqlDataSource db)
     private static DateTimeOffset? AsUtc(DateTime? value) =>
         value is { } v ? new DateTimeOffset(DateTime.SpecifyKind(v, DateTimeKind.Utc)) : null;
 
-    private sealed record DeviceRow(string Id, string? Name, bool Online, DateTime? LastSeenAt);
+    private sealed record DeviceRow(string Id, string? Name, Guid? RoomId, bool Online, DateTime? LastSeenAt);
 
     private sealed record SensorRow(string DeviceId, string Key);
 

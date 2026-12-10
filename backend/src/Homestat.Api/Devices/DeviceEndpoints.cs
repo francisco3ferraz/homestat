@@ -1,13 +1,44 @@
+using Microsoft.AspNetCore.Http.HttpResults;
+
 namespace Homestat.Api.Devices;
 
 public static class DeviceEndpoints
 {
     public static IEndpointRouteBuilder MapDeviceEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/devices", (DeviceRegistry registry) => registry.ListAsync())
-            .WithTags("Devices")
+        var devices = app.MapGroup("/api/devices").WithTags("Devices");
+
+        devices.MapGet("/", (DeviceRegistry registry) => registry.ListAsync())
             .WithName("ListDevices")
-            .WithSummary("Lists every discovered Device with its Sensors, Metrics, online state and last-seen time.");
+            .WithSummary("Lists every discovered Device with its Room, Sensors, Metrics, online state and last-seen time.");
+
+        devices.MapPut("/{id}/room", async Task<Results<NoContent, NotFound, ValidationProblem>> (string id, PlaceDeviceRequest request, DeviceRegistry registry) =>
+                await registry.PlaceAsync(id, request.RoomId) switch
+                {
+                    DeviceRegistry.PlaceResult.Placed => TypedResults.NoContent(),
+                    DeviceRegistry.PlaceResult.NoSuchRoom => TypedResults.ValidationProblem(
+                        new Dictionary<string, string[]> { ["roomId"] = ["There is no such Room."] }),
+                    _ => TypedResults.NotFound(),
+                })
+            .WithName("PlaceDevice")
+            .WithSummary("Places a Device in a Room, moving it out of any Room it was in.");
+
+        devices.MapDelete("/{id}/room", async Task<Results<NoContent, NotFound>> (string id, DeviceRegistry registry) =>
+                await registry.UnplaceAsync(id) ? TypedResults.NoContent() : TypedResults.NotFound())
+            .WithName("UnplaceDevice")
+            .WithSummary("Takes a Device out of its Room, making it an Unassigned Device.");
+
+        devices.MapPut("/{id}/name", async Task<Results<NoContent, NotFound>> (string id, RenameDeviceRequest request, DeviceRegistry registry) =>
+                await registry.RenameAsync(id, string.IsNullOrWhiteSpace(request.Name) ? null : request.Name.Trim())
+                    ? TypedResults.NoContent()
+                    : TypedResults.NotFound())
+            .WithName("RenameDevice")
+            .WithSummary("Gives a Device a friendly name that its announces won't overwrite. An empty name goes back to the name the Device announces.");
+
         return app;
     }
 }
+
+public sealed record PlaceDeviceRequest(Guid RoomId);
+
+public sealed record RenameDeviceRequest(string? Name);

@@ -35,7 +35,7 @@ public sealed class Infrastructure : IAsyncLifetime
     public async ValueTask InitializeAsync() =>
         await Task.WhenAll(_postgres.StartAsync(), _mosquitto.StartAsync());
 
-    public FakeDevice Device() => new(FakeDevice.NewId(), MqttHost, MqttPort, DevicePassword);
+    public FakeDevice Device(string? id = null) => new(id ?? FakeDevice.NewId(), MqttHost, MqttPort, DevicePassword);
 
     public async Task<string> CreateDatabaseAsync()
     {

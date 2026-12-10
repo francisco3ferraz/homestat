@@ -51,7 +51,8 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
         });
     }
 
-    public FakeDevice Device() => _infra.Device();
+    // Pass an ID to reconnect as a Device seen before, as a rebooted board does.
+    public FakeDevice Device(string? id = null) => _infra.Device(id);
 
     public async Task<List<DeviceView>> GetDevicesAsync() =>
         (await Api.GetFromJsonAsync<List<DeviceView>>("/api/devices"))!;
@@ -65,6 +66,28 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
             var device = await GetDeviceAsync(id);
             return device is not null && (until is null || until(device)) ? device : null;
         }, $"device {id}");
+
+    public async Task<List<RoomView>> GetRoomsAsync() =>
+        (await Api.GetFromJsonAsync<List<RoomView>>("/api/rooms"))!;
+
+    public async Task<RoomView> CreateRoomAsync(string name)
+    {
+        var response = await PostRoomAsync(name);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<RoomView>())!;
+    }
+
+    public Task<HttpResponseMessage> PostRoomAsync(string name) => Api.PostAsJsonAsync("/api/rooms", new { name });
+
+    public Task<HttpResponseMessage> RenameRoomAsync(Guid id, string name) => Api.PutAsJsonAsync($"/api/rooms/{id}", new { name });
+
+    public Task<HttpResponseMessage> DeleteRoomAsync(Guid id) => Api.DeleteAsync($"/api/rooms/{id}");
+
+    public Task<HttpResponseMessage> PlaceDeviceAsync(string id, Guid roomId) => Api.PutAsJsonAsync($"/api/devices/{id}/room", new { roomId });
+
+    public Task<HttpResponseMessage> UnplaceDeviceAsync(string id) => Api.DeleteAsync($"/api/devices/{id}/room");
+
+    public Task<HttpResponseMessage> RenameDeviceAsync(string id, string? name) => Api.PutAsJsonAsync($"/api/devices/{id}/name", new { name });
 
     private Task WaitUntilHealthyAsync() =>
         Eventually.Get(async () =>
@@ -80,7 +103,9 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
     }
 }
 
-public record DeviceView(string Id, string? Name, bool Online, DateTimeOffset? LastSeenAt, List<SensorView> Sensors);
+public record DeviceView(string Id, string? Name, Guid? RoomId, bool Online, DateTimeOffset? LastSeenAt, List<SensorView> Sensors);
+
+public record RoomView(Guid Id, string Name);
 
 public record SensorView(string Key, List<MetricView> Metrics);
 

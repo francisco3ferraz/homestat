@@ -2,7 +2,7 @@ using Homestat.Api.Contract;
 
 namespace Homestat.Api.Devices;
 
-public sealed record Device(string Id, string? Name, bool Online, DateTimeOffset? LastSeenAt, IReadOnlyList<Sensor> Sensors);
+public sealed record Device(string Id, string? Name, Guid? RoomId, bool Online, DateTimeOffset? LastSeenAt, IReadOnlyList<Sensor> Sensors);
 
 public sealed record Sensor(string Key, IReadOnlyList<SensorMetric> Metrics);
 
