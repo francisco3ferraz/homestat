@@ -1,0 +1,14 @@
+#!/bin/sh
+# Enforce one-line `type: msg` commit messages with no trailers.
+msg=$(grep -v '^#' "$1" | sed -e '/^[[:space:]]*$/d')
+lines=$(printf '%s\n' "$msg" | wc -l | tr -d ' ')
+
+if [ "$lines" -ne 1 ]; then
+  echo "commit-msg: message must be exactly one line (got $lines)." >&2
+  exit 1
+fi
+
+if ! printf '%s\n' "$msg" | grep -Eq '^(feat|fix|docs|chore|refactor|test|style|perf|build|ci|revert): .+'; then
+  echo "commit-msg: message must match 'type: msg', type one of feat|fix|docs|chore|refactor|test|style|perf|build|ci|revert." >&2
+  exit 1
+fi
