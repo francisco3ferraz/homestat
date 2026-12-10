@@ -4,3 +4,5 @@ pattern write homestat/devices/%c/#
 
 user backend
 topic read homestat/devices/#
+# Clears a forgotten Device's retained announce, so the broker can't replay it.
+topic write homestat/devices/+/announce

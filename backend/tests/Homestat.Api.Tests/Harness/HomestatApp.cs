@@ -37,9 +37,12 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
     }
 
     // A new backend on the same database, as after a restart: the broker replays its retained messages to it.
-    public async Task<HomestatApp> RestartAsync()
+    // whileDown runs between stopping the old backend and starting the new one.
+    public async Task<HomestatApp> RestartAsync(Func<Task>? whileDown = null)
     {
         await DisposeAsync();
+        if (whileDown is not null)
+            await whileDown();
         var app = new HomestatApp(_infra, _connectionString);
         app.Api = app.CreateClient();
         await app.WaitUntilHealthyAsync();

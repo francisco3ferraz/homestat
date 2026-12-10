@@ -15,12 +15,14 @@ public sealed class MqttIngestion(IOptions<MqttOptions> options, MessageRouter r
     private static readonly TimeSpan MaxRetry = TimeSpan.FromSeconds(30);
 
     private volatile bool _subscribed;
+    private IMqttClient? _client;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var mqtt = options.Value;
         var factory = new MqttClientFactory();
         using var client = factory.CreateMqttClient();
+        _client = client;
         var clientOptions = new MqttClientOptionsBuilder()
             .WithTcpServer(mqtt.Host, mqtt.Port)
             .WithClientId(mqtt.ClientId)
@@ -79,6 +81,31 @@ public sealed class MqttIngestion(IOptions<MqttOptions> options, MessageRouter r
         _subscribed = false;
         if (client.IsConnected)
             await client.DisconnectAsync();
+    }
+
+    /// <summary>
+    /// Deletes the announce the broker keeps for a Device, so it is not replayed when the backend next subscribes.
+    /// </summary>
+    /// <returns>False when the broker can't be reached.</returns>
+    public async Task<bool> ClearRetainedAnnounceAsync(string deviceId, CancellationToken cancellationToken)
+    {
+        if (_client is not { IsConnected: true } client)
+            return false;
+        // An empty retained message is how MQTT deletes a retained one.
+        var clear = new MqttApplicationMessageBuilder()
+            .WithTopic($"homestat/devices/{deviceId}/announce")
+            .WithRetainFlag()
+            .WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce)
+            .Build();
+        try
+        {
+            return (await client.PublishAsync(clear, cancellationToken)).IsSuccess;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            log.LogWarning(ex, "Couldn't clear the retained announce of Device {DeviceId}", deviceId);
+            return false;
+        }
     }
 
     public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default) =>

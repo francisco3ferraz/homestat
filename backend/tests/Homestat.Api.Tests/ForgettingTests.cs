@@ -69,6 +69,24 @@ public sealed class ForgettingTests(Infrastructure infra)
     }
 
     [Fact]
+    public async Task A_forgotten_device_that_reconnects_while_the_backend_is_down_comes_back()
+    {
+        var app = await HomestatApp.StartAsync(infra);
+        var id = FakeDevice.NewId();
+        await using (var device = app.Device(id))
+        {
+            await device.AnnounceAsync(Announce);
+            await app.WaitForDeviceAsync(id);
+        }
+        await app.ForgetDeviceAsync(id);
+
+        await using var reconnected = app.Device(id);
+        await using var restarted = await app.RestartAsync(() => reconnected.AnnounceAsync(Announce));
+
+        await restarted.WaitForDeviceAsync(id);
+    }
+
+    [Fact]
     public async Task A_forgotten_device_that_stayed_connected_comes_back_online_when_it_announces_again()
     {
         await using var app = await HomestatApp.StartAsync(infra);

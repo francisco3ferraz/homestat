@@ -32,7 +32,7 @@ On connect, a Device does three things in this order:
 
 ## Credentials
 
-All Devices share one MQTT username and password. The broker lets that credential publish only under `homestat/devices/`. The backend has its own credential.
+All Devices share one MQTT username and password. The broker lets that credential publish only under `homestat/devices/`. The backend has its own credential: it reads every Device topic, and may also publish on `homestat/devices/<id>/announce`. It uses that only to send an empty retained message when a Device is forgotten, which deletes the retained announce so the broker can't replay it. Subscribers must ignore empty messages.
 
 ## Golden examples
 

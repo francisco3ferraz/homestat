@@ -20,6 +20,9 @@ public sealed partial class MessageRouter(DeviceRegistry devices, TimeProvider c
             }
 
             var deviceId = match.Groups["id"].Value;
+            // An empty message is a retained message being deleted (the backend does this when a Device is forgotten), not the Device talking.
+            if (payload.Length == 0)
+                return;
             if (ContractValidator.Validate(kind, payload) is { } problem)
             {
                 log.LogWarning("Dropped invalid {Kind} from Device {DeviceId}: {Problem}", kind, deviceId, problem);
