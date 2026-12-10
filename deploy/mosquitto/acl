@@ -1,0 +1,6 @@
+# Every client may publish only under its own client ID, and a Device's client
+# ID is its Device ID. The shared device credential gets nothing else.
+pattern write homestat/devices/%c/#
+
+user backend
+topic read homestat/devices/#
