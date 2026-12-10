@@ -18,7 +18,7 @@ Single-context: one root `GLOSSARY.md` plus `docs/adr/`. See `docs/agents/domain
 
 ## Checks
 
-`scripts/check.sh` runs formatting, build, lint and tests for the Go modules, the backend and the dashboard. The backend tests need Docker running. The pre-commit hook runs it once a clone has `git config core.hooksPath .githooks`.
+`scripts/check.sh` runs formatting, build, lint and tests for the Go modules, the backend and the dashboard. The backend tests need Docker running. The pre-commit hook runs it once a clone has `git config core.hooksPath .githooks`. `scripts/e2e.sh` runs the Playwright tests against a throwaway Compose stack.
 
 Backend tests run from `backend/`, where `global.json` selects the test runner: `dotnet test --project tests/Homestat.Api.Tests -- --filter-class "*DiscoveryTests"` runs one class. New tests build on `tests/Homestat.Api.Tests/Harness`.
 

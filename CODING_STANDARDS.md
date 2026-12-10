@@ -21,12 +21,16 @@ Code, tests, API fields and UI text use the terms in `GLOSSARY.md` (Device, Sens
 The backend is tested as a black box, through `backend/tests/Homestat.Api.Tests/Harness`:
 
 - **In:** MQTT messages published by fake Devices, and REST calls.
-- **Out:** REST responses (later also the SSE stream and recorded Notifications).
+- **Out:** REST responses and the SSE stream (later also recorded Notifications).
 - **Swapped:** only the clock (`FakeTimeProvider`) and, later, a recording fake Notifier. The one approved exception is the log recorder: a test may wait for the backend's "Dropped invalid …" log line to know a message was dropped, because logging the drop is required behaviour.
 
 Flag tests that read database rows, call internal types directly, or swap other services. Expected values come from an independent source (a literal, a golden contract example), never recomputed the way the code computes them.
 
 Fake Devices behave like real firmware: the shared `device` credential, the Device ID as client ID, and the retain flags and QoS that `contract/README.md` gives each topic.
+
+## Live events
+
+The SSE stream and REST agree. Whatever an event announces, the matching REST call shows, and an event fires only when what REST shows has changed. Flag events for things REST hides (such as an undiscovered Device), events for echoes that change nothing, and changes REST shows that no event announces.
 
 ## Commits
 

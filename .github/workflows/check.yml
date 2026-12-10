@@ -31,19 +31,12 @@ jobs:
           node-version: 26
           cache: npm
           cache-dependency-path: dashboard/package-lock.json
-      - name: Start the platform with the simulator
-        run: |
-          docker compose --profile simulator up -d --build
-          timeout 120 sh -c 'until curl -sf localhost:8080/health; do sleep 2; done'
-      - name: Run Playwright
+      - name: Install Playwright
         working-directory: dashboard
         run: |
           npm ci
           npx playwright install --with-deps chromium
-          npx playwright test
-      - name: Show service logs
-        if: failure()
-        run: docker compose --profile simulator logs
+      - run: scripts/e2e.sh
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
