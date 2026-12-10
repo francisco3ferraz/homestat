@@ -61,7 +61,7 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
         });
     }
 
-    // Pass an ID to reconnect as a Device seen before, as a rebooted board does.
+    // Pass an ID to reconnect as a Device seen before, as a rebooted Device does.
     public FakeDevice Device(string? id = null) => _infra.Device(id);
 
     public async Task<List<DeviceView>> GetDevicesAsync() =>

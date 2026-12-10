@@ -63,7 +63,7 @@ export function useHome() {
         ? act(api.DELETE('/api/devices/{id}/room', { params: { path: { id } } }), 'unplace the Device')
         : act(api.PUT('/api/devices/{id}/room', { params: { path: { id } }, body: { roomId } }), 'place the Device'),
     renameDevice: (id: string, name: string) =>
-      act(api.PUT('/api/devices/{id}/name', { params: { path: { id } }, body: { name: name.trim() || null } }), 'rename the Device'),
+      act(api.PUT('/api/devices/{id}/name', { params: { path: { id } }, body: { name } }), 'rename the Device'),
     forgetDevice: (id: string) => act(api.DELETE('/api/devices/{id}', { params: { path: { id } } }), 'forget the Device'),
   }
 }

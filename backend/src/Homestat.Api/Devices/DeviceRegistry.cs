@@ -107,8 +107,14 @@ public sealed class DeviceRegistry(NpgsqlDataSource db)
     {
         await using var conn = await db.OpenConnectionAsync();
         await using var tx = await conn.BeginTransactionAsync();
-        if (await conn.ExecuteAsync("delete from devices where id = @id and discovered_at is not null", new { id }, tx) == 0)
+        // The row and its online state stay: a Device that is still connected won't say "online" again when it next announces.
+        var forgotten = await conn.ExecuteAsync("""
+            update devices set discovered_at = null, announced_name = null, friendly_name = null, room_id = null
+            where id = @id and discovered_at is not null
+            """, new { id }, tx);
+        if (forgotten == 0)
             return false;
+        await conn.ExecuteAsync("delete from sensors where device_id = @id", new { id }, tx);
         await conn.ExecuteAsync("insert into forgotten_devices (id) values (@id) on conflict do nothing", new { id }, tx);
         await tx.CommitAsync();
         return true;

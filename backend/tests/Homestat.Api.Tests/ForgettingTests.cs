@@ -69,6 +69,24 @@ public sealed class ForgettingTests(Infrastructure infra)
     }
 
     [Fact]
+    public async Task A_forgotten_device_that_stayed_connected_comes_back_online_when_it_announces_again()
+    {
+        await using var app = await HomestatApp.StartAsync(infra);
+        await using var device = app.Device();
+        await device.AnnounceAsync(Announce);
+        await device.StatusAsync("online");
+        await app.WaitForDeviceAsync(device.Id, d => d.Online);
+        await app.ForgetDeviceAsync(device.Id);
+
+        await device.AnnounceAsync("""
+            {"name":"Hallway","sensors":[{"key":"pir","metrics":[{"key":"motion","name":"Motion","kind":"boolean","interval":30}]}]}
+            """);
+
+        var found = await app.WaitForDeviceAsync(device.Id);
+        Assert.True(found.Online);
+    }
+
+    [Fact]
     public async Task Forgetting_an_unknown_device_is_not_found()
     {
         await using var app = await HomestatApp.StartAsync(infra);
