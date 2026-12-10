@@ -1,0 +1,96 @@
+using Dapper;
+using Homestat.Api.Contract;
+using Npgsql;
+
+namespace Homestat.Api.Devices;
+
+public sealed class DeviceRegistry(NpgsqlDataSource db)
+{
+    public async Task RecordAnnounceAsync(string id, AnnounceMessage announce, DateTimeOffset now, DateTimeOffset? seenAt)
+    {
+        await using var conn = await db.OpenConnectionAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        await conn.ExecuteAsync("""
+            insert into devices (id, name, discovered_at, last_seen_at) values (@id, @name, @now, @seenAt)
+            on conflict (id) do update set
+                name = excluded.name,
+                discovered_at = coalesce(devices.discovered_at, excluded.discovered_at),
+                last_seen_at = coalesce(excluded.last_seen_at, devices.last_seen_at)
+            """, new { id, name = announce.Name, now, seenAt }, tx);
+        await conn.ExecuteAsync("delete from sensors where device_id = @id", new { id }, tx);
+        await conn.ExecuteAsync(
+            "insert into sensors (device_id, key, position) values (@id, @key, @position)",
+            announce.Sensors.Select((s, i) => new { id, key = s.Key, position = i }), tx);
+        await conn.ExecuteAsync("""
+            insert into sensor_metrics (device_id, sensor_key, key, position, name, unit, kind, interval_seconds)
+            values (@id, @sensorKey, @key, @position, @name, @unit, @kind, @interval)
+            """,
+            announce.Sensors.SelectMany(s => s.Metrics.Select((m, i) => new
+            {
+                id,
+                sensorKey = s.Key,
+                key = m.Key,
+                position = i,
+                name = m.Name,
+                unit = m.Unit,
+                kind = KindToDb(m.Kind),
+                interval = m.Interval,
+            })), tx);
+        await tx.CommitAsync();
+    }
+
+    public async Task RecordStatusAsync(string id, bool online, DateTimeOffset? seenAt)
+    {
+        await using var conn = await db.OpenConnectionAsync();
+        await conn.ExecuteAsync("""
+            insert into devices (id, online, last_seen_at) values (@id, @online, @seenAt)
+            on conflict (id) do update set
+                online = excluded.online,
+                last_seen_at = coalesce(excluded.last_seen_at, devices.last_seen_at)
+            """, new { id, online, seenAt });
+    }
+
+    public async Task RecordSeenAsync(string id, DateTimeOffset seenAt)
+    {
+        await using var conn = await db.OpenConnectionAsync();
+        await conn.ExecuteAsync("""
+            insert into devices (id, last_seen_at) values (@id, @seenAt)
+            on conflict (id) do update set last_seen_at = excluded.last_seen_at
+            """, new { id, seenAt });
+    }
+
+    public async Task<IReadOnlyList<Device>> ListAsync()
+    {
+        await using var conn = await db.OpenConnectionAsync();
+        var devices = await conn.QueryAsync<DeviceRow>("""
+            select id, name, online, last_seen_at as LastSeenAt from devices
+            where discovered_at is not null
+            order by discovered_at, id
+            """);
+        var sensors = (await conn.QueryAsync<SensorRow>(
+            "select device_id as DeviceId, key from sensors order by position")).ToLookup(s => s.DeviceId);
+        var metrics = (await conn.QueryAsync<MetricRow>("""
+            select device_id as DeviceId, sensor_key as SensorKey, key, name, unit, kind, interval_seconds as IntervalSeconds
+            from sensor_metrics order by position
+            """)).ToLookup(m => (m.DeviceId, m.SensorKey));
+
+        return devices.Select(d => new Device(
+            d.Id, d.Name, d.Online, AsUtc(d.LastSeenAt),
+            sensors[d.Id].Select(s => new Sensor(s.Key,
+                metrics[(d.Id, s.Key)].Select(m => new SensorMetric(m.Key, m.Name, m.Unit, KindFromDb(m.Kind), m.IntervalSeconds)).ToList())).ToList()
+        )).ToList();
+    }
+
+    private static string KindToDb(MetricKind kind) => kind.ToString().ToLowerInvariant();
+
+    private static MetricKind KindFromDb(string kind) => Enum.Parse<MetricKind>(kind, ignoreCase: true);
+
+    private static DateTimeOffset? AsUtc(DateTime? value) =>
+        value is { } v ? new DateTimeOffset(DateTime.SpecifyKind(v, DateTimeKind.Utc)) : null;
+
+    private sealed record DeviceRow(string Id, string? Name, bool Online, DateTime? LastSeenAt);
+
+    private sealed record SensorRow(string DeviceId, string Key);
+
+    private sealed record MetricRow(string DeviceId, string SensorKey, string Key, string Name, string? Unit, string Kind, int IntervalSeconds);
+}
