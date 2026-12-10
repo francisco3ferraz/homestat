@@ -11,3 +11,11 @@ Uses the five default triage labels (`needs-triage`, `needs-info`, `ready-for-ag
 ### Domain docs
 
 Single-context: one root `GLOSSARY.md` plus `docs/adr/`. See `docs/agents/domain.md`.
+
+## MQTT contract
+
+`contract/README.md` is the source of truth for every MQTT topic and message. Read it before touching ingestion, the simulator or firmware.
+
+## Checks
+
+`scripts/check.sh` runs gofmt, vet and tests for every Go module. The pre-commit hook runs it once a clone has `git config core.hooksPath .githooks`.
