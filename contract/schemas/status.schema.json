@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://homestat.local/contract/status.schema.json",
+  "title": "Device status",
+  "description": "Published retained to homestat/devices/<id>/status: 'online' on connect, and registered as the MQTT last-will with 'offline'.",
+  "type": "object",
+  "properties": {
+    "state": { "enum": ["online", "offline"] }
+  },
+  "required": ["state"],
+  "additionalProperties": false
+}

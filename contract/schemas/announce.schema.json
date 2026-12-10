@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://homestat.local/contract/announce.schema.json",
+  "title": "Device announce",
+  "description": "Published retained to homestat/devices/<id>/announce on every connect and whenever the Device's Sensors change. The latest announce replaces the previous Sensor list. A Metric key appears at most once per Device.",
+  "type": "object",
+  "properties": {
+    "name": {
+      "description": "Default display name for the Device; the Admin may rename it.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "sensors": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/sensor" }
+    }
+  },
+  "required": ["sensors"],
+  "additionalProperties": false,
+  "$defs": {
+    "key": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$" },
+    "sensor": {
+      "type": "object",
+      "properties": {
+        "key": { "$ref": "#/$defs/key", "description": "Identifies the Sensor within its Device, e.g. 'dht11'." },
+        "metrics": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/metric" }
+        }
+      },
+      "required": ["key", "metrics"],
+      "additionalProperties": false
+    },
+    "metric": {
+      "type": "object",
+      "properties": {
+        "key": { "$ref": "#/$defs/key", "description": "Global Metric key shared across the home, e.g. 'temperature'." },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100, "description": "Default display name." },
+        "unit": { "type": "string", "minLength": 1, "maxLength": 16, "description": "Physical unit. Required for numeric Metrics, absent for boolean ones." },
+        "kind": { "enum": ["numeric", "boolean"] },
+        "interval": {
+          "description": "Reporting interval in seconds: the publish period for numeric Metrics, the heartbeat for boolean ones (which also publish on change).",
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": ["key", "name", "kind", "interval"],
+      "additionalProperties": false,
+      "if": { "properties": { "kind": { "const": "numeric" } } },
+      "then": { "required": ["unit"] },
+      "else": { "not": { "required": ["unit"] } }
+    }
+  }
+}

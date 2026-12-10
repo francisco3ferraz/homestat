@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://homestat.local/contract/readings.schema.json",
+  "title": "Device readings",
+  "description": "Published (not retained) to homestat/devices/<id>/readings. One message carries one or more Metric values, keyed by Metric key, taken at the Device's timestamp. Values are already normalized: physical units for numeric Metrics, true/false for boolean ones.",
+  "type": "object",
+  "properties": {
+    "ts": {
+      "description": "Device timestamp, Unix epoch milliseconds (UTC).",
+      "type": "integer",
+      "minimum": 0
+    },
+    "values": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/metricKey" },
+      "additionalProperties": { "type": ["number", "boolean"] }
+    }
+  },
+  "required": ["ts", "values"],
+  "additionalProperties": false,
+  "$defs": {
+    "metricKey": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$" }
+  }
+}
