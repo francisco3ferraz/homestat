@@ -40,19 +40,27 @@ public sealed class DeviceRegistry(NpgsqlDataSource db, LiveEvents events)
                 interval = m.Interval,
             })), tx);
         await tx.CommitAsync();
-        await PublishAsync(wasDiscovered ? "device-changed" : "device-discovered", id);
+        await PublishAsync(wasDiscovered ? LiveEventTypes.DeviceChanged : LiveEventTypes.DeviceDiscovered, id);
     }
 
     public async Task RecordStatusAsync(string id, bool online, DateTimeOffset? seenAt)
     {
         await using var conn = await db.OpenConnectionAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        var wasOnline = await conn.ExecuteScalarAsync<bool?>("select online from devices where id = @id for update", new { id }, tx);
         await conn.ExecuteAsync("""
             insert into devices (id, online, last_seen_at) values (@id, @online, @seenAt)
             on conflict (id) do update set
                 online = excluded.online,
                 last_seen_at = coalesce(excluded.last_seen_at, devices.last_seen_at)
-            """, new { id, online, seenAt });
-        await PublishAsync(online ? "device-online" : "device-offline", id);
+            """, new { id, online, seenAt }, tx);
+        await tx.CommitAsync();
+        // The broker replays the retained status whenever the backend subscribes, and a Device may repeat it;
+        // only a real switch is online or offline, and a repeat changes at most when it was last seen.
+        if (wasOnline != online)
+            await PublishAsync(online ? LiveEventTypes.DeviceOnline : LiveEventTypes.DeviceOffline, id);
+        else if (seenAt is not null)
+            await PublishChangedAsync(id);
     }
 
     public async Task RecordSeenAsync(string id, DateTimeOffset seenAt)
@@ -125,14 +133,14 @@ public sealed class DeviceRegistry(NpgsqlDataSource db, LiveEvents events)
             return false;
         await conn.ExecuteAsync("delete from sensors where device_id = @id", new { id }, tx);
         await tx.CommitAsync();
-        events.Publish("device-forgotten", new ForgottenDevice(id));
+        events.Publish(LiveEventTypes.DeviceForgotten, new ForgottenDevice(id));
         return true;
     }
 
     public Task<IReadOnlyList<Device>> ListAsync() => QueryAsync(null);
 
     /// <summary>Tells the event stream about a change to a Device made outside the registry, such as its Room being deleted.</summary>
-    public Task PublishChangedAsync(string id) => PublishAsync("device-changed", id);
+    public Task PublishChangedAsync(string id) => PublishAsync(LiveEventTypes.DeviceChanged, id);
 
     // Every change to a discovered Device goes out on the event stream with the Device as it now is.
     private async Task PublishAsync(string type, string id)

@@ -106,13 +106,7 @@ public sealed class ContractConformanceTests(SharedApp shared) : IClassFixture<S
         await App.WaitForDeviceAsync(device.Id, d => d.Online);
     }
 
-    private async Task<FakeDevice> AnnouncedDeviceAsync()
-    {
-        var device = App.Device();
-        await device.AnnounceAsync(Baseline);
-        await App.WaitForDeviceAsync(device.Id);
-        return device;
-    }
+    private Task<FakeDevice> AnnouncedDeviceAsync() => App.AnnouncedDeviceAsync(Baseline);
 
     private Task WaitForDropAsync(FakeDevice device, string kind) =>
         App.Logs.WaitForAsync(

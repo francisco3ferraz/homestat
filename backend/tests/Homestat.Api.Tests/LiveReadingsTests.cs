@@ -12,14 +12,14 @@ public sealed class LiveReadingsTests(Infrastructure infra)
           {"key":"pir","metrics":[{"key":"motion","name":"Motion","kind":"boolean","interval":60}]}]}
         """;
 
-    // 1796904000000 ms after the Unix epoch.
+    // The "ts" the Readings below carry, 1796904000000 ms, as a time.
     private static readonly DateTimeOffset DeviceTime = new(2026, 12, 10, 12, 0, 0, TimeSpan.Zero);
 
     [Fact]
     public async Task A_published_reading_becomes_the_devices_latest_reading()
     {
         await using var app = await HomestatApp.StartAsync(infra);
-        await using var device = await AnnouncedDeviceAsync(app);
+        await using var device = await app.AnnouncedDeviceAsync(Announce);
         app.Clock.SetUtcNow(HomestatApp.Start.AddMinutes(1));
 
         await device.ReadingsAsync("""{"ts":1796904000000,"values":{"temperature":21.5,"motion":true}}""");
@@ -36,7 +36,7 @@ public sealed class LiveReadingsTests(Infrastructure infra)
     public async Task The_latest_reading_is_the_one_received_last()
     {
         await using var app = await HomestatApp.StartAsync(infra);
-        await using var device = await AnnouncedDeviceAsync(app);
+        await using var device = await app.AnnouncedDeviceAsync(Announce);
 
         await device.ReadingsAsync("""{"ts":1796904000000,"values":{"temperature":21.5,"humidity":40}}""");
         await app.WaitForLatestReadingsAsync(device.Id, r => r.Count == 2);
@@ -52,7 +52,7 @@ public sealed class LiveReadingsTests(Infrastructure infra)
     public async Task A_published_reading_appears_on_the_event_stream()
     {
         await using var app = await HomestatApp.StartAsync(infra);
-        await using var device = await AnnouncedDeviceAsync(app);
+        await using var device = await app.AnnouncedDeviceAsync(Announce);
         await using var events = await app.OpenEventsAsync();
         app.Clock.SetUtcNow(HomestatApp.Start.AddMinutes(1));
 
@@ -65,13 +65,5 @@ public sealed class LiveReadingsTests(Infrastructure infra)
         Assert.Equal(21.5, reading.Value.GetDouble());
         Assert.Equal(DeviceTime, reading.Time);
         Assert.Equal(HomestatApp.Start.AddMinutes(1), reading.ReceivedAt);
-    }
-
-    private static async Task<FakeDevice> AnnouncedDeviceAsync(HomestatApp app)
-    {
-        var device = app.Device();
-        await device.AnnounceAsync(Announce);
-        await app.WaitForDeviceAsync(device.Id);
-        return device;
     }
 }

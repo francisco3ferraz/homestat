@@ -7,6 +7,6 @@ test('a simulated Device appears as Unassigned', async ({ page }) => {
   const livingRoom = unassigned.getByRole('listitem', { name: 'Living room' })
   await expect(livingRoom).toBeVisible({ timeout: 30_000 })
   await expect(livingRoom).toContainText('02a0c1000001')
-  await expect(livingRoom).toContainText('Temperature')
-  await expect(livingRoom).toContainText('Motion')
+  await expect(livingRoom).toContainText('Temperature (°C)')
+  await expect(livingRoom).toContainText('Motion (yes/no)')
 })

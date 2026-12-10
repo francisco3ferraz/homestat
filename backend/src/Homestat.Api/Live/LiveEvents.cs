@@ -13,11 +13,8 @@ namespace Homestat.Api.Live;
 /// </summary>
 public sealed class LiveEvents(IOptions<JsonOptions> json)
 {
-    /// <summary>Tells the client it may have missed events that can't be replayed, so it must reload what it shows.</summary>
-    public const string Resync = "resync";
-
-    private const int Kept = 10_000;
-    private const int MaxBehind = 1_000;
+    private const int KeptForReplay = 10_000;
+    private const int MaxQueuedPerClient = 1_000;
 
     // Event IDs restart when the backend does, so each run gets its own prefix: an ID from an
     // earlier run can't be mistaken for one from this run.
@@ -34,7 +31,7 @@ public sealed class LiveEvents(IOptions<JsonOptions> json)
         {
             var item = new SseItem<string>(payload, type) { EventId = Id(++_sequence) };
             _recent.Enqueue((_sequence, item));
-            if (_recent.Count > Kept)
+            if (_recent.Count > KeptForReplay)
                 _recent.Dequeue();
             foreach (var subscriber in _subscribers)
             {
@@ -46,15 +43,15 @@ public sealed class LiveEvents(IOptions<JsonOptions> json)
     }
 
     /// <param name="lastEventId">The ID of the last event the client saw, or null for a new client.</param>
-    /// <returns>The events after <paramref name="lastEventId"/>, or a <see cref="Resync"/> when they can't be replayed, then each new event as it happens.</returns>
+    /// <returns>The events after <paramref name="lastEventId"/>, or a <see cref="LiveEventTypes.Resync"/> when they can't be replayed, then each new event as it happens.</returns>
     public async IAsyncEnumerable<SseItem<string>> SubscribeAsync(string? lastEventId, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var channel = Channel.CreateBounded<SseItem<string>>(new BoundedChannelOptions(MaxBehind) { SingleReader = true });
+        var channel = Channel.CreateBounded<SseItem<string>>(new BoundedChannelOptions(MaxQueuedPerClient) { SingleReader = true });
         List<SseItem<string>> missed;
         lock (_lock)
         {
             missed = Missed(lastEventId)
-                ?? [new SseItem<string>("{}", Resync) { EventId = Id(_sequence) }];
+                ?? [new SseItem<string>("{}", LiveEventTypes.Resync) { EventId = Id(_sequence) }];
             _subscribers.Add(channel.Writer);
         }
 

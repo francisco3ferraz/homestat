@@ -12,7 +12,7 @@ public sealed class EventStreamTests(Infrastructure infra)
     public async Task Reconnecting_with_the_last_event_id_replays_only_the_events_missed()
     {
         await using var app = await HomestatApp.StartAsync(infra);
-        await using var device = await AnnouncedDeviceAsync(app);
+        await using var device = await app.AnnouncedDeviceAsync(Announce);
         string lastSeen;
         await using (var events = await app.OpenEventsAsync())
         {
@@ -44,7 +44,7 @@ public sealed class EventStreamTests(Infrastructure infra)
     public async Task A_new_client_is_told_to_resync_so_it_loads_the_home_and_carries_on_from_there()
     {
         await using var app = await HomestatApp.StartAsync(infra);
-        await using var device = await AnnouncedDeviceAsync(app);
+        await using var device = await app.AnnouncedDeviceAsync(Announce);
         string resyncId;
         await using (var events = await app.OpenEventsAsync())
             resyncId = (await events.WaitForAsync("resync")).Id!;
@@ -80,7 +80,7 @@ public sealed class EventStreamTests(Infrastructure infra)
     public async Task A_device_going_online_and_offline_is_on_the_stream()
     {
         await using var app = await HomestatApp.StartAsync(infra);
-        await using var device = await AnnouncedDeviceAsync(app);
+        await using var device = await app.AnnouncedDeviceAsync(Announce);
         await using var events = await app.OpenEventsAsync();
         app.Clock.SetUtcNow(HomestatApp.Start.AddMinutes(1));
 
@@ -109,10 +109,41 @@ public sealed class EventStreamTests(Infrastructure infra)
     }
 
     [Fact]
+    public async Task Repeating_the_same_status_is_a_change_not_another_online()
+    {
+        await using var app = await HomestatApp.StartAsync(infra);
+        await using var device = await app.AnnouncedDeviceAsync(Announce);
+        await using var events = await app.OpenEventsAsync();
+        await device.StatusAsync("online");
+        await events.WaitForAsync("device-online", device.Id);
+        app.Clock.SetUtcNow(HomestatApp.Start.AddMinutes(1));
+
+        await device.StatusAsync("online");
+
+        await events.WaitForAsync("device-changed", device.Id, e => e.As<DeviceView>().LastSeenAt == HomestatApp.Start.AddMinutes(1));
+        Assert.Single(events.About(device.Id), e => e.Type == "device-online");
+    }
+
+    [Fact]
+    public async Task Readings_from_a_device_that_hasnt_announced_arent_on_the_stream()
+    {
+        await using var app = await HomestatApp.StartAsync(infra);
+        await using var events = await app.OpenEventsAsync();
+        await using var stranger = app.Device();
+        await using var device = await app.AnnouncedDeviceAsync(Announce);
+
+        await stranger.ReadingsAsync("""{"ts":1796904000000,"values":{"temperature":20}}""");
+        await device.ReadingsAsync("""{"ts":1796904000000,"values":{"temperature":21}}""");
+
+        await events.WaitForAsync("readings-received", device.Id);
+        Assert.Empty(events.About(stranger.Id));
+    }
+
+    [Fact]
     public async Task Placing_and_renaming_a_device_through_the_api_is_on_the_stream()
     {
         await using var app = await HomestatApp.StartAsync(infra);
-        await using var device = await AnnouncedDeviceAsync(app);
+        await using var device = await app.AnnouncedDeviceAsync(Announce);
         var kitchen = await app.CreateRoomAsync("Kitchen");
         await using var events = await app.OpenEventsAsync();
 
@@ -130,7 +161,7 @@ public sealed class EventStreamTests(Infrastructure infra)
     public async Task Deleting_a_room_changes_its_devices_on_the_stream()
     {
         await using var app = await HomestatApp.StartAsync(infra);
-        await using var device = await AnnouncedDeviceAsync(app);
+        await using var device = await app.AnnouncedDeviceAsync(Announce);
         var kitchen = await app.CreateRoomAsync("Kitchen");
         (await app.PlaceDeviceAsync(device.Id, kitchen.Id)).EnsureSuccessStatusCode();
         await using var events = await app.OpenEventsAsync();
@@ -144,19 +175,11 @@ public sealed class EventStreamTests(Infrastructure infra)
     public async Task Forgetting_a_device_is_on_the_stream()
     {
         await using var app = await HomestatApp.StartAsync(infra);
-        await using var device = await AnnouncedDeviceAsync(app);
+        await using var device = await app.AnnouncedDeviceAsync(Announce);
         await using var events = await app.OpenEventsAsync();
 
         (await app.ForgetDeviceAsync(device.Id)).EnsureSuccessStatusCode();
 
         await events.WaitForAsync("device-forgotten", device.Id);
-    }
-
-    private static async Task<FakeDevice> AnnouncedDeviceAsync(HomestatApp app)
-    {
-        var device = app.Device();
-        await device.AnnounceAsync(Announce);
-        await app.WaitForDeviceAsync(device.Id);
-        return device;
     }
 }

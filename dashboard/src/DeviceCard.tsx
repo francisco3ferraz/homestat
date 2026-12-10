@@ -44,8 +44,8 @@ export default function DeviceCard({ device, rooms, home }: Props) {
               <dl className="readings">
                 {sensor.metrics.map((metric) => (
                   <div key={metric.key} title={describeTime(readings[metric.key])}>
-                    <dt>{metric.name}</dt>
-                    <dd>{formatValue(metric, readings[metric.key])}</dd>
+                    <dt>{describeMetric(metric)}</dt>
+                    <dd>{formatValue(readings[metric.key])}</dd>
                   </div>
                 ))}
               </dl>
@@ -88,10 +88,14 @@ export default function DeviceCard({ device, rooms, home }: Props) {
   )
 }
 
-function formatValue(metric: SensorMetric, reading: Reading | undefined) {
+function describeMetric(metric: SensorMetric) {
+  return metric.kind === 'numeric' ? `${metric.name} (${metric.unit})` : `${metric.name} (yes/no)`
+}
+
+function formatValue(reading: Reading | undefined) {
   if (reading === undefined) return 'No Readings yet'
   if (typeof reading.value === 'boolean') return reading.value ? 'Yes' : 'No'
-  return `${reading.value.toLocaleString(undefined, { maximumFractionDigits: 2 })} ${metric.unit ?? ''}`.trim()
+  return reading.value.toLocaleString(undefined, { maximumFractionDigits: 2 })
 }
 
 function describeTime(reading: Reading | undefined) {

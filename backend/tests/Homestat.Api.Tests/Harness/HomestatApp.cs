@@ -68,6 +68,14 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
     // Pass an ID to reconnect as a Device seen before, as a rebooted Device does.
     public FakeDevice Device(string? id = null) => _infra.Device(id);
 
+    public async Task<FakeDevice> AnnouncedDeviceAsync(string announce)
+    {
+        var device = Device();
+        await device.AnnounceAsync(announce);
+        await WaitForDeviceAsync(device.Id);
+        return device;
+    }
+
     public async Task<List<DeviceView>> GetDevicesAsync() =>
         (await Api.GetFromJsonAsync<List<DeviceView>>("/api/devices"))!;
 

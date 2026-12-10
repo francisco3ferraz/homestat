@@ -16,7 +16,7 @@ export function useHome() {
   const [loadError, setLoadError] = useState<string>()
   const [live, setLive] = useState(false)
   const [actionError, setActionError] = useState<string>()
-  const [connection, setConnection] = useState(0)
+  const [reconnects, setReconnects] = useState(0)
   const reload = useRef(() => {})
   const roomIds = useRef(new Set<string>())
 
@@ -78,7 +78,7 @@ export function useHome() {
     source.onerror = () => {
       setLive(false)
       // The browser reconnects by itself unless the server refused the stream outright.
-      if (source.readyState === EventSource.CLOSED) reconnect = setTimeout(() => setConnection((n) => n + 1), retryEveryMs)
+      if (source.readyState === EventSource.CLOSED) reconnect = setTimeout(() => setReconnects((n) => n + 1), retryEveryMs)
     }
     reload.current = load
 
@@ -88,7 +88,7 @@ export function useHome() {
       clearTimeout(reconnect)
       source.close()
     }
-  }, [connection])
+  }, [reconnects])
 
   // A failed change reloads too, so the page shows what the server holds.
   async function act(request: Promise<{ error?: Problem; response: Response }>, what: string) {

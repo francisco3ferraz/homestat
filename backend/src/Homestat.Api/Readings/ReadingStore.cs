@@ -6,6 +6,7 @@ namespace Homestat.Api.Readings;
 
 public sealed class ReadingStore(NpgsqlDataSource db, LiveEvents events)
 {
+    /// <param name="readings">The Readings of one readings message, so all from one Device.</param>
     public async Task AddAsync(IReadOnlyList<Reading> readings)
     {
         await using var conn = await db.OpenConnectionAsync();
@@ -22,7 +23,11 @@ public sealed class ReadingStore(NpgsqlDataSource db, LiveEvents events)
                 NumericValue = r.Value as double?,
                 BooleanValue = r.Value as bool?,
             }));
-        events.Publish("readings-received", readings);
+        // Undiscovered Devices aren't shown, so their Readings are kept but not streamed.
+        var discovered = await conn.ExecuteScalarAsync<bool>(
+            "select exists (select 1 from devices where id = @id and discovered_at is not null)", new { id = readings[0].DeviceId });
+        if (discovered)
+            events.Publish(LiveEventTypes.ReadingsReceived, readings);
     }
 
     /// <summary>The Reading the backend received last for each Metric of each discovered Device.</summary>
