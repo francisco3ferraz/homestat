@@ -29,6 +29,33 @@
         }
       }
     },
+    "/api/devices/{id}": {
+      "delete": {
+        "tags": [
+          "Devices"
+        ],
+        "summary": "Forgets a Device, with its Room and name. If it announces again it comes back as a new Unassigned Device.",
+        "operationId": "ForgetDevice",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
     "/api/devices/{id}/room": {
       "put": {
         "tags": [

@@ -12,6 +12,11 @@ public static class DeviceEndpoints
             .WithName("ListDevices")
             .WithSummary("Lists every discovered Device with its Room, Sensors, Metrics, online state and last-seen time.");
 
+        devices.MapDelete("/{id}", async Task<Results<NoContent, NotFound>> (string id, DeviceRegistry registry) =>
+                await registry.ForgetAsync(id) ? TypedResults.NoContent() : TypedResults.NotFound())
+            .WithName("ForgetDevice")
+            .WithSummary("Forgets a Device, with its Room and name. If it announces again it comes back as a new Unassigned Device.");
+
         devices.MapPut("/{id}/room", async Task<Results<NoContent, NotFound, ValidationProblem>> (string id, PlaceDeviceRequest request, DeviceRegistry registry) =>
                 await registry.PlaceAsync(id, request.RoomId) switch
                 {

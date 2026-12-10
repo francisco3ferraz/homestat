@@ -6,10 +6,20 @@ namespace Homestat.Api.Devices;
 
 public sealed class DeviceRegistry(NpgsqlDataSource db)
 {
+    /// <param name="seenAt">Null when the broker is replaying a retained announce rather than the Device announcing now.</param>
     public async Task RecordAnnounceAsync(string id, AnnounceMessage announce, DateTimeOffset now, DateTimeOffset? seenAt)
     {
         await using var conn = await db.OpenConnectionAsync();
         await using var tx = await conn.BeginTransactionAsync();
+        if (seenAt is null)
+        {
+            if (await conn.ExecuteScalarAsync<bool>("select exists (select 1 from forgotten_devices where id = @id)", new { id }, tx))
+                return;
+        }
+        else
+        {
+            await conn.ExecuteAsync("delete from forgotten_devices where id = @id", new { id }, tx);
+        }
         await conn.ExecuteAsync("""
             insert into devices (id, announced_name, discovered_at, last_seen_at) values (@id, @name, @now, @seenAt)
             on conflict (id) do update set
@@ -89,6 +99,19 @@ public sealed class DeviceRegistry(NpgsqlDataSource db)
         await using var conn = await db.OpenConnectionAsync();
         return await conn.ExecuteAsync(
             "update devices set friendly_name = @friendlyName where id = @id and discovered_at is not null", new { id, friendlyName }) > 0;
+    }
+
+    /// <summary>Removes a Device with its Room, name and Sensors. It comes back as a new Unassigned Device if it announces again.</summary>
+    /// <returns>False when there is no such Device.</returns>
+    public async Task<bool> ForgetAsync(string id)
+    {
+        await using var conn = await db.OpenConnectionAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        if (await conn.ExecuteAsync("delete from devices where id = @id and discovered_at is not null", new { id }, tx) == 0)
+            return false;
+        await conn.ExecuteAsync("insert into forgotten_devices (id) values (@id) on conflict do nothing", new { id }, tx);
+        await tx.CommitAsync();
+        return true;
     }
 
     public async Task<IReadOnlyList<Device>> ListAsync()

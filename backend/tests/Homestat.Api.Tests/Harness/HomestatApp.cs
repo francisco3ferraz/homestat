@@ -36,6 +36,16 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
         return app;
     }
 
+    // A new backend on the same database, as after a restart: the broker replays its retained messages to it.
+    public async Task<HomestatApp> RestartAsync()
+    {
+        await DisposeAsync();
+        var app = new HomestatApp(_infra, _connectionString);
+        app.Api = app.CreateClient();
+        await app.WaitUntilHealthyAsync();
+        return app;
+    }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseSetting("ConnectionStrings:homestat", _connectionString);
@@ -88,6 +98,8 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
     public Task<HttpResponseMessage> UnplaceDeviceAsync(string id) => Api.DeleteAsync($"/api/devices/{id}/room");
 
     public Task<HttpResponseMessage> RenameDeviceAsync(string id, string? name) => Api.PutAsJsonAsync($"/api/devices/{id}/name", new { name });
+
+    public Task<HttpResponseMessage> ForgetDeviceAsync(string id) => Api.DeleteAsync($"/api/devices/{id}");
 
     private Task WaitUntilHealthyAsync() =>
         Eventually.Get(async () =>
