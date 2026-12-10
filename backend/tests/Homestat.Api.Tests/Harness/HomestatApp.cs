@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -104,6 +105,18 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
 
     public Task<HttpResponseMessage> ForgetDeviceAsync(string id) => Api.DeleteAsync($"/api/devices/{id}");
 
+    public async Task<List<ReadingView>> GetLatestReadingsAsync() =>
+        (await Api.GetFromJsonAsync<List<ReadingView>>("/api/readings/latest"))!;
+
+    public Task<List<ReadingView>> WaitForLatestReadingsAsync(string deviceId, Func<List<ReadingView>, bool> until) =>
+        Eventually.Get(async () =>
+        {
+            var readings = (await GetLatestReadingsAsync()).Where(r => r.DeviceId == deviceId).ToList();
+            return until(readings) ? readings : null;
+        }, $"the latest Readings of device {deviceId}");
+
+    public Task<EventStream> OpenEventsAsync(string? lastEventId = null) => EventStream.OpenAsync(Api, lastEventId);
+
     private Task WaitUntilHealthyAsync() =>
         Eventually.Get(async () =>
         {
@@ -123,5 +136,7 @@ public record DeviceView(string Id, string? Name, Guid? RoomId, bool Online, Dat
 public record RoomView(Guid Id, string Name);
 
 public record SensorView(string Key, List<MetricView> Metrics);
+
+public record ReadingView(string DeviceId, string Metric, JsonElement Value, DateTimeOffset Time, DateTimeOffset ReceivedAt);
 
 public record MetricView(string Key, string Name, string? Unit, string Kind, int IntervalSeconds);

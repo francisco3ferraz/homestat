@@ -1,9 +1,10 @@
 using Dapper;
+using Homestat.Api.Devices;
 using Npgsql;
 
 namespace Homestat.Api.Rooms;
 
-public sealed class RoomRegistry(NpgsqlDataSource db)
+public sealed class RoomRegistry(NpgsqlDataSource db, DeviceRegistry devices)
 {
     public async Task<IReadOnlyList<Room>> ListAsync()
     {
@@ -44,7 +45,15 @@ public sealed class RoomRegistry(NpgsqlDataSource db)
     public async Task<bool> DeleteAsync(Guid id)
     {
         await using var conn = await db.OpenConnectionAsync();
-        return await conn.ExecuteAsync("delete from rooms where id = @id", new { id }) > 0;
+        await using var tx = await conn.BeginTransactionAsync();
+        var unassigned = (await conn.QueryAsync<string>(
+            "select id from devices where room_id = @id and discovered_at is not null for update", new { id }, tx)).ToList();
+        if (await conn.ExecuteAsync("delete from rooms where id = @id", new { id }, tx) == 0)
+            return false;
+        await tx.CommitAsync();
+        foreach (var deviceId in unassigned)
+            await devices.PublishChangedAsync(deviceId);
+        return true;
     }
 
     public abstract record RenameResult

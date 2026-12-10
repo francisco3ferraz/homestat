@@ -5,6 +5,27 @@
     "version": "1.0.0"
   },
   "paths": {
+    "/api/events": {
+      "get": {
+        "tags": [
+          "Events"
+        ],
+        "summary": "One server-sent event stream with every change in the home. Each event has an ID; reconnecting with\nLast-Event-ID replays the events missed since, or sends \"resync\" when they can't be replayed.\nEvent types: readings-received (Reading[]), device-discovered, device-changed, device-online and\ndevice-offline (Device), device-forgotten ({ id }), resync.",
+        "operationId": "StreamEvents",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/devices": {
       "get": {
         "tags": [
@@ -328,6 +349,30 @@
           }
         }
       }
+    },
+    "/api/readings/latest": {
+      "get": {
+        "tags": [
+          "Readings"
+        ],
+        "summary": "Lists the latest Reading of each Metric of each Device.",
+        "operationId": "ListLatestReadings",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Reading"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -476,6 +521,38 @@
           }
         }
       },
+      "Reading": {
+        "required": [
+          "deviceId",
+          "metric",
+          "value",
+          "time",
+          "receivedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "deviceId": {
+            "type": "string"
+          },
+          "metric": {
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "boolean",
+              "number"
+            ]
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "receivedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "RenameDeviceRequest": {
         "required": [
           "name"
@@ -570,10 +647,16 @@
   },
   "tags": [
     {
+      "name": "Events"
+    },
+    {
       "name": "Devices"
     },
     {
       "name": "Rooms"
+    },
+    {
+      "name": "Readings"
     }
   ]
 }

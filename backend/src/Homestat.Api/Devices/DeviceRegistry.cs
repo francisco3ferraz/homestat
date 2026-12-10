@@ -1,15 +1,18 @@
 using Dapper;
 using Homestat.Api.Contract;
+using Homestat.Api.Live;
 using Npgsql;
 
 namespace Homestat.Api.Devices;
 
-public sealed class DeviceRegistry(NpgsqlDataSource db)
+public sealed class DeviceRegistry(NpgsqlDataSource db, LiveEvents events)
 {
     public async Task RecordAnnounceAsync(string id, AnnounceMessage announce, DateTimeOffset now, DateTimeOffset? seenAt)
     {
         await using var conn = await db.OpenConnectionAsync();
         await using var tx = await conn.BeginTransactionAsync();
+        var wasDiscovered = await conn.ExecuteScalarAsync<bool>(
+            "select exists (select 1 from devices where id = @id and discovered_at is not null for update)", new { id }, tx);
         await conn.ExecuteAsync("""
             insert into devices (id, announced_name, discovered_at, last_seen_at) values (@id, @name, @now, @seenAt)
             on conflict (id) do update set
@@ -37,6 +40,7 @@ public sealed class DeviceRegistry(NpgsqlDataSource db)
                 interval = m.Interval,
             })), tx);
         await tx.CommitAsync();
+        await PublishAsync(wasDiscovered ? "device-changed" : "device-discovered", id);
     }
 
     public async Task RecordStatusAsync(string id, bool online, DateTimeOffset? seenAt)
@@ -48,6 +52,7 @@ public sealed class DeviceRegistry(NpgsqlDataSource db)
                 online = excluded.online,
                 last_seen_at = coalesce(excluded.last_seen_at, devices.last_seen_at)
             """, new { id, online, seenAt });
+        await PublishAsync(online ? "device-online" : "device-offline", id);
     }
 
     public async Task RecordSeenAsync(string id, DateTimeOffset seenAt)
@@ -66,7 +71,10 @@ public sealed class DeviceRegistry(NpgsqlDataSource db)
         {
             var placed = await conn.ExecuteAsync(
                 "update devices set room_id = @roomId where id = @id and discovered_at is not null", new { id, roomId });
-            return placed > 0 ? PlaceResult.Placed : PlaceResult.NoSuchDevice;
+            if (placed == 0)
+                return PlaceResult.NoSuchDevice;
+            await PublishChangedAsync(id);
+            return PlaceResult.Placed;
         }
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation)
         {
@@ -78,8 +86,10 @@ public sealed class DeviceRegistry(NpgsqlDataSource db)
     public async Task<bool> UnplaceAsync(string id)
     {
         await using var conn = await db.OpenConnectionAsync();
-        return await conn.ExecuteAsync(
-            "update devices set room_id = null where id = @id and discovered_at is not null", new { id }) > 0;
+        if (await conn.ExecuteAsync("update devices set room_id = null where id = @id and discovered_at is not null", new { id }) == 0)
+            return false;
+        await PublishChangedAsync(id);
+        return true;
     }
 
     /// <param name="friendlyName">Null to go back to the name the Device announces.</param>
@@ -87,8 +97,11 @@ public sealed class DeviceRegistry(NpgsqlDataSource db)
     public async Task<bool> RenameAsync(string id, string? friendlyName)
     {
         await using var conn = await db.OpenConnectionAsync();
-        return await conn.ExecuteAsync(
-            "update devices set friendly_name = @friendlyName where id = @id and discovered_at is not null", new { id, friendlyName }) > 0;
+        if (await conn.ExecuteAsync(
+                "update devices set friendly_name = @friendlyName where id = @id and discovered_at is not null", new { id, friendlyName }) == 0)
+            return false;
+        await PublishChangedAsync(id);
+        return true;
     }
 
     public async Task<bool> IsDiscoveredAsync(string id)
@@ -112,23 +125,37 @@ public sealed class DeviceRegistry(NpgsqlDataSource db)
             return false;
         await conn.ExecuteAsync("delete from sensors where device_id = @id", new { id }, tx);
         await tx.CommitAsync();
+        events.Publish("device-forgotten", new ForgottenDevice(id));
         return true;
     }
 
-    public async Task<IReadOnlyList<Device>> ListAsync()
+    public Task<IReadOnlyList<Device>> ListAsync() => QueryAsync(null);
+
+    /// <summary>Tells the event stream about a change to a Device made outside the registry, such as its Room being deleted.</summary>
+    public Task PublishChangedAsync(string id) => PublishAsync("device-changed", id);
+
+    // Every change to a discovered Device goes out on the event stream with the Device as it now is.
+    private async Task PublishAsync(string type, string id)
+    {
+        if ((await QueryAsync(id)).SingleOrDefault() is { } device)
+            events.Publish(type, device);
+    }
+
+    /// <param name="id">Null for every Device.</param>
+    private async Task<IReadOnlyList<Device>> QueryAsync(string? id)
     {
         await using var conn = await db.OpenConnectionAsync();
         var devices = await conn.QueryAsync<DeviceRow>("""
             select id, coalesce(friendly_name, announced_name) as name, room_id as RoomId, online, last_seen_at as LastSeenAt from devices
-            where discovered_at is not null
+            where discovered_at is not null and (@id is null or id = @id)
             order by discovered_at, id
-            """);
+            """, new { id });
         var sensors = (await conn.QueryAsync<SensorRow>(
-            "select device_id as DeviceId, key from sensors order by position")).ToLookup(s => s.DeviceId);
+            "select device_id as DeviceId, key from sensors where @id is null or device_id = @id order by position", new { id })).ToLookup(s => s.DeviceId);
         var metrics = (await conn.QueryAsync<MetricRow>("""
             select device_id as DeviceId, sensor_key as SensorKey, key, name, unit, kind, interval_seconds as IntervalSeconds
-            from sensor_metrics order by position
-            """)).ToLookup(m => (m.DeviceId, m.SensorKey));
+            from sensor_metrics where @id is null or device_id = @id order by position
+            """, new { id })).ToLookup(m => (m.DeviceId, m.SensorKey));
 
         return devices.Select(d => new Device(
             d.Id, d.Name, d.RoomId, d.Online, AsUtc(d.LastSeenAt),
@@ -150,6 +177,8 @@ public sealed class DeviceRegistry(NpgsqlDataSource db)
 
     private static DateTimeOffset? AsUtc(DateTime? value) =>
         value is { } v ? new DateTimeOffset(DateTime.SpecifyKind(v, DateTimeKind.Utc)) : null;
+
+    private sealed record ForgottenDevice(string Id);
 
     private sealed record DeviceRow(string Id, string? Name, Guid? RoomId, bool Online, DateTime? LastSeenAt);
 

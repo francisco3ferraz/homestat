@@ -1,0 +1,39 @@
+using System.Net.ServerSentEvents;
+using Microsoft.AspNetCore.Http.Features;
+
+namespace Homestat.Api.Live;
+
+public static class LiveEventEndpoints
+{
+    public static IEndpointRouteBuilder MapLiveEventEndpoints(this IEndpointRouteBuilder app)
+    {
+        app.MapGet("/api/events", async (HttpContext http, LiveEvents events, IHostApplicationLifetime lifetime) =>
+            {
+                // Open streams would otherwise hold up shutdown until they time out.
+                using var stop = CancellationTokenSource.CreateLinkedTokenSource(http.RequestAborted, lifetime.ApplicationStopping);
+                http.Response.ContentType = "text/event-stream";
+                http.Response.Headers.CacheControl = "no-cache";
+                http.Features.GetRequiredFeature<IHttpResponseBodyFeature>().DisableBuffering();
+                // Sends the headers now, so the client knows it is connected before the first event.
+                await http.Response.Body.FlushAsync(stop.Token);
+                try
+                {
+                    await SseFormatter.WriteAsync(events.SubscribeAsync(http.Request.Headers["Last-Event-ID"], stop.Token), http.Response.Body, stop.Token);
+                }
+                catch (OperationCanceledException) when (stop.IsCancellationRequested)
+                {
+                }
+            })
+            .WithTags("Events")
+            .WithName("StreamEvents")
+            .WithSummary("""
+                One server-sent event stream with every change in the home. Each event has an ID; reconnecting with
+                Last-Event-ID replays the events missed since, or sends "resync" when they can't be replayed.
+                Event types: readings-received (Reading[]), device-discovered, device-changed, device-online and
+                device-offline (Device), device-forgotten ({ id }), resync.
+                """)
+            .Produces<string>(StatusCodes.Status200OK, "text/event-stream");
+
+        return app;
+    }
+}

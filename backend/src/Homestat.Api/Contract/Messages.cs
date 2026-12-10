@@ -21,6 +21,10 @@ public sealed record StatusMessage(string State)
     public bool Online => State == "online";
 }
 
+/// <param name="Ts">The Device clock, in Unix epoch milliseconds.</param>
+/// <param name="Values">A number or true/false per Metric key.</param>
+public sealed record ReadingsMessage(long Ts, IReadOnlyDictionary<string, JsonElement> Values);
+
 public static class Messages
 {
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web);

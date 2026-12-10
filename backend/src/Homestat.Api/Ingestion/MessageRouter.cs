@@ -1,10 +1,12 @@
 using System.Text.RegularExpressions;
 using Homestat.Api.Contract;
+using System.Text.Json;
 using Homestat.Api.Devices;
+using Homestat.Api.Readings;
 
 namespace Homestat.Api.Ingestion;
 
-public sealed partial class MessageRouter(DeviceRegistry devices, TimeProvider clock, ILogger<MessageRouter> log)
+public sealed partial class MessageRouter(DeviceRegistry devices, ReadingStore readings, TimeProvider clock, ILogger<MessageRouter> log)
 {
     // A retained message is the broker replaying old state when we subscribe,
     // not the Device talking now, so it must not count as the Device being seen.
@@ -42,6 +44,7 @@ public sealed partial class MessageRouter(DeviceRegistry devices, TimeProvider c
                     break;
                 case MessageKind.Readings when seenAt is { } at:
                     await devices.RecordSeenAsync(deviceId, at);
+                    await readings.AddAsync(ToReadings(deviceId, Messages.Parse<ReadingsMessage>(payload), at));
                     break;
             }
         }
@@ -49,6 +52,14 @@ public sealed partial class MessageRouter(DeviceRegistry devices, TimeProvider c
         {
             log.LogError(ex, "Failed to ingest message on {Topic}", topic);
         }
+    }
+
+    private static List<Reading> ToReadings(string deviceId, ReadingsMessage message, DateTimeOffset receivedAt)
+    {
+        var time = DateTimeOffset.FromUnixTimeMilliseconds(message.Ts);
+        return message.Values
+            .Select(v => new Reading(deviceId, v.Key, v.Value.ValueKind == JsonValueKind.Number ? v.Value.GetDouble() : v.Value.GetBoolean(), time, receivedAt))
+            .ToList();
     }
 
     [GeneratedRegex("^homestat/devices/(?<id>[0-9a-f]{12})/(?<kind>announce|readings|status)$")]
