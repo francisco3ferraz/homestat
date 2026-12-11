@@ -78,9 +78,7 @@ public sealed class LifecycleTests
 
     [Theory]
     [MemberData(nameof(Cases))]
-#pragma warning disable xUnit1026 // The description names the case in the test explorer.
     public void An_alert_moves_through_its_lifecycle(string description, int sustainSeconds, Input[] inputs, string[] expected)
-#pragma warning restore xUnit1026
     {
         var scenario = new Scenario(Rule.OnDevice(Hot, sustainSeconds));
 

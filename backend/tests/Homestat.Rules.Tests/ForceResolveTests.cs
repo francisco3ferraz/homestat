@@ -33,9 +33,7 @@ public sealed class ForceResolveTests
 
     [Theory]
     [MemberData(nameof(Cases))]
-#pragma warning disable xUnit1026 // The description names the case in the test explorer.
     public void A_change_force_resolves_the_firing_alerts_it_affects_and_cancels_the_pending_ones(string description, Input change, string[] expected)
-#pragma warning restore xUnit1026
     {
         var scenario = Firing();
         var before = scenario.Alerts.Count;

@@ -36,4 +36,4 @@ The SSE stream and REST agree. Whatever an event announces, the matching REST ca
 
 ## Commits
 
-Each commit is one cohesive piece of related logic: a feature together with its tests, schema and wiring, small enough to review in one sitting. Flag both extremes: a whole ticket in one commit, and a stream of tiny commits (a one-line config tweak or a single review fix on its own) that belong with the logic they change.
+Each commit is one cohesive piece of related logic: a feature together with its tests, schema and wiring, small enough to review in one sitting. A pure module whose ticket stops short of wiring it in may land before the code that uses it. Flag both extremes: a whole ticket in one commit, and a stream of tiny commits (a one-line config tweak or a single review fix on its own) that belong with the logic they change.

@@ -75,9 +75,7 @@ public sealed class ReminderTests
 
     [Theory]
     [MemberData(nameof(Cases))]
-#pragma warning disable xUnit1026 // The description names the case in the test explorer.
     public void A_firing_alert_reminds_on_the_rules_interval(string description, int sustainSeconds, int? reminderSeconds, Input[] inputs, string[] expected)
-#pragma warning restore xUnit1026
     {
         var scenario = new Scenario(Rule.OnDevice(Hot, sustainSeconds, reminderSeconds));
 
