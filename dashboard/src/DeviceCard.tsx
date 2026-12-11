@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from 'react'
-import type { Device, Reading, Room, SensorMetric } from './api/client'
+import type { Device, Metric, Reading, Room, SensorMetric } from './api/client'
+import { isHeld } from './homeState'
+import { describeUnit } from './units'
 import type { Home } from './useHome'
 
 type Props = {
@@ -42,12 +44,19 @@ export default function DeviceCard({ device, rooms, home }: Props) {
             <li key={sensor.key}>
               <span className="sensor-key">{sensor.key}</span>
               <dl className="readings">
-                {sensor.metrics.map((metric) => (
-                  <div key={metric.key} title={describeTime(readings[metric.key])}>
-                    <dt>{describeMetric(metric)}</dt>
-                    <dd>{formatValue(readings[metric.key])}</dd>
-                  </div>
-                ))}
+                {sensor.metrics.map((metric) => {
+                  const held = isHeld(home.conflicts, device.id, metric.key)
+                  const definition = home.metrics?.find((m) => m.key === metric.key)
+                  return (
+                    <div
+                      key={metric.key}
+                      title={held ? 'Held until its Metric Conflict is resolved' : describeTime(readings[metric.key])}
+                    >
+                      <dt>{describeMetric(metric, definition, held)}</dt>
+                      <dd className={held ? 'held' : undefined}>{held ? 'Held' : formatValue(readings[metric.key])}</dd>
+                    </div>
+                  )
+                })}
               </dl>
             </li>
           ))}
@@ -88,8 +97,12 @@ export default function DeviceCard({ device, rooms, home }: Props) {
   )
 }
 
-function describeMetric(metric: SensorMetric) {
-  return metric.kind === 'numeric' ? `${metric.name} (${metric.unit})` : `${metric.name} (yes/no)`
+// The Metric's own name and unit, which the whole home shares. A held Metric shows the unit
+// the Device announces instead, since that is what its Readings are in.
+function describeMetric(metric: SensorMetric, definition: Metric | undefined, held: boolean) {
+  const name = definition?.name ?? metric.name
+  const unit = held || !definition ? describeUnit(metric.unit, metric.kind) : describeUnit(definition.unit, definition.kind)
+  return `${name} (${unit})`
 }
 
 function formatValue(reading: Reading | undefined) {

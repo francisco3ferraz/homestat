@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
-import { api, type Device, type Reading } from './api/client'
+import { api, type Device, type Metric, type MetricConflict, type MetricConflictResolution, type Reading } from './api/client'
 import { applyChange, emptyHome, type HomeChange } from './homeState'
 
 const retryEveryMs = 5000
@@ -38,14 +38,23 @@ export function useHome() {
       const current = ++loads
       waiting ??= []
       clearTimeout(retry)
-      const [devices, rooms, readings] = await Promise.all([
+      const [devices, rooms, metrics, conflicts, readings] = await Promise.all([
         api.GET('/api/devices'),
         api.GET('/api/rooms'),
+        api.GET('/api/metrics'),
+        api.GET('/api/metric-conflicts'),
         api.GET('/api/readings/latest'),
       ]).catch(() => [])
       if (stopped || current !== loads) return
-      if (devices?.data && rooms?.data && readings?.data) {
-        dispatch({ type: 'loaded', devices: devices.data, rooms: rooms.data, readings: readings.data })
+      if (devices?.data && rooms?.data && metrics?.data && conflicts?.data && readings?.data) {
+        dispatch({
+          type: 'loaded',
+          devices: devices.data,
+          rooms: rooms.data,
+          metrics: metrics.data,
+          conflicts: conflicts.data,
+          readings: readings.data,
+        })
         waiting.forEach(dispatch)
         waiting = undefined
         setLoadError(undefined)
@@ -73,6 +82,20 @@ export function useHome() {
     source.addEventListener('readings-received', (event) => {
       const readings: Reading[] = JSON.parse(event.data)
       receive({ type: 'readings', readings })
+    })
+    for (const type of ['metric-defined', 'metric-changed']) {
+      source.addEventListener(type, (event) => {
+        const metric: Metric = JSON.parse(event.data)
+        receive({ type: 'metric', metric })
+      })
+    }
+    source.addEventListener('metric-conflict-raised', (event) => {
+      const conflict: MetricConflict = JSON.parse(event.data)
+      receive({ type: 'conflict-raised', conflict })
+    })
+    source.addEventListener('metric-conflict-resolved', (event) => {
+      const conflict: MetricConflict = JSON.parse(event.data)
+      receive({ type: 'conflict-resolved', conflict })
     })
     source.onopen = () => setLive(true)
     source.onerror = () => {
@@ -109,6 +132,8 @@ export function useHome() {
   return {
     devices: home.devices,
     rooms: home.rooms,
+    metrics: home.metrics,
+    conflicts: home.conflicts,
     readings: home.readings,
     live,
     error: loadError ?? actionError,
@@ -123,6 +148,16 @@ export function useHome() {
     renameDevice: (id: string, name: string) =>
       act(api.PUT('/api/devices/{id}/name', { params: { path: { id } }, body: { name } }), 'rename the Device'),
     forgetDevice: (id: string) => act(api.DELETE('/api/devices/{id}', { params: { path: { id } } }), 'forget the Device'),
+    renameMetric: (key: string, name: string) =>
+      act(api.PUT('/api/metrics/{key}/name', { params: { path: { key } }, body: { name } }), 'rename the Metric'),
+    resolveConflict: (deviceId: string, metric: string, resolution: MetricConflictResolution) =>
+      act(
+        api.POST('/api/metric-conflicts/{deviceId}/{metric}/resolve', {
+          params: { path: { deviceId, metric } },
+          body: { resolution },
+        }),
+        'resolve the Metric Conflict',
+      ),
   }
 }
 
