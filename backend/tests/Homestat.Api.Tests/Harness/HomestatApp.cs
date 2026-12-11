@@ -173,6 +173,23 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
     public Task<HttpResponseMessage> ResolveConflictAsync(string deviceId, string metric, string resolution) =>
         Api.PostAsJsonAsync($"/api/metric-conflicts/{deviceId}/{metric}/resolve", new { resolution });
 
+    public async Task<List<PersonView>> GetPersonsAsync() =>
+        (await Api.GetFromJsonAsync<List<PersonView>>("/api/persons"))!;
+
+    /// <param name="person">The request body: name, phone, apiKey, isAdmin, roomIds.</param>
+    public Task<HttpResponseMessage> PostPersonAsync(object person) => Api.PostAsJsonAsync("/api/persons", person);
+
+    public async Task<PersonView> CreatePersonAsync(object person)
+    {
+        var response = await PostPersonAsync(person);
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<PersonView>())!;
+    }
+
+    public Task<HttpResponseMessage> EditPersonAsync(Guid id, object person) => Api.PutAsJsonAsync($"/api/persons/{id}", person);
+
+    public Task<HttpResponseMessage> DeletePersonAsync(Guid id) => Api.DeleteAsync($"/api/persons/{id}");
+
     public async Task<List<AlertRuleView>> GetAlertRulesAsync() =>
         (await Api.GetFromJsonAsync<List<AlertRuleView>>("/api/alert-rules"))!;
 
@@ -230,6 +247,8 @@ public record MetricConflictView(string DeviceId, string Metric, string? Unit, s
 public record HistoryView(string Resolution, List<ReadingView> Readings, List<HourView> Hours);
 
 public record HourView(DateTimeOffset Hour, double Min, double Avg, double Max);
+
+public record PersonView(Guid Id, string Name, string Phone, string ApiKeyHint, bool IsAdmin, List<Guid> RoomIds);
 
 public record ConditionView(string Operator, double? Threshold, double? Min, double? Max);
 

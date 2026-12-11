@@ -2,11 +2,12 @@ using Dapper;
 using Homestat.Api.Alerts;
 using Homestat.Api.Devices;
 using Homestat.Api.Live;
+using Homestat.Api.Persons;
 using Npgsql;
 
 namespace Homestat.Api.Rooms;
 
-public sealed class RoomRegistry(NpgsqlDataSource db, DeviceRegistry devices, AlertService alerts, LiveEvents events)
+public sealed class RoomRegistry(NpgsqlDataSource db, DeviceRegistry devices, AlertService alerts, PersonRegistry persons, LiveEvents events)
 {
     public async Task<IReadOnlyList<Room>> ListAsync()
     {
@@ -58,6 +59,7 @@ public sealed class RoomRegistry(NpgsqlDataSource db, DeviceRegistry devices, Al
     public async Task<bool> DeleteAsync(Guid id)
     {
         IReadOnlyList<string> unassigned = [];
+        var subscribers = await persons.SubscribersAsync(id);
         // Its Devices leave the Room, so their Alerts end as when a Device is moved.
         var deleted = await alerts.DeleteRoomAsync(id, async () =>
         {
@@ -74,6 +76,7 @@ public sealed class RoomRegistry(NpgsqlDataSource db, DeviceRegistry devices, Al
             return false;
         foreach (var deviceId in unassigned)
             await devices.PublishChangedAsync(deviceId);
+        await persons.PublishChangedAsync(subscribers);
         events.Publish(LiveEventTypes.RoomDeleted, new DeletedRoom(id));
         return true;
     }

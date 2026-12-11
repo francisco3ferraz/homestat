@@ -9,6 +9,9 @@ public static class LiveEventTypes
     public const string RoomCreated = "room-created";
     public const string RoomChanged = "room-changed";
     public const string RoomDeleted = "room-deleted";
+    public const string PersonCreated = "person-created";
+    public const string PersonChanged = "person-changed";
+    public const string PersonDeleted = "person-deleted";
     public const string DeviceDiscovered = "device-discovered";
     public const string DeviceChanged = "device-changed";
     public const string DeviceOnline = "device-online";

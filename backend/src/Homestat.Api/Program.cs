@@ -5,6 +5,7 @@ using Homestat.Api.Devices;
 using Homestat.Api.Ingestion;
 using Homestat.Api.Live;
 using Homestat.Api.Metrics;
+using Homestat.Api.Persons;
 using Homestat.Api.Readings;
 using Homestat.Api.Rooms;
 using Homestat.Api.Storage;
@@ -38,6 +39,7 @@ builder.Services.AddSingleton<ReadingStore>();
 builder.Services.AddSingleton<LiveEvents>();
 builder.Services.AddSingleton<AlertRuleStore>();
 builder.Services.AddSingleton<AlertService>();
+builder.Services.AddSingleton<PersonRegistry>();
 
 // The build starts the app to write openapi.json, with no database or broker to talk to.
 var generatingOpenApi = Assembly.GetEntryAssembly()?.GetName().Name == "GetDocument.Insider";
@@ -55,6 +57,7 @@ app.MapOpenApi();
 app.MapDefaultEndpoints();
 app.MapDeviceEndpoints();
 app.MapRoomEndpoints();
+app.MapPersonEndpoints();
 app.MapMetricEndpoints();
 app.MapReadingEndpoints();
 app.MapAlertRuleEndpoints();
