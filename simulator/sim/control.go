@@ -7,7 +7,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
 // Handler serves the control API, which makes the simulated home misbehave on demand.
@@ -19,6 +22,9 @@ func (s *Simulator) Handler() http.Handler {
 	// Accepted, not done: the Device reconnects in the background, retrying if the broker is down.
 	mux.HandleFunc("POST /devices/{id}/revive", s.act(http.StatusAccepted, (*device).revive))
 	mux.HandleFunc("POST /devices/{id}/metrics/{key}/anomaly", s.act(http.StatusNoContent, (*device).injectAnomaly))
+	mux.HandleFunc("POST /devices/{id}/sensors", s.act(http.StatusCreated, (*device).addSensor))
+	mux.HandleFunc("DELETE /devices/{id}/sensors/{key}", s.act(http.StatusNoContent, (*device).removeSensor))
+	mux.HandleFunc("PATCH /devices/{id}/metrics/{key}", s.act(http.StatusNoContent, (*device).redefineMetric))
 	return mux
 }
 
@@ -184,6 +190,99 @@ func (d *device) injectAnomaly(r *http.Request) error {
 	m.inject(a)
 	d.log.Info("anomaly injected", "metric", m.spec.Key, "until", a.end)
 	return nil
+}
+
+// A Sensor takes the same shape as in a home file. Since JSON is YAML, the YAML decoder reads it.
+func (d *device) addSensor(r *http.Request) error {
+	var raw yamlSensor
+	dec := yaml.NewDecoder(r.Body)
+	dec.KnownFields(true)
+	if err := dec.Decode(&raw); err != nil {
+		return badRequest("invalid sensor: %v", err)
+	}
+	sensor, err := resolveSensor(raw)
+	if err != nil {
+		return badRequest("%v", err)
+	}
+	spec := d.spec
+	spec.Sensors = append(slices.Clone(spec.Sensors), sensor)
+	if err := spec.check(); err != nil {
+		return badRequest("%v", err)
+	}
+	d.spec = spec
+	now := time.Now()
+	for _, m := range sensor.Metrics {
+		d.readings.add(m, now)
+	}
+	d.log.Info("sensor added", "sensor", sensor.Key)
+	d.reannounce()
+	return nil
+}
+
+func (d *device) removeSensor(r *http.Request) error {
+	i := slices.IndexFunc(d.spec.Sensors, func(s SensorSpec) bool { return s.Key == r.PathValue("key") })
+	if i < 0 {
+		return notFound("device %s has no sensor %s", d.spec.ID, r.PathValue("key"))
+	}
+	for _, m := range d.spec.Sensors[i].Metrics {
+		d.readings.remove(m.Key)
+	}
+	d.spec.Sensors = slices.Delete(slices.Clone(d.spec.Sensors), i, i+1)
+	d.log.Info("sensor removed", "sensor", r.PathValue("key"))
+	d.reannounce()
+	return nil
+}
+
+// redefineMetric changes the unit or kind the Device announces for a Metric,
+// which is how a Device brings about a Metric Conflict. A new kind starts the
+// Metric over as a steady signal at 0 (false), since the old baseline,
+// noise and pattern were for the other kind.
+func (d *device) redefineMetric(r *http.Request) error {
+	var body struct {
+		Unit *string     `json:"unit"`
+		Kind *MetricKind `json:"kind"`
+	}
+	if err := decodeJSON(r, &body); err != nil {
+		return err
+	}
+	if body.Unit == nil && body.Kind == nil {
+		return badRequest("give a unit, a kind or both")
+	}
+	key := r.PathValue("key")
+	spec := d.spec
+	spec.Sensors = slices.Clone(spec.Sensors)
+	var m *MetricSpec
+	for i := range spec.Sensors {
+		if j := slices.IndexFunc(spec.Sensors[i].Metrics, func(m MetricSpec) bool { return m.Key == key }); j >= 0 {
+			spec.Sensors[i].Metrics = slices.Clone(spec.Sensors[i].Metrics)
+			m = &spec.Sensors[i].Metrics[j]
+		}
+	}
+	if m == nil {
+		return notFound("device %s has no metric %s", d.spec.ID, key)
+	}
+	if body.Kind != nil && *body.Kind != m.Kind {
+		*m = MetricSpec{Key: m.Key, Name: m.Name, Kind: *body.Kind, Interval: m.Interval, Pattern: Pattern{Type: Steady}}
+	}
+	if body.Unit != nil {
+		m.Unit = *body.Unit
+	}
+	if err := spec.check(); err != nil {
+		return badRequest("%v", err)
+	}
+	d.spec = spec
+	d.readings.remove(key)
+	d.readings.add(*m, time.Now())
+	d.log.Info("metric redefined", "metric", key, "unit", m.Unit, "kind", m.Kind)
+	d.reannounce()
+	return nil
+}
+
+// An offline Device announces the change when it next connects.
+func (d *device) reannounce() {
+	if d.state == online {
+		d.announce()
+	}
 }
 
 func decodeJSON(r *http.Request, v any) error {

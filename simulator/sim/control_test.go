@@ -3,8 +3,10 @@ package sim_test
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -297,6 +299,210 @@ func TestInvalidAnomaliesAreRejected(t *testing.T) {
 		}
 		for _, c := range cases {
 			home.mustCall("POST", c.path, c.body, c.status)
+		}
+	})
+}
+
+type announcement struct {
+	Sensors []struct {
+		Key     string
+		Metrics []struct{ Key, Unit, Kind string }
+	}
+}
+
+func announcesOf(t *testing.T, msgs []published, deviceID string) []announcement {
+	t.Helper()
+	var out []announcement
+	for _, m := range onTopic(msgs, "homestat/devices/"+deviceID+"/announce") {
+		var a announcement
+		if err := json.Unmarshal(m.Payload, &a); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
+func (a announcement) sensorKeys() []string {
+	var keys []string
+	for _, s := range a.Sensors {
+		keys = append(keys, s.Key)
+	}
+	return keys
+}
+
+func TestAddedSensorIsAnnouncedAndReportsAtOnce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		home := start(t, kitchen)
+		time.Sleep(10 * time.Second)
+		before := len(home.broker.Messages())
+
+		home.mustCall("POST", "/devices/a4cf12000001/sensors", `{"key": "mq2", "metrics": [{"profile": "gas", "name": "Smoke"}]}`, http.StatusCreated)
+
+		got := home.since(before)
+		announces := announcesOf(t, got, "a4cf12000001")
+		if len(announces) != 1 || !slices.Equal(announces[0].sensorKeys(), []string{"dht11", "pir", "mq2"}) {
+			t.Fatalf("announces = %+v, want one listing dht11, pir and mq2", announces)
+		}
+		readings := readingsOf(t, got, "a4cf12000001")
+		if len(readings) != 1 || readings[0].Values["gas"] != false {
+			t.Errorf("readings = %+v, want gas reported straight after the announce", readings)
+		}
+		if !retainedQoS1(got[0]) {
+			t.Errorf("re-announce = %+v, want retained at QoS 1", got[0])
+		}
+		if s := home.devices()["a4cf12000001"].Sensors; len(s) != 3 || s[2].Metrics[0].Name != "Smoke" {
+			t.Errorf("listed sensors = %+v", s)
+		}
+		assertAllValid(t, home.broker.Messages())
+	})
+}
+
+func TestRemovedSensorIsAnnouncedAwayAndStopsReporting(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		home := start(t, kitchen)
+		before := len(home.broker.Messages())
+
+		home.mustCall("DELETE", "/devices/a4cf12000001/sensors/pir", "", http.StatusNoContent)
+		time.Sleep(10 * time.Minute)
+		synctest.Wait()
+
+		got := home.since(before)
+		announces := announcesOf(t, got, "a4cf12000001")
+		if len(announces) != 1 || !slices.Equal(announces[0].sensorKeys(), []string{"dht11"}) {
+			t.Fatalf("announces = %+v, want one listing only dht11", announces)
+		}
+		for _, r := range readingsOf(t, got, "a4cf12000001") {
+			if _, ok := r.Values["motion"]; ok {
+				t.Fatalf("motion still reported after its sensor was removed: %+v", r.Values)
+			}
+		}
+		home.mustCall("DELETE", "/devices/a4cf12000001/sensors/pir", "", http.StatusNotFound)
+		assertAllValid(t, home.broker.Messages())
+	})
+}
+
+func TestSensorChangedWhileKilledIsAnnouncedOnRevival(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		home := start(t, kitchen)
+		home.mustCall("POST", "/devices/a4cf12000001/kill", "", http.StatusNoContent)
+		before := len(home.broker.Messages())
+
+		home.mustCall("DELETE", "/devices/a4cf12000001/sensors/dht11", "", http.StatusNoContent)
+		if n := len(home.since(before)); n != 0 {
+			t.Fatalf("a killed device published %d messages", n)
+		}
+		home.mustCall("POST", "/devices/a4cf12000001/revive", "", http.StatusAccepted)
+
+		announces := announcesOf(t, home.since(before), "a4cf12000001")
+		if len(announces) != 1 || !slices.Equal(announces[0].sensorKeys(), []string{"pir"}) {
+			t.Errorf("announces = %+v, want one listing only pir", announces)
+		}
+	})
+}
+
+func TestInvalidSensorsAreRejected(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		home := start(t, kitchen)
+		before := len(home.broker.Messages())
+		for _, body := range []string{
+			`{"key": "pir", "metrics": [{"profile": "gas"}]}`,
+			`{"key": "dht22", "metrics": [{"profile": "temperature"}]}`,
+			`{"key": "bmp", "metrics": [{"profile": "pressure"}]}`,
+			`{"key": "mq2", "metrics": []}`,
+			`{"key": "mq2", "metrics": [{"profile": "gas", "colour": "red"}]}`,
+			`not json`,
+		} {
+			home.mustCall("POST", "/devices/a4cf12000001/sensors", body, http.StatusBadRequest)
+		}
+		if n := len(home.since(before)); n != 0 {
+			t.Errorf("rejected sensors published %d messages", n)
+		}
+	})
+}
+
+func retainedQoS1(m published) bool { return m.Retained && m.QoS == 1 }
+
+func TestDeviceCanAnnounceAConflictingUnit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		home := start(t, kitchen)
+		before := len(home.broker.Messages())
+
+		home.mustCall("PATCH", "/devices/a4cf12000001/metrics/temperature", `{"unit": "°F"}`, http.StatusNoContent)
+		time.Sleep(time.Minute)
+		synctest.Wait()
+
+		got := home.since(before)
+		announces := announcesOf(t, got, "a4cf12000001")
+		if len(announces) != 1 {
+			t.Fatalf("announced %d times, want once", len(announces))
+		}
+		if temp := announces[0].Sensors[0].Metrics[0]; temp.Key != "temperature" || temp.Unit != "°F" || temp.Kind != "numeric" {
+			t.Errorf("announced temperature = %+v, want numeric in °F", temp)
+		}
+		readings := readingsOf(t, got, "a4cf12000001")
+		if len(readings) == 0 {
+			t.Fatal("no readings after the change")
+		}
+		for _, r := range readings {
+			if _, ok := r.Values["temperature"].(float64); !ok {
+				t.Errorf("temperature = %v, want a number", r.Values["temperature"])
+			}
+		}
+		assertAllValid(t, home.broker.Messages())
+	})
+}
+
+func TestDeviceCanAnnounceAConflictingKind(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		home := start(t, kitchen)
+		before := len(home.broker.Messages())
+
+		home.mustCall("PATCH", "/devices/a4cf12000001/metrics/humidity", `{"kind": "boolean"}`, http.StatusNoContent)
+		home.mustCall("PATCH", "/devices/a4cf12000001/metrics/motion", `{"kind": "numeric", "unit": "lux"}`, http.StatusNoContent)
+
+		got := home.since(before)
+		last := announcesOf(t, got, "a4cf12000001")[1]
+		if h := last.Sensors[0].Metrics[1]; h.Kind != "boolean" || h.Unit != "" {
+			t.Errorf("announced humidity = %+v, want boolean without a unit", h)
+		}
+		if m := last.Sensors[1].Metrics[0]; m.Kind != "numeric" || m.Unit != "lux" {
+			t.Errorf("announced motion = %+v, want numeric in lux", m)
+		}
+		values := map[string]any{}
+		for _, r := range readingsOf(t, got, "a4cf12000001") {
+			maps.Copy(values, r.Values)
+		}
+		if _, ok := values["humidity"].(bool); !ok {
+			t.Errorf("humidity = %v, want a boolean", values["humidity"])
+		}
+		if _, ok := values["motion"].(float64); !ok {
+			t.Errorf("motion = %v, want a number", values["motion"])
+		}
+		assertAllValid(t, home.broker.Messages())
+	})
+}
+
+func TestInvalidMetricChangesAreRejected(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		home := start(t, kitchen)
+		before := len(home.broker.Messages())
+		cases := []struct {
+			key, body string
+			status    int
+		}{
+			{"pressure", `{"unit": "hPa"}`, http.StatusNotFound},
+			{"temperature", `{}`, http.StatusBadRequest},
+			{"temperature", `{"unit": ""}`, http.StatusBadRequest},
+			{"temperature", `{"kind": "text"}`, http.StatusBadRequest},
+			{"motion", `{"unit": "lux"}`, http.StatusBadRequest},
+			{"motion", `{"kind": "numeric"}`, http.StatusBadRequest},
+		}
+		for _, c := range cases {
+			home.mustCall("PATCH", "/devices/a4cf12000001/metrics/"+c.key, c.body, c.status)
+		}
+		if n := len(home.since(before)); n != 0 {
+			t.Errorf("rejected changes published %d messages", n)
 		}
 	})
 }

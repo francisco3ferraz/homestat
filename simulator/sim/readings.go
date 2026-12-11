@@ -1,6 +1,9 @@
 package sim
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 type readingsLoop struct {
 	deviceID string
@@ -51,6 +54,10 @@ func (l *readingsLoop) add(m MetricSpec, now time.Time) {
 		st.numeric = &numericSignal{spec: m, rng: rng}
 	}
 	l.metrics = append(l.metrics, st)
+}
+
+func (l *readingsLoop) remove(key string) {
+	l.metrics = slices.DeleteFunc(l.metrics, func(m *metricState) bool { return m.spec.Key == key })
 }
 
 func (l *readingsLoop) publishAllAt(now time.Time) {

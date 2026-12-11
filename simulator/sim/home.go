@@ -66,13 +66,15 @@ type Pattern struct {
 // Pointer fields are nil when the home file leaves them out, so the profile's value is kept.
 type yamlHome struct {
 	Devices []struct {
-		ID      string `yaml:"id"`
-		Name    string `yaml:"name"`
-		Sensors []struct {
-			Key     string       `yaml:"key"`
-			Metrics []yamlMetric `yaml:"metrics"`
-		} `yaml:"sensors"`
+		ID      string       `yaml:"id"`
+		Name    string       `yaml:"name"`
+		Sensors []yamlSensor `yaml:"sensors"`
 	} `yaml:"devices"`
+}
+
+type yamlSensor struct {
+	Key     string       `yaml:"key"`
+	Metrics []yamlMetric `yaml:"metrics"`
 }
 
 type yamlMetric struct {
@@ -137,13 +139,9 @@ func LoadHome(data []byte) (Home, error) {
 		}
 		ids[d.ID] = true
 		for _, rs := range rd.Sensors {
-			s := SensorSpec{Key: rs.Key}
-			for _, rm := range rs.Metrics {
-				m, err := resolveMetric(rm)
-				if err != nil {
-					return Home{}, fmt.Errorf("home: device %q, sensor %q: %w", d.Name, s.Key, err)
-				}
-				s.Metrics = append(s.Metrics, m)
+			s, err := resolveSensor(rs)
+			if err != nil {
+				return Home{}, fmt.Errorf("home: device %q, %w", d.Name, err)
 			}
 			d.Sensors = append(d.Sensors, s)
 		}
@@ -173,6 +171,18 @@ func (d DeviceSpec) check() error {
 		return fmt.Errorf("would not announce a valid message: %w", err)
 	}
 	return nil
+}
+
+func resolveSensor(rs yamlSensor) (SensorSpec, error) {
+	s := SensorSpec{Key: rs.Key}
+	for _, rm := range rs.Metrics {
+		m, err := resolveMetric(rm)
+		if err != nil {
+			return s, fmt.Errorf("sensor %q: %w", s.Key, err)
+		}
+		s.Metrics = append(s.Metrics, m)
+	}
+	return s, nil
 }
 
 func resolveMetric(rm yamlMetric) (MetricSpec, error) {
