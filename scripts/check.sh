@@ -1,33 +1,48 @@
 #!/bin/sh
+# Usage: scripts/check.sh [go] [backend] [dashboard]
+# With no arguments it runs all three sections.
 set -eu
 cd "$(dirname "$0")/.."
 
-unformatted=$(gofmt -l contract simulator)
-if [ -n "$unformatted" ]; then
-  echo "check: run gofmt -w on:" >&2
-  echo "$unformatted" >&2
-  exit 1
-fi
-go vet ./contract/... ./simulator/...
-go test ./contract/... ./simulator/...
+sections=${*:-go backend dashboard}
+want() {
+  case " $sections " in *" $1 "*) return 0 ;; esac
+  return 1
+}
 
-# The backend tests start Mosquitto and TimescaleDB containers, so Docker must be running.
-(
-  cd backend
-  dotnet format Homestat.slnx --verify-no-changes
-  dotnet build Homestat.slnx --nologo -v quiet
-  dotnet test --solution Homestat.slnx --no-build
-)
-
-# The build regenerates the OpenAPI document the dashboard's types come from.
-if ! git diff --quiet -- backend/src/Homestat.Api/openapi.json; then
-  echo "check: backend/src/Homestat.Api/openapi.json changed in the build; commit it." >&2
-  exit 1
+if want go; then
+  unformatted=$(gofmt -l contract simulator)
+  if [ -n "$unformatted" ]; then
+    echo "check: run gofmt -w on:" >&2
+    echo "$unformatted" >&2
+    exit 1
+  fi
+  go vet ./contract/... ./simulator/...
+  # The simulator runs every Device on its own goroutine, so the tests run under the race detector.
+  go test -race ./contract/... ./simulator/...
 fi
 
-(
-  cd dashboard
-  [ -d node_modules ] || npm ci
-  npm run --silent typecheck
-  npx oxlint
-)
+if want backend; then
+  # The backend tests start Mosquitto and TimescaleDB containers, so Docker must be running.
+  (
+    cd backend
+    dotnet format Homestat.slnx --verify-no-changes
+    dotnet build Homestat.slnx --nologo -v quiet
+    dotnet test --solution Homestat.slnx --no-build
+  )
+
+  # The build regenerates the OpenAPI document the dashboard's types come from.
+  if ! git diff --quiet -- backend/src/Homestat.Api/openapi.json; then
+    echo "check: backend/src/Homestat.Api/openapi.json changed in the build; commit it." >&2
+    exit 1
+  fi
+fi
+
+if want dashboard; then
+  (
+    cd dashboard
+    [ -d node_modules ] || npm ci
+    npm run --silent typecheck
+    npx oxlint
+  )
+fi

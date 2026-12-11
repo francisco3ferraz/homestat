@@ -1,3 +1,28 @@
 #!/bin/sh
-# Checks the working tree, which can include unstaged changes.
-exec scripts/check.sh
+# Runs the sections of scripts/check.sh that the staged files can affect; CI runs them all.
+# It checks the working tree, which can include unstaged changes.
+set -eu
+
+sections=""
+add() {
+  for s in "$@"; do
+    case " $sections " in *" $s "*) ;; *) sections="$sections $s" ;; esac
+  done
+}
+
+for f in $(git diff --cached --name-only); do
+  case "$f" in
+    simulator/*) add go ;;
+    # The backend tests run the contract's golden examples and the Mosquitto config.
+    contract/*) add go backend ;;
+    deploy/*) add backend ;;
+    # The dashboard's types come from the OpenAPI document the backend build writes.
+    backend/*) add backend dashboard ;;
+    dashboard/*) add dashboard ;;
+    docs/* | *.md) ;;
+    *) add go backend dashboard ;;
+  esac
+done
+
+[ -n "$sections" ] || exit 0
+exec scripts/check.sh $sections
