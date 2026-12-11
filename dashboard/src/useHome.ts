@@ -1,5 +1,14 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
-import { api, type Device, type Metric, type MetricConflict, type MetricConflictResolution, type Reading } from './api/client'
+import {
+  api,
+  type Alert,
+  type AlertRuleRequest,
+  type Device,
+  type Metric,
+  type MetricConflict,
+  type MetricConflictResolution,
+  type Reading,
+} from './api/client'
 import { applyChange, emptyHome, type HomeChange } from './homeState'
 
 const retryEveryMs = 5000
@@ -38,15 +47,17 @@ export function useHome() {
       const current = ++loads
       waiting ??= []
       clearTimeout(retry)
-      const [devices, rooms, metrics, conflicts, readings] = await Promise.all([
+      const [devices, rooms, metrics, conflicts, readings, rules, alerts] = await Promise.all([
         api.GET('/api/devices'),
         api.GET('/api/rooms'),
         api.GET('/api/metrics'),
         api.GET('/api/metric-conflicts'),
         api.GET('/api/readings/latest'),
+        api.GET('/api/alert-rules'),
+        api.GET('/api/alerts'),
       ]).catch(() => [])
       if (stopped || current !== loads) return
-      if (devices?.data && rooms?.data && metrics?.data && conflicts?.data && readings?.data) {
+      if (devices?.data && rooms?.data && metrics?.data && conflicts?.data && readings?.data && rules?.data && alerts?.data) {
         dispatch({
           type: 'loaded',
           devices: devices.data,
@@ -54,6 +65,8 @@ export function useHome() {
           metrics: metrics.data,
           conflicts: conflicts.data,
           readings: readings.data,
+          rules: rules.data,
+          alerts: alerts.data,
         })
         waiting.forEach(dispatch)
         waiting = undefined
@@ -97,6 +110,16 @@ export function useHome() {
       const conflict: MetricConflict = JSON.parse(event.data)
       receive({ type: 'conflict-resolved', conflict })
     })
+    for (const type of ['alert-pending', 'alert-fired', 'alert-resolved']) {
+      source.addEventListener(type, (event) => {
+        const alert: Alert = JSON.parse(event.data)
+        receive({ type: 'alert', alert })
+      })
+    }
+    source.addEventListener('alert-cancelled', (event) => {
+      const alert: Alert = JSON.parse(event.data)
+      receive({ type: 'alert-cancelled', alert })
+    })
     source.onopen = () => setLive(true)
     source.onerror = () => {
       setLive(false)
@@ -135,6 +158,8 @@ export function useHome() {
     metrics: home.metrics,
     conflicts: home.conflicts,
     readings: home.readings,
+    rules: home.rules,
+    alerts: home.alerts,
     live,
     error: loadError ?? actionError,
     createRoom: (name: string) => act(api.POST('/api/rooms', { body: { name } }), 'add the Room'),
@@ -158,6 +183,14 @@ export function useHome() {
         }),
         'resolve the Metric Conflict',
       ),
+    createRule: (rule: AlertRuleRequest) => act(api.POST('/api/alert-rules', { body: rule }), 'add the Alert Rule'),
+    editRule: (id: string, rule: AlertRuleRequest) =>
+      act(api.PUT('/api/alert-rules/{id}', { params: { path: { id } }, body: rule }), 'save the Alert Rule'),
+    deleteRule: (id: string) => act(api.DELETE('/api/alert-rules/{id}', { params: { path: { id } } }), 'delete the Alert Rule'),
+    setRuleEnabled: (id: string, enabled: boolean) =>
+      enabled
+        ? act(api.POST('/api/alert-rules/{id}/enable', { params: { path: { id } } }), 'enable the Alert Rule')
+        : act(api.POST('/api/alert-rules/{id}/disable', { params: { path: { id } } }), 'disable the Alert Rule'),
   }
 }
 

@@ -15,12 +15,16 @@ type Props = {
   kind: MetricKind
   unit: string
   intervalSeconds: number
+  thresholds: Threshold[]
 }
+
+/** A rule's threshold, drawn as a line across the chart. */
+export type Threshold = { value: number; label: string }
 
 /** One position on the chart: a Reading, or an hour's summary plotted at the middle of the hour. */
 type Point = { t: number; value: number; min: number; max: number; start: number }
 
-export default function HistoryChart({ history, from, to, kind, unit, intervalSeconds }: Props) {
+export default function HistoryChart({ history, from, to, kind, unit, intervalSeconds, thresholds }: Props) {
   const [hovered, setHovered] = useState<Point>()
   const [tableOpen, setTableOpen] = useState(false)
   const hourly = history.resolution === 'hourly'
@@ -48,7 +52,9 @@ export default function HistoryChart({ history, from, to, kind, unit, intervalSe
     else segments.push([p])
   }
 
-  const [lo, hi] = boolean ? [0, 1] : valueDomain(points)
+  // A yes/no rule has no line to draw: its condition is the whole of either value.
+  const lines = boolean ? [] : thresholds
+  const [lo, hi] = boolean ? [0, 1] : valueDomain(points, lines)
   const x = (t: number) => margin.left + ((t - from) / (to - from)) * plotWidth
   const y = (v: number) => margin.top + plotHeight - ((v - lo) / (hi - lo)) * plotHeight
   const yTicks = boolean ? [0, 0.5, 1].filter((v) => hourly || v !== 0.5) : niceTicks(lo, hi)
@@ -98,6 +104,9 @@ export default function HistoryChart({ history, from, to, kind, unit, intervalSe
       ? 'Share of Readings that were yes, by hour'
       : 'Hourly average, with the band from minimum to maximum'
     : 'Each Reading, by the Device’s clock'
+  const label = `${summary}. ${points.length} ${hourly ? 'hours' : 'Readings'}.${
+    lines.length > 0 ? ` Alert thresholds: ${lines.map((l) => formatValue(l.value)).join(', ')}.` : ''
+  }`
 
   return (
     <figure className="chart">
@@ -106,7 +115,7 @@ export default function HistoryChart({ history, from, to, kind, unit, intervalSe
         <svg
           viewBox={`0 0 ${width} ${height}`}
           role="img"
-          aria-label={`${summary}. ${points.length} ${hourly ? 'hours' : 'Readings'}.`}
+          aria-label={label}
           onPointerMove={hover}
           onPointerLeave={() => setHovered(undefined)}
         >
@@ -122,6 +131,14 @@ export default function HistoryChart({ history, from, to, kind, unit, intervalSe
             <text key={t} className="axis" x={x(t)} y={height - 8} textAnchor={i === 0 ? 'start' : i === 4 ? 'end' : 'middle'}>
               {formatAxisTime(t)}
             </text>
+          ))}
+          {lines.map((l) => (
+            <g key={`${l.label}/${l.value}`} className="threshold">
+              <line x1={margin.left} x2={width - margin.right} y1={y(l.value)} y2={y(l.value)} />
+              <text x={width - margin.right - 4} y={y(l.value) - 4} textAnchor="end">
+                {l.label}
+              </text>
+            </g>
           ))}
           {hourly && !boolean && segments.map((s) => <path key={s[0].t} className="band" d={band(s)} />)}
           {segments.map((s) =>
@@ -176,9 +193,10 @@ function tooltipPosition(at: number) {
   return { left: `${at * 100}%`, transform: `translateX(${shift}%)` }
 }
 
-function valueDomain(points: Point[]): [number, number] {
-  const lo = Math.min(...points.map((p) => p.min))
-  const hi = Math.max(...points.map((p) => p.max))
+// Wide enough for every value and threshold, so a line the Readings never came near still shows how far off it is.
+function valueDomain(points: Point[], thresholds: Threshold[]): [number, number] {
+  const lo = Math.min(...points.map((p) => p.min), ...thresholds.map((t) => t.value))
+  const hi = Math.max(...points.map((p) => p.max), ...thresholds.map((t) => t.value))
   if (lo === hi) return [lo - 1, hi + 1]
   const pad = (hi - lo) * 0.1
   return [lo - pad, hi + pad]

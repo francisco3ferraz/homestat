@@ -1,6 +1,7 @@
 import { useId, useState, type FormEvent } from 'react'
 import type { Device, Room } from './api/client'
 import DeviceCard from './DeviceCard'
+import { openAlerts } from './homeState'
 import type { Home } from './useHome'
 
 type Props = {
@@ -40,6 +41,7 @@ export default function Rooms({ devices, rooms, home }: Props) {
 function RoomSection({ room, devices, rooms, home }: { room: Room } & Props) {
   const headingId = useId()
   const [renaming, setRenaming] = useState(false)
+  const firing = devices.flatMap((d) => openAlerts(home.alerts, d.id)).filter((a) => a.status === 'firing').length
 
   async function rename(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -55,7 +57,7 @@ function RoomSection({ room, devices, rooms, home }: { room: Room } & Props) {
   }
 
   return (
-    <section className="room" aria-labelledby={headingId}>
+    <section className={firing > 0 ? 'room alerting' : 'room'} aria-labelledby={headingId}>
       <div className="room-head">
         {renaming ? (
           <form className="inline-form" onSubmit={rename}>
@@ -68,6 +70,9 @@ function RoomSection({ room, devices, rooms, home }: { room: Room } & Props) {
         ) : (
           <>
             <h2 id={headingId}>{room.name}</h2>
+            {firing > 0 && (
+              <span className="badge alerting">{firing === 1 ? '1 Firing Alert' : `${firing} Firing Alerts`}</span>
+            )}
             <button type="button" onClick={() => setRenaming(true)}>
               Rename Room
             </button>

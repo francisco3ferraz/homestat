@@ -8,6 +8,7 @@
   --offline: #8c8c96;
   --error: #b42318;
   --series: #257de0;
+  --alert: #c4320a;
 
   font: 16px/1.5 system-ui, 'Segoe UI', Roboto, sans-serif;
   color-scheme: light dark;
@@ -25,6 +26,7 @@
     --online: #4ac26b;
     --error: #f97066;
     --series: #338ced;
+    --alert: #f38744;
   }
 }
 
@@ -323,4 +325,121 @@ select {
 .chart td {
   text-align: left;
   padding: 0.125rem 1rem 0.125rem 0;
+}
+
+.badge.alerting,
+.alerts .firing strong {
+  color: var(--alert);
+}
+
+.device.alerting {
+  border-color: var(--alert);
+  box-shadow: inset 4px 0 0 var(--alert);
+}
+
+.room.alerting > .room-head h2 {
+  color: var(--alert);
+}
+
+.alerts {
+  list-style: none;
+  padding: 0.25rem 0.5rem;
+  margin: 0.5rem 0 0;
+  border-radius: 0.25rem;
+  background: color-mix(in srgb, var(--alert) 10%, transparent);
+  font-size: 0.9rem;
+}
+
+.alerts .pending {
+  color: var(--text-muted);
+}
+
+.rule-list {
+  list-style: none;
+  padding: 0;
+  margin: 0.75rem 0 0;
+}
+
+.rule {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0;
+  border-top: 1px solid var(--border);
+}
+
+.rule.disabled .rule-name {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+.rule-name {
+  font-weight: 600;
+}
+
+.rule .meta {
+  margin-right: auto;
+}
+
+.rule-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+  padding: 0.75rem;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+}
+
+.rule-form fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  flex-basis: 100%;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
+}
+
+.rule-form input[type='number'] {
+  width: 6rem;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.log {
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+  width: 100%;
+}
+
+.log th,
+.log td {
+  text-align: left;
+  padding: 0.25rem 1rem 0.25rem 0;
+  border-top: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.log tr.firing td:first-child {
+  color: var(--alert);
+  font-weight: 600;
+}
+
+.chart .threshold line {
+  stroke: var(--alert);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+
+.chart .threshold text {
+  fill: var(--alert);
+  font-size: 11px;
 }

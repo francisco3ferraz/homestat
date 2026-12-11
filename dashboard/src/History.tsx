@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, type Device, type Metric, type MetricKind, type ReadingHistory } from './api/client'
-import HistoryChart from './HistoryChart.tsx'
+import HistoryChart, { type Threshold } from './HistoryChart.tsx'
+import { applicableRules, describeCondition } from './rules'
 import { describeUnit } from './units'
 import type { Home } from './useHome'
 
@@ -20,7 +21,16 @@ type Props = {
 }
 
 // What the chart shows, kept together so a slow response never pairs one Metric's Readings with another's unit.
-type Loaded = { history: ReadingHistory; from: number; to: number; kind: MetricKind; unit: string; intervalSeconds: number }
+type Loaded = {
+  deviceId: string
+  metric: string
+  history: ReadingHistory
+  from: number
+  to: number
+  kind: MetricKind
+  unit: string
+  intervalSeconds: number
+}
 
 export default function History({ devices, metrics, home }: Props) {
   const charted = devices.filter((d) => d.sensors.length > 0)
@@ -39,6 +49,18 @@ export default function History({ devices, metrics, home }: Props) {
   const kind = definition?.kind ?? sensorMetric?.kind ?? 'numeric'
   const unit = describeUnit(definition?.unit ?? sensorMetric?.unit ?? null, kind)
   const intervalSeconds = sensorMetric?.intervalSeconds ?? 30
+  // The lines a Reading would cross to start an Alert, from the rules that apply to the charted Device and Metric.
+  function thresholds({ deviceId, metric }: Loaded): Threshold[] {
+    const charted = devices.find((d) => d.id === deviceId)
+    const definition = metrics.find((m) => m.key === metric)
+    if (!charted) return []
+    return applicableRules(home.rules, charted, metric).flatMap((rule) => {
+      const label = describeCondition(rule.condition, definition)
+      const { threshold, min, max } = rule.condition
+      return [threshold, min, max].filter((v) => v != null).map((value) => ({ value, label }))
+    })
+  }
+
   // A new Reading of the charted Metric reloads the chart, so it stays live like the rest of the page.
   const latest = id && key ? home.readings[id]?.[key]?.receivedAt : undefined
 
@@ -56,7 +78,7 @@ export default function History({ devices, metrics, home }: Props) {
       .then(({ data }) => {
         if (stale) return
         setFailed(!data)
-        if (data) setLoaded({ history: data, from, to, kind, unit, intervalSeconds })
+        if (data) setLoaded({ deviceId: id, metric: key, history: data, from, to, kind, unit, intervalSeconds })
       })
       .catch(() => !stale && setFailed(true))
     return () => {
@@ -105,9 +127,7 @@ export default function History({ devices, metrics, home }: Props) {
               Couldn't load the history. It loads again with the next Reading.
             </p>
           )}
-          {loaded && (
-            <HistoryChart {...loaded} />
-          )}
+          {loaded && <HistoryChart {...loaded} thresholds={thresholds(loaded)} />}
         </>
       )}
     </section>

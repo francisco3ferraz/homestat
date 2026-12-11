@@ -1,4 +1,4 @@
-import type { Device, Metric, MetricConflict, Reading, Room } from './api/client'
+import type { Alert, AlertRule, Device, Metric, MetricConflict, Reading, Room } from './api/client'
 
 /** The latest Reading of each Metric, by Device ID and then Metric key. */
 export type LatestReadings = Record<string, Record<string, Reading>>
@@ -8,6 +8,9 @@ export type HomeState = {
   rooms?: Room[]
   metrics?: Metric[]
   conflicts?: MetricConflict[]
+  rules?: AlertRule[]
+  /** The Pending and Firing Alerts, and the latest Resolved ones, newest first. */
+  alerts?: Alert[]
   readings: LatestReadings
 }
 
@@ -18,6 +21,8 @@ export type HomeChange =
       rooms: Room[]
       metrics: Metric[]
       conflicts: MetricConflict[]
+      rules: AlertRule[]
+      alerts: Alert[]
       readings: Reading[]
     }
   | { type: 'device'; device: Device }
@@ -26,6 +31,8 @@ export type HomeChange =
   | { type: 'metric'; metric: Metric }
   | { type: 'conflict-raised'; conflict: MetricConflict }
   | { type: 'conflict-resolved'; conflict: MetricConflict }
+  | { type: 'alert'; alert: Alert }
+  | { type: 'alert-cancelled'; alert: Alert }
 
 export const emptyHome: HomeState = { readings: {} }
 
@@ -37,6 +44,8 @@ export function applyChange(state: HomeState, change: HomeChange): HomeState {
         rooms: change.rooms,
         metrics: change.metrics,
         conflicts: change.conflicts,
+        rules: change.rules,
+        alerts: change.alerts,
         readings: addReadings({}, change.readings),
       }
     case 'device':
@@ -48,6 +57,8 @@ export function applyChange(state: HomeState, change: HomeChange): HomeState {
         devices: state.devices?.filter((d) => d.id !== change.id),
         // The backend drops a forgotten Device's Metric Conflicts along with it.
         conflicts: state.conflicts?.filter((c) => c.deviceId !== change.id),
+        // And its Device Rules.
+        rules: state.rules?.filter((r) => r.deviceId !== change.id),
         readings,
       }
     }
@@ -72,12 +83,28 @@ export function applyChange(state: HomeState, change: HomeChange): HomeState {
       return { ...state, conflicts: upsert(state.conflicts, change.conflict, (c) => sameConflict(c, change.conflict)) }
     case 'conflict-resolved':
       return { ...state, conflicts: state.conflicts?.filter((c) => !sameConflict(c, change.conflict)) }
+    case 'alert': {
+      const alerts = state.alerts ?? []
+      return {
+        ...state,
+        alerts: alerts.some((a) => a.id === change.alert.id)
+          ? alerts.map((a) => (a.id === change.alert.id ? change.alert : a))
+          : [change.alert, ...alerts],
+      }
+    }
+    case 'alert-cancelled':
+      return { ...state, alerts: state.alerts?.filter((a) => a.id !== change.alert.id) }
   }
 }
 
 /** Whether the Device's Readings for the Metric are held, because of an open Metric Conflict. */
 export function isHeld(conflicts: MetricConflict[] | undefined, deviceId: string, metric: string) {
   return conflicts?.some((c) => c.deviceId === deviceId && c.metric === metric) ?? false
+}
+
+/** A Device's Pending and Firing Alerts. */
+export function openAlerts(alerts: Alert[] | undefined, deviceId: string) {
+  return (alerts ?? []).filter((a) => a.deviceId === deviceId && a.status !== 'resolved')
 }
 
 function sameConflict(a: MetricConflict, b: MetricConflict) {

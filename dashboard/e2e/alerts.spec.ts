@@ -1,0 +1,62 @@
+import { expect, test } from '@playwright/test'
+
+const simulator = process.env.SIMULATOR_URL ?? 'http://localhost:8081'
+
+// Runs against the shared Compose stack, so it uses its own Room, and deletes its rules and the Room afterwards,
+// leaving the simulated Kitchen an Unassigned Device again.
+test('an anomaly injected through the simulator fires an Alert on the overview and in the Alert log', async ({ page, request }) => {
+  test.setTimeout(90_000)
+  const roomName = `Alert room ${Date.now()}`
+  page.on('dialog', (dialog) => dialog.accept())
+  await page.goto('/')
+
+  const unassigned = page.getByRole('region', { name: 'Unassigned Devices' })
+  await expect(unassigned.getByRole('listitem', { name: 'Kitchen' })).toBeVisible({ timeout: 30_000 })
+  await page.getByLabel('New Room').fill(roomName)
+  await page.getByRole('button', { name: 'Add Room' }).click()
+  await unassigned.getByRole('listitem', { name: 'Kitchen' }).getByLabel('Room').selectOption({ label: roomName })
+  const room = page.getByRole('region', { name: roomName })
+  const kitchen = room.getByRole('listitem', { name: 'Kitchen' })
+  await expect(kitchen).toBeVisible()
+
+  const rules = page.getByRole('region', { name: 'Alert Rules' })
+  async function addRule(metric: string, condition: string, threshold?: string) {
+    await rules.getByRole('button', { name: 'New Alert Rule' }).click()
+    const form = rules.getByRole('form', { name: 'New Alert Rule' })
+    await form.getByLabel('Metric').selectOption({ label: metric })
+    await form.getByLabel('Condition').selectOption({ label: condition })
+    if (threshold) await form.getByLabel('Threshold').fill(threshold)
+    await form.getByLabel('Chosen Rooms').check()
+    await form.getByLabel(roomName).check()
+    await form.getByRole('button', { name: 'Add Alert Rule' }).click()
+    await expect(form).toHaveCount(0)
+  }
+  await addRule('Gas detected', 'is yes')
+  await addRule('Temperature', 'above', '100')
+  await expect(rules.getByRole('listitem', { name: 'Gas detected is yes' })).toContainText(`in ${roomName}`)
+
+  // A rule nothing comes near is still drawn on the charts of the Devices it covers.
+  const history = page.getByRole('region', { name: 'History' })
+  await history.getByRole('combobox', { name: /^Device/ }).selectOption({ label: 'Kitchen' })
+  await history.getByRole('combobox', { name: /^Metric/ }).selectOption({ label: 'Temperature' })
+  await expect(history.getByRole('img', { name: /Alert thresholds: 100 °C\.$/ })).toBeVisible({ timeout: 60_000 })
+
+  const injected = await request.post(`${simulator}/devices/02a0c1000002/metrics/gas/anomaly`, {
+    data: { value: true, duration: '2m' },
+  })
+  expect(injected.ok()).toBe(true)
+
+  await expect(kitchen.getByRole('list', { name: 'Alerts' })).toContainText('Firing: Gas detected is yes (Yes)', { timeout: 30_000 })
+  await expect(room).toContainText('1 Firing Alert')
+  const log = page.getByRole('region', { name: 'Alert log' })
+  const row = log.getByRole('row').filter({ hasText: roomName })
+  await expect(row).toContainText('Firing')
+  await expect(row).toContainText('Gas detected is yes')
+
+  await rules.getByRole('listitem', { name: 'Gas detected is yes' }).getByRole('button', { name: 'Delete' }).click()
+  await expect(row).toContainText('rule deleted')
+  await expect(kitchen.getByRole('list', { name: 'Alerts' })).toHaveCount(0)
+  await rules.getByRole('listitem', { name: 'Temperature above 100 °C' }).getByRole('button', { name: 'Delete' }).click()
+  await room.getByRole('button', { name: 'Delete Room' }).click()
+  await expect(room).toHaveCount(0)
+})

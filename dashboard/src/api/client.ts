@@ -11,5 +11,10 @@ export type Metric = components['schemas']['Metric']
 export type MetricConflict = components['schemas']['MetricConflict']
 export type MetricConflictResolution = components['schemas']['MetricConflictResolution']
 export type MetricKind = components['schemas']['MetricKind']
+export type AlertRule = components['schemas']['AlertRule']
+export type AlertRuleRequest = components['schemas']['AlertRuleRequest']
+export type RuleCondition = components['schemas']['RuleCondition']
+export type ConditionOperator = components['schemas']['ConditionOperator']
+export type Alert = components['schemas']['Alert']
 
 export const api = createClient<paths>()

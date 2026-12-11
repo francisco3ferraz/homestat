@@ -5,8 +5,8 @@ test('the history chart shows a simulated Device’s Readings, raw for a short r
   await page.goto('/')
 
   const history = page.getByRole('region', { name: 'History' })
-  await history.getByLabel('Device').selectOption({ label: 'Living room' })
-  await history.getByLabel('Metric').selectOption({ label: 'Temperature' })
+  await history.getByRole('combobox', { name: /^Device/ }).selectOption({ label: 'Living room' })
+  await history.getByRole('combobox', { name: /^Metric/ }).selectOption({ label: 'Temperature' })
 
   // The chart reloads with each new Reading, so the first one the simulator reports shows up.
   await history.getByRole('button', { name: '1h' }).click()

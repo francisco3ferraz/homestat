@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import type { Device, Metric, Reading, Room, SensorMetric } from './api/client'
-import { isHeld } from './homeState'
+import { isHeld, openAlerts } from './homeState'
+import { describeRule, formatAlertValue } from './rules'
 import { describeUnit } from './units'
 import type { Home } from './useHome'
 
@@ -14,6 +15,8 @@ export default function DeviceCard({ device, rooms, home }: Props) {
   const [renaming, setRenaming] = useState(false)
   const name = device.name ?? device.id
   const readings = home.readings[device.id] ?? {}
+  const alerts = openAlerts(home.alerts, device.id)
+  const firing = alerts.some((a) => a.status === 'firing')
 
   async function rename(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -28,7 +31,7 @@ export default function DeviceCard({ device, rooms, home }: Props) {
   }
 
   return (
-    <li className="device" aria-label={name}>
+    <li className={firing ? 'device alerting' : 'device'} aria-label={name}>
       <div className="device-head">
         <h3>{name}</h3>
         <span className={device.online ? 'badge online' : 'badge offline'}>{device.online ? 'Online' : 'Offline'}</span>
@@ -36,6 +39,16 @@ export default function DeviceCard({ device, rooms, home }: Props) {
       <p className="meta">
         <code>{device.id}</code> · last seen {formatLastSeen(device.lastSeenAt)}
       </p>
+      {alerts.length > 0 && (
+        <ul className="alerts" aria-label="Alerts">
+          {alerts.map((alert) => (
+            <li key={alert.id} className={alert.status}>
+              <strong>{alert.status === 'firing' ? 'Firing' : 'Pending'}:</strong> {describeRule(alert, home.metrics)} (
+              {formatAlertValue(alert, home.metrics)})
+            </li>
+          ))}
+        </ul>
+      )}
       {device.sensors.length === 0 ? (
         <p className="meta">No Sensors announced.</p>
       ) : (
