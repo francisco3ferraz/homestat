@@ -68,4 +68,22 @@ public sealed class RoomTests(Infrastructure infra)
         Assert.Equal(HttpStatusCode.NotFound, (await app.RenameRoomAsync(unknown, "Attic")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await app.DeleteRoomAsync(unknown)).StatusCode);
     }
+
+    [Fact]
+    public async Task Creating_renaming_and_deleting_a_room_is_on_the_event_stream()
+    {
+        await using var app = await HomestatApp.StartAsync(infra);
+        await using var events = await app.OpenEventsAsync();
+
+        var kitchen = await app.CreateRoomAsync("Kitchen");
+        Assert.Equal(kitchen, (await events.WaitForAsync("room-created")).As<RoomView>());
+        await app.RenameRoomAsync(kitchen.Id, "Pantry");
+        Assert.Equal(kitchen with { Name = "Pantry" }, (await events.WaitForAsync("room-changed")).As<RoomView>());
+        // Renaming it to the name it has changes nothing, so nothing is announced.
+        await app.RenameRoomAsync(kitchen.Id, "Pantry");
+        await app.DeleteRoomAsync(kitchen.Id);
+
+        Assert.Equal(kitchen.Id, (await events.WaitForAsync("room-deleted")).As<RoomView>().Id);
+        Assert.Single(events.Received, e => e.Type == "room-changed");
+    }
 }

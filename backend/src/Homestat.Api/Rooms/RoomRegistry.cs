@@ -1,11 +1,12 @@
 using Dapper;
 using Homestat.Api.Alerts;
 using Homestat.Api.Devices;
+using Homestat.Api.Live;
 using Npgsql;
 
 namespace Homestat.Api.Rooms;
 
-public sealed class RoomRegistry(NpgsqlDataSource db, DeviceRegistry devices, AlertService alerts)
+public sealed class RoomRegistry(NpgsqlDataSource db, DeviceRegistry devices, AlertService alerts, LiveEvents events)
 {
     public async Task<IReadOnlyList<Room>> ListAsync()
     {
@@ -19,7 +20,9 @@ public sealed class RoomRegistry(NpgsqlDataSource db, DeviceRegistry devices, Al
         await using var conn = await db.OpenConnectionAsync();
         try
         {
-            return await conn.QuerySingleAsync<Room>("insert into rooms (name) values (@name) returning id, name", new { name });
+            var room = await conn.QuerySingleAsync<Room>("insert into rooms (name) values (@name) returning id, name", new { name });
+            events.Publish(LiveEventTypes.RoomCreated, room);
+            return room;
         }
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
         {
@@ -32,9 +35,18 @@ public sealed class RoomRegistry(NpgsqlDataSource db, DeviceRegistry devices, Al
         await using var conn = await db.OpenConnectionAsync();
         try
         {
-            var room = await conn.QuerySingleOrDefaultAsync<Room>(
-                "update rooms set name = @name where id = @id returning id, name", new { id, name });
-            return room is null ? new RenameResult.NotFound() : new RenameResult.Renamed(room);
+            var renamed = await conn.QuerySingleOrDefaultAsync<(Guid Id, string Name, string OldName)>("""
+                with old as (select name from rooms where id = @id for update)
+                update rooms r set name = @name from old where r.id = @id
+                returning r.id, r.name, old.name
+                """, new { id, name });
+            if (renamed.Name is null)
+                return new RenameResult.NotFound();
+            var room = new Room(renamed.Id, renamed.Name);
+            // Saving the name it already has changes nothing anyone sees.
+            if (renamed.OldName != renamed.Name)
+                events.Publish(LiveEventTypes.RoomChanged, room);
+            return new RenameResult.Renamed(room);
         }
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
         {
@@ -62,8 +74,11 @@ public sealed class RoomRegistry(NpgsqlDataSource db, DeviceRegistry devices, Al
             return false;
         foreach (var deviceId in unassigned)
             await devices.PublishChangedAsync(deviceId);
+        events.Publish(LiveEventTypes.RoomDeleted, new DeletedRoom(id));
         return true;
     }
+
+    private sealed record DeletedRoom(Guid Id);
 
     public abstract record RenameResult
     {

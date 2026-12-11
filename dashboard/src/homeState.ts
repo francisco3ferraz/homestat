@@ -25,6 +25,8 @@ export type HomeChange =
       alerts: Alert[]
       readings: Reading[]
     }
+  | { type: 'room'; room: Room }
+  | { type: 'room-deleted'; id: string }
   | { type: 'device'; device: Device }
   | { type: 'forgotten'; id: string }
   | { type: 'readings'; readings: Reading[] }
@@ -50,6 +52,16 @@ export function applyChange(state: HomeState, change: HomeChange): HomeState {
         alerts: change.alerts,
         readings: addReadings({}, change.readings),
       }
+    case 'room':
+      return {
+        ...state,
+        // As the backend lists them: by name, ignoring case.
+        rooms: upsert(state.rooms, change.room, (r) => r.id === change.room.id).sort(
+          (a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || (a.id < b.id ? -1 : 1),
+        ),
+      }
+    case 'room-deleted':
+      return { ...state, rooms: state.rooms?.filter((r) => r.id !== change.id) }
     case 'device':
       return { ...state, devices: upsert(state.devices, change.device, (d) => d.id === change.device.id) }
     case 'forgotten': {

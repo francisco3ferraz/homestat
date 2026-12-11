@@ -6,6 +6,9 @@ public static class LiveEventTypes
     public const string Resync = "resync";
 
     public const string ReadingsReceived = "readings-received";
+    public const string RoomCreated = "room-created";
+    public const string RoomChanged = "room-changed";
+    public const string RoomDeleted = "room-deleted";
     public const string DeviceDiscovered = "device-discovered";
     public const string DeviceChanged = "device-changed";
     public const string DeviceOnline = "device-online";

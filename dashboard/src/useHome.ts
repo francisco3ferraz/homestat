@@ -9,6 +9,7 @@ import {
   type MetricConflict,
   type MetricConflictResolution,
   type Reading,
+  type Room,
 } from './api/client'
 import { applyChange, emptyHome, type HomeChange } from './homeState'
 
@@ -28,11 +29,6 @@ export function useHome() {
   const [actionError, setActionError] = useState<string>()
   const [reconnects, setReconnects] = useState(0)
   const reload = useRef(() => {})
-  const roomIds = useRef(new Set<string>())
-
-  useEffect(() => {
-    roomIds.current = new Set(home.rooms?.map((r) => r.id))
-  }, [home.rooms])
 
   useEffect(() => {
     // The only stream this tab opens: browsers allow few connections per server over HTTP/1.1.
@@ -88,10 +84,15 @@ export function useHome() {
       source.addEventListener(type, (event) => {
         const device: Device = JSON.parse(event.data)
         receive({ type: 'device', device })
-        // A Room made in another tab isn't known here yet.
-        if (device.roomId !== null && !roomIds.current.has(device.roomId)) load()
       })
     }
+    for (const type of ['room-created', 'room-changed']) {
+      source.addEventListener(type, (event) => {
+        const room: Room = JSON.parse(event.data)
+        receive({ type: 'room', room })
+      })
+    }
+    source.addEventListener('room-deleted', (event) => receive({ type: 'room-deleted', id: JSON.parse(event.data).id }))
     source.addEventListener('device-forgotten', (event) => receive({ type: 'forgotten', id: JSON.parse(event.data).id }))
     source.addEventListener('readings-received', (event) => {
       const readings: Reading[] = JSON.parse(event.data)
