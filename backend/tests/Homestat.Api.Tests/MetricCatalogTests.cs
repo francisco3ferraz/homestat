@@ -156,8 +156,10 @@ public sealed class MetricCatalogTests(Infrastructure infra)
         await app.WaitForLatestReadingsAsync(second.Id, r => r.Count > 0);
     }
 
-    [Fact]
-    public async Task The_metrics_definition_cant_be_kept_for_a_device_announcing_a_different_kind()
+    [Theory]
+    [InlineData("keep")]
+    [InlineData("adopt")]
+    public async Task A_conflict_over_kind_cant_be_resolved_because_a_metric_never_changes_kind(string resolution)
     {
         await using var app = await HomestatApp.StartAsync(infra);
         var key = NewKey();
@@ -166,9 +168,10 @@ public sealed class MetricCatalogTests(Infrastructure infra)
         await using var second = await app.AnnouncedDeviceAsync(Announce(Boolean(key, "Light")));
         await app.WaitForConflictAsync(second.Id, key);
 
-        var response = await app.ResolveConflictAsync(second.Id, key, "keep");
+        var response = await app.ResolveConflictAsync(second.Id, key, resolution);
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("numeric", (await app.WaitForMetricAsync(key)).Kind);
         await app.WaitForConflictAsync(second.Id, key);
     }
 

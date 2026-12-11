@@ -17,7 +17,7 @@ A named quantity with one unit and kind, shared across the whole home (e.g. temp
 _Avoid_: Measurement, channel, field
 
 **Metric Conflict**:
-When a **Device** announces a known **Metric** with a different unit or kind than the one already defined; its **Readings** for that Metric are held until the conflict is resolved. The Admin resolves it by adopting the Device's unit and kind for the Metric, or by keeping the Metric's and accepting the Device's unit as meaning the same (e.g. "C" for "°C").
+When a **Device** announces a known **Metric** with a different unit or kind than the one already defined; its **Readings** for that Metric are held until the conflict is resolved. The Admin resolves it by adopting the Device's unit for the Metric, or by keeping the Metric's and accepting the Device's unit as meaning the same (e.g. "C" for "°C"). A Metric never changes kind, so a conflict over kind clears only when the Device announces the Metric's kind again.
 
 **Reading**:
 One timestamped value of a **Metric**.

@@ -67,19 +67,21 @@ function ConflictItem({ conflict, deviceName, metric, home }: ItemProps) {
         <strong>{deviceName}</strong> announces <strong>{metric.name}</strong> in <strong>{announced}</strong>, but the
         Metric is in <strong>{defined}</strong>.
       </p>
-      <div className="controls">
-        <button type="button" onClick={adopt}>
-          Change {metric.name} to {announced}
-        </button>
-        <button
-          type="button"
-          disabled={!sameKind}
-          title={sameKind ? undefined : 'A yes/no value and a number can’t mean the same thing.'}
-          onClick={() => home.resolveConflict(conflict.deviceId, conflict.metric, 'keep')}
-        >
-          Keep {defined}: {announced} means the same
-        </button>
-      </div>
+      {sameKind ? (
+        <div className="controls">
+          <button type="button" onClick={adopt}>
+            Change {metric.name} to {announced}
+          </button>
+          <button type="button" onClick={() => home.resolveConflict(conflict.deviceId, conflict.metric, 'keep')}>
+            Keep {defined}: {announced} means the same
+          </button>
+        </div>
+      ) : (
+        <p className="hint">
+          A Metric never changes between a number and yes/no. This stays held until the Device announces {metric.name} as{' '}
+          {defined} again, or reports it under a new Metric key.
+        </p>
+      )}
     </li>
   )
 }

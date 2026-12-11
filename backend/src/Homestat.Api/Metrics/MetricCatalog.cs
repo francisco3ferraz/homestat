@@ -70,19 +70,21 @@ public sealed class MetricCatalog(NpgsqlDataSource db, LiveEvents events, TimePr
         if (conflict is null)
             return ResolveResult.NoSuchConflict;
 
+        // A Metric never changes kind: its earlier Readings would mix numbers and yes/no values under one key. A Device
+        // announcing the other kind stays held until its firmware announces this kind again or uses a new Metric key.
+        if (await conn.ExecuteScalarAsync<string>("select kind from metrics where key = @metric", new { metric }, tx) != conflict.Kind)
+            return ResolveResult.KindsDiffer;
+
         ConflictChanges changes;
         if (resolution == MetricConflictResolution.Adopt)
         {
-            await conn.ExecuteAsync("update metrics set unit = @Unit, kind = @Kind where key = @Metric", conflict, tx);
+            await conn.ExecuteAsync("update metrics set unit = @Unit where key = @Metric", conflict, tx);
             // Units accepted as meaning the old unit say nothing about the new one.
             await conn.ExecuteAsync("delete from accepted_units where metric = @metric", new { metric }, tx);
             changes = await ReconcileConflictsAsync(conn, tx, deviceId: null, metric: metric);
         }
         else
         {
-            // A yes/no value can't be read as a number, or the other way round, whatever the Admin decides.
-            if (await conn.ExecuteScalarAsync<string>("select kind from metrics where key = @metric", new { metric }, tx) != conflict.Kind)
-                return ResolveResult.KindsDiffer;
             await conn.ExecuteAsync("""
                 insert into accepted_units (device_id, metric, unit) values (@DeviceId, @Metric, @Unit)
                 on conflict (device_id, metric) do update set unit = excluded.unit

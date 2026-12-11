@@ -32,7 +32,7 @@ public static class MetricEndpoints
                     MetricCatalog.ResolveResult.Resolved => TypedResults.NoContent(),
                     MetricCatalog.ResolveResult.KindsDiffer => TypedResults.Conflict(new ProblemDetails
                     {
-                        Detail = "The Device announces a different kind of Metric, so its Readings can't count as the Metric's; adopt its definition instead.",
+                        Detail = "A Metric never changes kind. The Device stays held until it announces the Metric's kind again or uses a new Metric key.",
                     }),
                     _ => TypedResults.NotFound(),
                 })
@@ -40,8 +40,8 @@ public static class MetricEndpoints
             .WithName("ResolveMetricConflict")
             .WithSummary("""
                 Resolves a Metric Conflict, releasing the Device's Readings for the Metric from then on. "adopt" gives the Metric
-                the Device's unit and kind, raising conflicts for Devices that announce the old ones. "keep" keeps the Metric's
-                unit and accepts the Device's as meaning the same; it needs both to be the same kind.
+                the Device's unit, raising conflicts for Devices that announce the old one. "keep" keeps the Metric's unit and
+                accepts the Device's as meaning the same. A conflict over kind can't be resolved: a Metric never changes kind.
                 """);
 
         return app;

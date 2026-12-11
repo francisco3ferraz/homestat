@@ -6,7 +6,7 @@ namespace Homestat.Api.Metrics;
 [JsonConverter(typeof(JsonStringEnumConverter<MetricConflictResolution>))]
 public enum MetricConflictResolution
 {
-    /// <summary>The Metric takes the Device's unit and kind. Other Devices announcing the old ones then conflict.</summary>
+    /// <summary>The Metric takes the Device's unit. Other Devices announcing the old one then conflict.</summary>
     [JsonStringEnumMemberName("adopt")] Adopt,
 
     /// <summary>The Metric keeps its unit, and the Device's unit is accepted as meaning the same, e.g. "C" for "°C".</summary>

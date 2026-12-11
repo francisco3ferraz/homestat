@@ -34,7 +34,7 @@
         "tags": [
           "Metrics"
         ],
-        "summary": "Resolves a Metric Conflict, releasing the Device's Readings for the Metric from then on. \"adopt\" gives the Metric\nthe Device's unit and kind, raising conflicts for Devices that announce the old ones. \"keep\" keeps the Metric's\nunit and accepts the Device's as meaning the same; it needs both to be the same kind.",
+        "summary": "Resolves a Metric Conflict, releasing the Device's Readings for the Metric from then on. \"adopt\" gives the Metric\nthe Device's unit, raising conflicts for Devices that announce the old one. \"keep\" keeps the Metric's unit and\naccepts the Device's as meaning the same. A conflict over kind can't be resolved: a Metric never changes kind.",
         "operationId": "ResolveMetricConflict",
         "parameters": [
           {
