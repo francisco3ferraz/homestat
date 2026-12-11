@@ -16,7 +16,7 @@ export default function Persons({ persons, rooms, home }: Props) {
       <h1 id="persons-heading">Persons</h1>
       <p className="hint">
         People told on WhatsApp about the Rooms they are subscribed to. Each must first message CallMeBot to get their own
-        API key; send them a test message to check it works.
+        API key; send them a test Notification to check it works.
       </p>
       {adding ? (
         <PersonForm
@@ -69,8 +69,8 @@ function PersonItem({ person, rooms, home }: { person: Person; rooms: Room[]; ho
         {person.phone} · key {person.apiKeyHint} ·{' '}
         {subscribed.length === 0 ? 'no Subscriptions' : `subscribed to ${subscribed.join(', ')}`}
       </span>
-      <button type="button" onClick={() => home.sendTestMessage(person.id)}>
-        Send test message
+      <button type="button" onClick={() => home.sendTestNotification(person.id)}>
+        Send test Notification
       </button>
       <button type="button" onClick={() => setEditing(true)}>
         Edit

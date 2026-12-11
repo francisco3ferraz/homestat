@@ -17,8 +17,10 @@ const statuses: { value: NotificationStatus; label: string }[] = [
 export default function NotificationLog({ notifications, persons }: Props) {
   const [personId, setPersonId] = useState('')
   const [status, setStatus] = useState<NotificationStatus | ''>('')
-  const [filtered, setFiltered] = useState<Notification[]>()
+  // The backend's answer for the filter it was asked about, so a change of filter never shows the last one's rows.
+  const [filtered, setFiltered] = useState<{ key: string; notifications?: Notification[]; error?: boolean }>()
   const filtering = personId !== '' || status !== ''
+  const key = `${personId}|${status}`
 
   // A filter asks the backend, so it finds older Notifications too; any change to the latest asks again.
   useEffect(() => {
@@ -26,14 +28,15 @@ export default function NotificationLog({ notifications, persons }: Props) {
     let stale = false
     api
       .GET('/api/notifications', { params: { query: { personId: personId || undefined, status: status || undefined } } })
-      .then(({ data }) => !stale && setFiltered(data))
-      .catch(() => !stale && setFiltered(undefined))
+      .then(({ data }) => !stale && setFiltered(data ? { key, notifications: data } : { key, error: true }))
+      .catch(() => !stale && setFiltered({ key, error: true }))
     return () => {
       stale = true
     }
-  }, [filtering, personId, status, notifications])
+  }, [filtering, key, personId, status, notifications])
 
-  const shown = filtering ? filtered : notifications
+  const current = filtered?.key === key ? filtered : undefined
+  const shown = filtering ? current?.notifications : notifications
   const failed = notifications.filter((n) => n.status === 'failed').length
 
   return (
@@ -68,7 +71,9 @@ export default function NotificationLog({ notifications, persons }: Props) {
           </select>
         </label>
       </div>
-      {shown === undefined ? (
+      {filtering && current?.error ? (
+        <p role="alert" className="error">Couldn't load the matching Notifications.</p>
+      ) : shown === undefined ? (
         <p>Loading…</p>
       ) : shown.length === 0 ? (
         <p className="hint">No Notifications{filtering ? ' match' : ' yet'}.</p>
@@ -80,7 +85,7 @@ export default function NotificationLog({ notifications, persons }: Props) {
                 <th>Status</th>
                 <th>Queued</th>
                 <th>Person</th>
-                <th>Message</th>
+                <th>Text</th>
                 <th>Delivery</th>
               </tr>
             </thead>

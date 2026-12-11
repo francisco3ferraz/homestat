@@ -218,8 +218,8 @@ export function useHome() {
     editPerson: (id: string, person: PersonRequest) =>
       act(api.PUT('/api/persons/{id}', { params: { path: { id } }, body: person }), 'save the Person'),
     deletePerson: (id: string) => act(api.DELETE('/api/persons/{id}', { params: { path: { id } } }), 'delete the Person'),
-    sendTestMessage: (id: string) =>
-      act(api.POST('/api/persons/{id}/test-message', { params: { path: { id } } }), 'queue the test message'),
+    sendTestNotification: (id: string) =>
+      act(api.POST('/api/persons/{id}/test-notification', { params: { path: { id } } }), 'queue the test Notification'),
     createRule: (rule: AlertRuleRequest) => act(api.POST('/api/alert-rules', { body: rule }), 'add the Alert Rule'),
     editRule: (id: string, rule: AlertRuleRequest) =>
       act(api.PUT('/api/alert-rules/{id}', { params: { path: { id } }, body: rule }), 'save the Alert Rule'),

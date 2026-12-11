@@ -371,13 +371,13 @@ select {
   border-top: 1px solid var(--border);
 }
 
-.rule.disabled .rule-name,
-.person-name {
+.rule.disabled .rule-name {
   color: var(--text-muted);
   text-decoration: line-through;
 }
 
-.rule-name {
+.rule-name,
+.person-name {
   font-weight: 600;
 }
 

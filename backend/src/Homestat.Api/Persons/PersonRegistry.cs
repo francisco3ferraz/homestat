@@ -51,6 +51,7 @@ public sealed partial class PersonRegistry(NpgsqlDataSource db, LiveEvents event
     /// <returns>The Person as edited, or null when there is no such Person.</returns>
     public async Task<Person?> EditAsync(Guid id, PersonRequest person)
     {
+        var before = await GetAsync(id);
         await using var conn = await db.OpenConnectionAsync();
         await using var tx = await conn.BeginTransactionAsync();
         var apiKey = string.IsNullOrWhiteSpace(person.ApiKey) ? null : person.ApiKey.Trim();
@@ -63,7 +64,8 @@ public sealed partial class PersonRegistry(NpgsqlDataSource db, LiveEvents event
         await SubscribeAsync(conn, tx, id, person.RoomIds);
         await tx.CommitAsync();
         var edited = (await QueryAsync(id)).Single();
-        events.Publish(LiveEventTypes.PersonChanged, edited);
+        if (before is null || !Same(before, edited))
+            events.Publish(LiveEventTypes.PersonChanged, edited);
         return edited;
     }
 
@@ -77,7 +79,6 @@ public sealed partial class PersonRegistry(NpgsqlDataSource db, LiveEvents event
         return true;
     }
 
-    /// <summary>The Persons subscribed to a Room.</summary>
     public async Task<IReadOnlyList<Guid>> SubscribersAsync(Guid roomId)
     {
         await using var conn = await db.OpenConnectionAsync();
@@ -123,6 +124,9 @@ public sealed partial class PersonRegistry(NpgsqlDataSource db, LiveEvents event
             """, new { id })).ToLookup(s => s.PersonId, s => s.RoomId);
         return persons.Select(p => new Person(p.Id, p.Name, p.Phone, Hint(p.ApiKey), p.IsAdmin, rooms[p.Id].ToList())).ToList();
     }
+
+    // What REST shows: a new API key that ends the same way as the old one changes nothing anyone sees.
+    private static bool Same(Person a, Person b) => a with { RoomIds = [] } == b with { RoomIds = [] } && a.RoomIds.SequenceEqual(b.RoomIds);
 
     private static string Hint(string apiKey) => apiKey.Length > 4 ? $"••••{apiKey[^2..]}" : "••••";
 

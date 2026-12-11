@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 // Runs against the shared Compose stack, whose console Notifier logs each WhatsApp instead of sending it.
-test('a test message to a new Person shows as sent in the Notification log', async ({ page }) => {
+test('a test Notification to a new Person shows as sent in the Notification log', async ({ page }) => {
   const name = `Test person ${Date.now()}`
   page.on('dialog', (dialog) => dialog.accept())
   await page.goto('/')
@@ -16,13 +16,13 @@ test('a test message to a new Person shows as sent in the Notification log', asy
   const person = persons.getByRole('listitem', { name })
   await expect(person).toContainText('+34612345678 · key ••••26 · no Subscriptions')
 
-  await person.getByRole('button', { name: 'Send test message' }).click()
+  await person.getByRole('button', { name: 'Send test Notification' }).click()
 
   const log = page.getByRole('region', { name: 'Notification log' })
   await log.getByRole('combobox', { name: /^Person/ }).selectOption({ label: name })
   const row = log.getByRole('row').filter({ hasText: name })
   await expect(row).toContainText('Sent')
-  await expect(row).toContainText(`Homestat test message: ${name}`)
+  await expect(row).toContainText(`Homestat test: ${name}`)
 
   await person.getByRole('button', { name: 'Delete' }).click()
   await expect(person).toHaveCount(0)

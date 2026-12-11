@@ -28,17 +28,17 @@ public static class NotificationEndpoints
             .WithName("ListNotifications")
             .WithSummary("The Notification log, newest first: 'limit' of them (200 by default), only one Person's, or only those with one status (queued, retrying, sent or failed), if asked.");
 
-        app.MapPost("/api/persons/{id:guid}/test-message", async Task<Results<Accepted<Notification>, NotFound>> (
+        app.MapPost("/api/persons/{id:guid}/test-notification", async Task<Results<Accepted<Notification>, NotFound>> (
                 Guid id, PersonRegistry persons, NotificationQueue queue) =>
             {
                 if (await persons.GetAsync(id) is not { } person)
                     return TypedResults.NotFound();
-                var text = $"Homestat test message: {person.Name}, you're set up to get notifications from Homestat on WhatsApp.";
+                var text = $"Homestat test: {person.Name}, you're set up to get notifications from Homestat on WhatsApp.";
                 return TypedResults.Accepted("/api/notifications", await queue.EnqueueAsync(person.Id, person.Name, NotificationSubject.Test, text));
             })
             .WithTags("Persons")
-            .WithName("SendTestMessage")
-            .WithSummary("Queues a test WhatsApp to a Person, to check their CallMeBot opt-in works. Its delivery shows in the Notification log.");
+            .WithName("SendTestNotification")
+            .WithSummary("Queues a test Notification to a Person, to check their CallMeBot opt-in works. Its delivery shows in the Notification log.");
 
         return app;
     }

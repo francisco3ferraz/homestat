@@ -31,7 +31,6 @@ public sealed class NotificationQueue(NpgsqlDataSource db, LiveEvents events, Ti
     /// <summary>Tells the dispatcher there may be Notifications due.</summary>
     public void Wake() => _work.Writer.TryWrite(true);
 
-    /// <summary>Waits for <see cref="Wake"/>.</summary>
     public async Task WaitForWorkAsync(CancellationToken cancellationToken) => await _work.Reader.ReadAsync(cancellationToken);
 
     /// <summary>The Notification that has waited longest of those due at <paramref name="now"/>, with where to send it.</summary>

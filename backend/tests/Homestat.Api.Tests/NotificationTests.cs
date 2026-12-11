@@ -10,13 +10,13 @@ public sealed class NotificationTests(Infrastructure infra)
     private static readonly DateTimeOffset Start = HomestatApp.Start;
 
     [Fact]
-    public async Task A_test_message_is_queued_then_delivered_to_the_person()
+    public async Task A_test_notification_is_queued_then_delivered_to_the_person()
     {
         await using var app = await HomestatApp.StartAsync(infra);
         var mum = await app.CreatePersonAsync(new { name = "Mum", phone = "+34612345678", apiKey = "9081726" });
         await using var events = await app.OpenEventsAsync();
 
-        var response = await app.SendTestMessageAsync(mum.Id);
+        var response = await app.SendTestNotificationAsync(mum.Id);
 
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
         var queued = (await response.Content.ReadFromJsonAsync<NotificationView>(TestContext.Current.CancellationToken))!;
@@ -39,7 +39,7 @@ public sealed class NotificationTests(Infrastructure infra)
         await using var events = await app.OpenEventsAsync();
         app.Notifier.Script(SendResult.Transient("CallMeBot answered 503"));
 
-        await app.SendTestMessageAsync(mum.Id);
+        await app.SendTestNotificationAsync(mum.Id);
 
         var retrying = (await events.WaitForAsync("notification-changed", e => e.As<NotificationView>().Status == "retrying")).As<NotificationView>();
         Assert.Equal((1, "CallMeBot answered 503", Start.AddSeconds(30)), (retrying.Attempts, retrying.LastError, retrying.NextAttemptAt));
@@ -58,7 +58,7 @@ public sealed class NotificationTests(Infrastructure infra)
         await using var events = await app.OpenEventsAsync();
         app.Notifier.Script(SendResult.Permanent("The API key is invalid"));
 
-        await app.SendTestMessageAsync(mum.Id);
+        await app.SendTestNotificationAsync(mum.Id);
 
         var failed = (await events.WaitForAsync("notification-changed", e => e.As<NotificationView>().Status == "failed")).As<NotificationView>();
         Assert.Equal((1, "The API key is invalid", (DateTimeOffset?)null), (failed.Attempts, failed.LastError, failed.NextAttemptAt));
@@ -73,7 +73,7 @@ public sealed class NotificationTests(Infrastructure infra)
         await using var events = await app.OpenEventsAsync();
         app.Notifier.Script([.. Enumerable.Repeat(SendResult.Transient("CallMeBot timed out"), 6)]);
 
-        await app.SendTestMessageAsync(mum.Id);
+        await app.SendTestNotificationAsync(mum.Id);
 
         // Retries come 30 s, 1, 2, 4 and 8 minutes apart.
         int[] attemptsAtSeconds = [30, 90, 210, 450, 930];
@@ -96,9 +96,9 @@ public sealed class NotificationTests(Infrastructure infra)
         var dad = await app.CreatePersonAsync(new { name = "Dad", phone = "+34612345679", apiKey = "9081727" });
         await using var events = await app.OpenEventsAsync();
 
-        await app.SendTestMessageAsync(mum.Id);
+        await app.SendTestNotificationAsync(mum.Id);
         await events.WaitForAsync("notification-changed", e => e.As<NotificationView>().PersonId == mum.Id);
-        await app.SendTestMessageAsync(dad.Id);
+        await app.SendTestNotificationAsync(dad.Id);
         await events.WaitForAsync("notification-queued", e => e.As<NotificationView>().PersonId == dad.Id);
 
         // The fake asks for 10 s between sends.
@@ -117,10 +117,10 @@ public sealed class NotificationTests(Infrastructure infra)
         var dad = await app.CreatePersonAsync(new { name = "Dad", phone = "+34612345679", apiKey = "9081727" });
         await using var events = await app.OpenEventsAsync();
         app.Notifier.Script(SendResult.Permanent("The API key is invalid"));
-        await app.SendTestMessageAsync(mum.Id);
+        await app.SendTestNotificationAsync(mum.Id);
         await events.WaitForAsync("notification-changed", e => e.As<NotificationView>().Status == "failed");
         app.Clock.SetUtcNow(Start.AddMinutes(1));
-        await app.SendTestMessageAsync(dad.Id);
+        await app.SendTestNotificationAsync(dad.Id);
         await events.WaitForAsync("notification-changed", e => e.As<NotificationView>().Status == "sent");
 
         Assert.Equal(["Dad", "Mum"], (await app.GetNotificationsAsync()).Select(n => n.PersonName));
@@ -136,10 +136,10 @@ public sealed class NotificationTests(Infrastructure infra)
         var mum = await app.CreatePersonAsync(new { name = "Mum", phone = "+34612345678", apiKey = "9081726" });
         var dad = await app.CreatePersonAsync(new { name = "Dad", phone = "+34612345679", apiKey = "9081727" });
         await using var events = await app.OpenEventsAsync();
-        await app.SendTestMessageAsync(mum.Id);
+        await app.SendTestNotificationAsync(mum.Id);
         await events.WaitForAsync("notification-changed", e => e.As<NotificationView>().Status == "sent");
         // Spacing holds Dad's back until the clock moves.
-        await app.SendTestMessageAsync(dad.Id);
+        await app.SendTestNotificationAsync(dad.Id);
 
         await app.DeletePersonAsync(dad.Id);
         app.Clock.SetUtcNow(Start.AddSeconds(10));
@@ -150,10 +150,10 @@ public sealed class NotificationTests(Infrastructure infra)
     }
 
     [Fact]
-    public async Task A_test_message_for_an_unknown_person_is_not_found()
+    public async Task A_test_notification_for_an_unknown_person_is_not_found()
     {
         await using var app = await HomestatApp.StartAsync(infra);
 
-        Assert.Equal(HttpStatusCode.NotFound, (await app.SendTestMessageAsync(Guid.NewGuid())).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await app.SendTestNotificationAsync(Guid.NewGuid())).StatusCode);
     }
 }

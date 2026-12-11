@@ -65,13 +65,13 @@
         }
       }
     },
-    "/api/persons/{id}/test-message": {
+    "/api/persons/{id}/test-notification": {
       "post": {
         "tags": [
           "Persons"
         ],
-        "summary": "Queues a test WhatsApp to a Person, to check their CallMeBot opt-in works. Its delivery shows in the Notification log.",
-        "operationId": "SendTestMessage",
+        "summary": "Queues a test Notification to a Person, to check their CallMeBot opt-in works. Its delivery shows in the Notification log.",
+        "operationId": "SendTestNotification",
         "parameters": [
           {
             "name": "id",

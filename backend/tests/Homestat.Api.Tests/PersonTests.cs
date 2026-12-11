@@ -53,6 +53,8 @@ public sealed class PersonTests(Infrastructure infra)
 
         var dad = await app.CreatePersonAsync(new { name = "Dad", phone = "+34612345678", apiKey = "9081726", roomIds = new[] { kitchen.Id } });
         Assert.Equal(dad.Id, (await events.WaitForAsync("person-created")).As<PersonView>().Id);
+        // Saving the Person as they are changes nothing anyone sees, so it is not announced.
+        await app.EditPersonAsync(dad.Id, new { name = "Dad", phone = "+34 612 345 678", roomIds = new[] { kitchen.Id } });
         await app.EditPersonAsync(dad.Id, new { name = "Father", phone = "+34612345678", roomIds = new[] { kitchen.Id } });
         Assert.Equal("Father", (await events.WaitForAsync("person-changed")).As<PersonView>().Name);
         // Deleting a Room takes it out of its subscribers' Rooms.
