@@ -11,7 +11,7 @@ using Microsoft.Extensions.Time.Testing;
 namespace Homestat.Api.Tests.Harness;
 
 // The backend as a black box: tests drive it over MQTT and read it over REST.
-// The clock is swapped for a controllable one, Notifications go to a recording fake, and logs are recorded so a test
+// The clock is swapped for a controllable one, Notifications go to a recording fake (or to a stand-in CallMeBot), and logs are recorded so a test
 // can see that a message was dropped.
 public sealed class HomestatApp : WebApplicationFactory<Program>
 {
@@ -19,21 +19,24 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
 
     private readonly Infrastructure _infra;
     private readonly string _connectionString;
+    private readonly FakeCallMeBot? _callMeBot;
 
     public FakeTimeProvider Clock { get; } = new(Start);
     public LogRecorder Logs { get; } = new();
     public FakeNotifier Notifier { get; } = new();
     public HttpClient Api { get; private set; } = null!;
 
-    private HomestatApp(Infrastructure infra, string connectionString)
+    private HomestatApp(Infrastructure infra, string connectionString, FakeCallMeBot? callMeBot = null)
     {
         _infra = infra;
         _connectionString = connectionString;
+        _callMeBot = callMeBot;
     }
 
-    public static async Task<HomestatApp> StartAsync(Infrastructure infra)
+    /// <param name="callMeBot">Send Notifications through the real CallMeBot adapter to this stand-in, instead of to <see cref="Notifier"/>.</param>
+    public static async Task<HomestatApp> StartAsync(Infrastructure infra, FakeCallMeBot? callMeBot = null)
     {
-        var app = new HomestatApp(infra, await infra.CreateDatabaseAsync());
+        var app = new HomestatApp(infra, await infra.CreateDatabaseAsync(), callMeBot);
         app.Api = app.CreateClient();
         await app.WaitUntilHealthyAsync();
         return app;
@@ -46,7 +49,7 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
         await DisposeAsync();
         if (whileDown is not null)
             await whileDown();
-        var app = new HomestatApp(_infra, _connectionString);
+        var app = new HomestatApp(_infra, _connectionString, _callMeBot);
         app.Api = app.CreateClient();
         await app.WaitUntilHealthyAsync();
         return app;
@@ -60,11 +63,17 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
         builder.UseSetting("Mqtt:Username", "backend");
         builder.UseSetting("Mqtt:Password", Infrastructure.BackendPassword);
         builder.UseSetting("Mqtt:ClientId", "homestat-test-" + Guid.NewGuid().ToString("N"));
+        if (_callMeBot is not null)
+        {
+            builder.UseSetting("Notifier:Channel", "callmebot");
+            builder.UseSetting("Notifier:CallMeBotUrl", _callMeBot.Url);
+        }
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<TimeProvider>(Clock);
             services.AddSingleton<ILoggerProvider>(Logs);
-            services.AddSingleton<INotifier>(Notifier);
+            if (_callMeBot is null)
+                services.AddSingleton<INotifier>(Notifier);
         });
     }
 

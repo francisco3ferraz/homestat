@@ -21,8 +21,8 @@ Code, tests, API fields and UI text use the terms in `GLOSSARY.md` (Device, Sens
 The backend is tested as a black box, through `backend/tests/Homestat.Api.Tests/Harness`:
 
 - **In:** MQTT messages published by fake Devices, and REST calls.
-- **Out:** REST responses and the SSE stream (later also recorded Notifications).
-- **Swapped:** only the clock (`FakeTimeProvider`) and, later, a recording fake Notifier. The one approved exception is the log recorder: a test may wait for a log line that announces background work REST can't show, such as "Dropped invalid …" (a message was dropped) or "Dropped raw Readings …" (retention ran). Such a line's wording is behaviour the tests depend on, so flag a change to it that leaves its tests waiting on the old wording.
+- **Out:** REST responses, the SSE stream and the Notifications the fake Notifier or stand-in CallMeBot received.
+- **Swapped:** only the clock (`FakeTimeProvider`) and the Notifier, for a recording fake (`app.Notifier`). To test the CallMeBot adapter itself, a test instead points it by configuration at a stand-in CallMeBot (`FakeCallMeBot`), as it points the backend at a test broker. The one approved exception is the log recorder: a test may wait for a log line that announces background work REST can't show, such as "Dropped invalid …" (a message was dropped) or "Dropped raw Readings …" (retention ran). Such a line's wording is behaviour the tests depend on, so flag a change to it that leaves its tests waiting on the old wording.
 
 Flag tests that read database rows, call internal types directly, or swap other services. Expected values come from an independent source (a literal, a golden contract example), never recomputed the way the code computes them.
 
