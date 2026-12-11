@@ -2,11 +2,12 @@ using System.Text.RegularExpressions;
 using Homestat.Api.Contract;
 using System.Text.Json;
 using Homestat.Api.Devices;
+using Homestat.Api.Metrics;
 using Homestat.Api.Readings;
 
 namespace Homestat.Api.Ingestion;
 
-public sealed partial class MessageRouter(DeviceRegistry devices, ReadingStore readings, TimeProvider clock, ILogger<MessageRouter> log)
+public sealed partial class MessageRouter(DeviceRegistry devices, MetricCatalog metrics, ReadingStore readings, TimeProvider clock, ILogger<MessageRouter> log)
 {
     // A retained message is the broker replaying old state when we subscribe,
     // not the Device talking now, so it must not count as the Device being seen.
@@ -35,7 +36,9 @@ public sealed partial class MessageRouter(DeviceRegistry devices, ReadingStore r
             switch (kind)
             {
                 case MessageKind.Announce:
-                    await devices.RecordAnnounceAsync(deviceId, Messages.Parse<AnnounceMessage>(payload), clock.GetUtcNow(), seenAt);
+                    var announce = Messages.Parse<AnnounceMessage>(payload);
+                    await devices.RecordAnnounceAsync(deviceId, announce, clock.GetUtcNow(), seenAt);
+                    await metrics.RecordAnnounceAsync(deviceId, announce);
                     break;
                 case MessageKind.Status:
                     var online = Messages.Parse<StatusMessage>(payload).Online;
@@ -44,7 +47,7 @@ public sealed partial class MessageRouter(DeviceRegistry devices, ReadingStore r
                     break;
                 case MessageKind.Readings when seenAt is { } at:
                     await devices.RecordSeenAsync(deviceId, at);
-                    await readings.AddAsync(ToReadings(deviceId, Messages.Parse<ReadingsMessage>(payload), at));
+                    await readings.AddAsync(ToReadings(deviceId, Messages.Parse<ReadingsMessage>(payload), at), await metrics.HeldMetricsAsync(deviceId));
                     break;
             }
         }

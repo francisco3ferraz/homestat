@@ -11,4 +11,8 @@ public static class LiveEventTypes
     public const string DeviceOnline = "device-online";
     public const string DeviceOffline = "device-offline";
     public const string DeviceForgotten = "device-forgotten";
+    public const string MetricDefined = "metric-defined";
+    public const string MetricChanged = "metric-changed";
+    public const string MetricConflictRaised = "metric-conflict-raised";
+    public const string MetricConflictResolved = "metric-conflict-resolved";
 }

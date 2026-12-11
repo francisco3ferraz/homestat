@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using Homestat.Api.Devices;
 using Homestat.Api.Ingestion;
 using Homestat.Api.Live;
+using Homestat.Api.Metrics;
 using Homestat.Api.Readings;
 using Homestat.Api.Rooms;
 using Homestat.Api.Storage;
@@ -31,6 +32,7 @@ builder.Services.AddOpenApi(o =>
 });
 builder.Services.AddSingleton<DeviceRegistry>();
 builder.Services.AddSingleton<RoomRegistry>();
+builder.Services.AddSingleton<MetricCatalog>();
 builder.Services.AddSingleton<ReadingStore>();
 builder.Services.AddSingleton<LiveEvents>();
 
@@ -48,6 +50,7 @@ app.MapOpenApi();
 app.MapDefaultEndpoints();
 app.MapDeviceEndpoints();
 app.MapRoomEndpoints();
+app.MapMetricEndpoints();
 app.MapReadingEndpoints();
 app.MapLiveEventEndpoints();
 

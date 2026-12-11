@@ -123,6 +123,28 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
             return until(readings) ? readings : null;
         }, $"the latest Readings of device {deviceId}");
 
+    public async Task<List<MetricView>> GetMetricsAsync() =>
+        (await Api.GetFromJsonAsync<List<MetricView>>("/api/metrics"))!;
+
+    public Task<MetricView> WaitForMetricAsync(string key, Func<MetricView, bool>? until = null) =>
+        Eventually.Get(async () =>
+        {
+            var metric = (await GetMetricsAsync()).SingleOrDefault(m => m.Key == key);
+            return metric is not null && (until is null || until(metric)) ? metric : null;
+        }, $"metric {key}");
+
+    public Task<HttpResponseMessage> RenameMetricAsync(string key, string? name) => Api.PutAsJsonAsync($"/api/metrics/{key}/name", new { name });
+
+    public async Task<List<MetricConflictView>> GetMetricConflictsAsync() =>
+        (await Api.GetFromJsonAsync<List<MetricConflictView>>("/api/metric-conflicts"))!;
+
+    public Task<MetricConflictView> WaitForConflictAsync(string deviceId, string metric) =>
+        Eventually.Get(async () => (await GetMetricConflictsAsync()).SingleOrDefault(c => c.DeviceId == deviceId && c.Metric == metric),
+            $"a conflict on metric {metric} for device {deviceId}");
+
+    public Task<HttpResponseMessage> ResolveConflictAsync(string deviceId, string metric, string resolution) =>
+        Api.PostAsJsonAsync($"/api/metric-conflicts/{deviceId}/{metric}/resolve", new { resolution });
+
     public Task<EventStream> OpenEventsAsync(string? lastEventId = null) => EventStream.OpenAsync(Api, lastEventId);
 
     private Task WaitUntilHealthyAsync() =>
@@ -143,8 +165,12 @@ public record DeviceView(string Id, string? Name, Guid? RoomId, bool Online, Dat
 
 public record RoomView(Guid Id, string Name);
 
-public record SensorView(string Key, List<MetricView> Metrics);
+public record SensorView(string Key, List<SensorMetricView> Metrics);
 
 public record ReadingView(string DeviceId, string Metric, JsonElement Value, DateTimeOffset Time, DateTimeOffset ReceivedAt);
 
-public record MetricView(string Key, string Name, string? Unit, string Kind, int IntervalSeconds);
+public record SensorMetricView(string Key, string Name, string? Unit, string Kind, int IntervalSeconds);
+
+public record MetricView(string Key, string Name, string DefaultName, string? Unit, string Kind);
+
+public record MetricConflictView(string DeviceId, string Metric, string? Unit, string Kind, DateTimeOffset RaisedAt);

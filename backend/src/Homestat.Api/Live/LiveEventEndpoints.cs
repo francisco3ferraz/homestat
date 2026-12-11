@@ -29,8 +29,9 @@ public static class LiveEventEndpoints
             .WithSummary("""
                 One server-sent event stream with every change in the home. Each event has an ID; reconnecting with
                 Last-Event-ID replays the events missed since, or sends "resync" when they can't be replayed.
-                Event types: readings-received (Reading[]), device-discovered, device-changed, device-online and
-                device-offline (Device), device-forgotten ({ id }), resync.
+                Event types: readings-received (Reading[], never held ones), device-discovered, device-changed, device-online
+                and device-offline (Device), device-forgotten ({ id }; its Metric Conflicts go with it), metric-defined and
+                metric-changed (Metric), metric-conflict-raised and metric-conflict-resolved (MetricConflict), resync.
                 """)
             .Produces<string>(StatusCodes.Status200OK, "text/event-stream");
 

@@ -18,7 +18,7 @@ public sealed record LiveEvent(string? Id, string Type, string Data)
         return root.ValueKind switch
         {
             JsonValueKind.Array => root.EnumerateArray().Any(r => r.GetProperty("deviceId").GetString() == deviceId),
-            JsonValueKind.Object => root.TryGetProperty("id", out var id) && id.GetString() == deviceId,
+            JsonValueKind.Object => (root.TryGetProperty("id", out var id) || root.TryGetProperty("deviceId", out id)) && id.GetString() == deviceId,
             _ => false,
         };
     }

@@ -36,13 +36,13 @@ public sealed class DiscoveryTests(Infrastructure infra)
             {
                 Assert.Equal("dht11", dht11.Key);
                 Assert.Equal(
-                    [new MetricView("temperature", "Temperature", "°C", "numeric", 30), new MetricView("humidity", "Humidity", "%", "numeric", 30)],
+                    [new SensorMetricView("temperature", "Temperature", "°C", "numeric", 30), new SensorMetricView("humidity", "Humidity", "%", "numeric", 30)],
                     dht11.Metrics);
             },
             mq2 =>
             {
                 Assert.Equal("mq2", mq2.Key);
-                Assert.Equal([new MetricView("gas", "Gas detected", null, "boolean", 60)], mq2.Metrics);
+                Assert.Equal([new SensorMetricView("gas", "Gas detected", null, "boolean", 60)], mq2.Metrics);
             });
     }
 
@@ -62,6 +62,6 @@ public sealed class DiscoveryTests(Infrastructure infra)
 
         var found = await app.WaitForDeviceAsync(device.Id, d => d.Sensors.Any(s => s.Key == "water"));
         var sensor = Assert.Single(found.Sensors);
-        Assert.Equal([new MetricView("wetness", "Water detected", null, "boolean", 60)], sensor.Metrics);
+        Assert.Equal([new SensorMetricView("wetness", "Water detected", null, "boolean", 60)], sensor.Metrics);
     }
 }
