@@ -18,7 +18,6 @@ public sealed class AlertRuleTests(Infrastructure infra)
     {
         await using var app = await HomestatApp.StartAsync(infra);
         await using var device = await app.AnnouncedDeviceAsync(Announce);
-        await app.WaitForMetricAsync("temperature");
         var kitchen = await app.CreateRoomAsync("Kitchen");
 
         var created = await app.CreateAlertRuleAsync(new
@@ -43,7 +42,6 @@ public sealed class AlertRuleTests(Infrastructure infra)
     {
         await using var app = await HomestatApp.StartAsync(infra);
         await using var device = await app.AnnouncedDeviceAsync(Announce);
-        await app.WaitForMetricAsync("motion");
 
         var deviceRule = await app.CreateAlertRuleAsync(new { metric = "motion", deviceId = device.Id, condition = new { @operator = "is-yes" } });
         var everywhere = await app.CreateAlertRuleAsync(new
@@ -68,7 +66,6 @@ public sealed class AlertRuleTests(Infrastructure infra)
     {
         await using var app = await HomestatApp.StartAsync(infra);
         await using var device = await app.AnnouncedDeviceAsync(Announce);
-        await app.WaitForMetricAsync("temperature");
         var kitchen = await app.CreateRoomAsync("Kitchen");
         var rule = await app.CreateAlertRuleAsync(new { metric = "temperature", allRooms = true, condition = new { @operator = "greater-than", threshold = 30 } });
 
@@ -107,7 +104,6 @@ public sealed class AlertRuleTests(Infrastructure infra)
     {
         await using var app = await HomestatApp.StartAsync(infra);
         await using var device = await app.AnnouncedDeviceAsync(Announce);
-        await app.WaitForMetricAsync("temperature");
         var kitchen = await app.CreateRoomAsync("Kitchen");
         var office = await app.CreateRoomAsync("Office");
         await app.CreateAlertRuleAsync(new
@@ -127,8 +123,6 @@ public sealed class AlertRuleTests(Infrastructure infra)
     {
         await using var app = await HomestatApp.StartAsync(infra);
         await using var device = await app.AnnouncedDeviceAsync(Announce);
-        await app.WaitForMetricAsync("temperature");
-        await app.WaitForMetricAsync("motion");
         var kitchen = await app.CreateRoomAsync("Kitchen");
         var above30 = new { @operator = "greater-than", threshold = 30 };
         (object Rule, string Field)[] cases =
@@ -166,7 +160,6 @@ public sealed class AlertRuleTests(Infrastructure infra)
     {
         await using var app = await HomestatApp.StartAsync(infra);
         await using var device = await app.AnnouncedDeviceAsync(Announce);
-        await app.WaitForMetricAsync("temperature");
         var kitchen = await app.CreateRoomAsync("Kitchen");
         await using var events = await app.OpenEventsAsync();
         var above30 = new { @operator = "greater-than", threshold = 30 };

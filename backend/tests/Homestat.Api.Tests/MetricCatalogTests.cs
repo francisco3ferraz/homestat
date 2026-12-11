@@ -26,7 +26,6 @@ public sealed class MetricCatalogTests(Infrastructure infra)
         await using var app = await HomestatApp.StartAsync(infra);
         var key = NewKey();
         await using var device = await app.AnnouncedDeviceAsync(Announce(Numeric(key, "Temperature", "°C")));
-        await app.WaitForMetricAsync(key);
         await using var events = await app.OpenEventsAsync();
 
         (await app.RenameMetricAsync(key, "  Warmth ")).EnsureSuccessStatusCode();
@@ -56,7 +55,6 @@ public sealed class MetricCatalogTests(Infrastructure infra)
         await using var app = await HomestatApp.StartAsync(infra);
         var key = NewKey();
         await using var first = await app.AnnouncedDeviceAsync(Announce(Numeric(key, "Temperature", "°C")));
-        await app.WaitForMetricAsync(key);
         await using var events = await app.OpenEventsAsync();
         app.Clock.SetUtcNow(HomestatApp.Start.AddMinutes(1));
 
@@ -76,7 +74,6 @@ public sealed class MetricCatalogTests(Infrastructure infra)
         await using var app = await HomestatApp.StartAsync(infra);
         var key = NewKey();
         await using var first = await app.AnnouncedDeviceAsync(Announce(Numeric(key, "Light", "lux")));
-        await app.WaitForMetricAsync(key);
 
         await using var second = await app.AnnouncedDeviceAsync(Announce(Boolean(key, "Light")));
 
@@ -91,7 +88,6 @@ public sealed class MetricCatalogTests(Infrastructure infra)
         await using var app = await HomestatApp.StartAsync(infra);
         var (key, other) = (NewKey(), NewKey());
         await using var first = await app.AnnouncedDeviceAsync(Announce(Numeric(key, "Temperature", "°C")));
-        await app.WaitForMetricAsync(key);
         await using var second = await app.AnnouncedDeviceAsync(Announce(Numeric(key, "Temperature", "°F"), Numeric(other, "Humidity", "%")));
         await app.WaitForConflictAsync(second.Id, key);
         await using var events = await app.OpenEventsAsync();
@@ -110,7 +106,6 @@ public sealed class MetricCatalogTests(Infrastructure infra)
         await using var app = await HomestatApp.StartAsync(infra);
         var key = NewKey();
         await using var first = await app.AnnouncedDeviceAsync(Announce(Numeric(key, "Temperature", "°C")));
-        await app.WaitForMetricAsync(key);
         await using var second = await app.AnnouncedDeviceAsync(Announce(Numeric(key, "Temperature", "°F")));
         var conflict = await app.WaitForConflictAsync(second.Id, key);
         await using var events = await app.OpenEventsAsync();
@@ -136,7 +131,6 @@ public sealed class MetricCatalogTests(Infrastructure infra)
         await using var app = await HomestatApp.StartAsync(infra);
         var (key, other) = (NewKey(), NewKey());
         await using var first = await app.AnnouncedDeviceAsync(Announce(Numeric(key, "Temperature", "°C"), Numeric(other, "Humidity", "%")));
-        await app.WaitForMetricAsync(key);
         await using var second = await app.AnnouncedDeviceAsync(Announce(Numeric(key, "Temperature", "C")));
         await app.WaitForConflictAsync(second.Id, key);
         await using var events = await app.OpenEventsAsync();
@@ -164,7 +158,6 @@ public sealed class MetricCatalogTests(Infrastructure infra)
         await using var app = await HomestatApp.StartAsync(infra);
         var key = NewKey();
         await using var first = await app.AnnouncedDeviceAsync(Announce(Numeric(key, "Light", "lux")));
-        await app.WaitForMetricAsync(key);
         await using var second = await app.AnnouncedDeviceAsync(Announce(Boolean(key, "Light")));
         await app.WaitForConflictAsync(second.Id, key);
 
@@ -181,7 +174,6 @@ public sealed class MetricCatalogTests(Infrastructure infra)
         await using var app = await HomestatApp.StartAsync(infra);
         var key = NewKey();
         await using var device = await app.AnnouncedDeviceAsync(Announce(Numeric(key, "Temperature", "°C")));
-        await app.WaitForMetricAsync(key);
 
         var response = await app.ResolveConflictAsync(device.Id, key, "adopt");
 
@@ -194,7 +186,6 @@ public sealed class MetricCatalogTests(Infrastructure infra)
         await using var app = await HomestatApp.StartAsync(infra);
         var key = NewKey();
         await using var first = await app.AnnouncedDeviceAsync(Announce(Numeric(key, "Temperature", "°C")));
-        await app.WaitForMetricAsync(key);
         await using var second = await app.AnnouncedDeviceAsync(Announce(Numeric(key, "Temperature", "°F")));
         var conflict = await app.WaitForConflictAsync(second.Id, key);
         await using var events = await app.OpenEventsAsync();
@@ -211,7 +202,6 @@ public sealed class MetricCatalogTests(Infrastructure infra)
         await using var app = await HomestatApp.StartAsync(infra);
         var (key, other) = (NewKey(), NewKey());
         await using var first = await app.AnnouncedDeviceAsync(Announce(Numeric(key, "Temperature", "°C")));
-        await app.WaitForMetricAsync(key);
         await using var second = await app.AnnouncedDeviceAsync(Announce(Numeric(key, "Temperature", "°F")));
         await app.WaitForConflictAsync(second.Id, key);
         await using var events = await app.OpenEventsAsync();
@@ -228,7 +218,6 @@ public sealed class MetricCatalogTests(Infrastructure infra)
         await using var app = await HomestatApp.StartAsync(infra);
         var key = NewKey();
         await using var first = await app.AnnouncedDeviceAsync(Announce(Numeric(key, "Temperature", "°C")));
-        await app.WaitForMetricAsync(key);
         await using var second = await app.AnnouncedDeviceAsync(Announce(Numeric(key, "Temperature", "°F")));
         await app.WaitForConflictAsync(second.Id, key);
 
@@ -243,7 +232,6 @@ public sealed class MetricCatalogTests(Infrastructure infra)
         await using var app = await HomestatApp.StartAsync(infra);
         var key = NewKey();
         await using var device = await app.AnnouncedDeviceAsync(Announce(Numeric(key, "Temperature", "°C")));
-        await app.WaitForMetricAsync(key);
         await using var events = await app.OpenEventsAsync();
 
         (await app.RenameMetricAsync(key, "Temperature")).EnsureSuccessStatusCode();
@@ -259,7 +247,6 @@ public sealed class MetricCatalogTests(Infrastructure infra)
         await using var app = await HomestatApp.StartAsync(infra);
         var key = NewKey();
         await using var first = await app.AnnouncedDeviceAsync(Announce(Numeric(key, "Temperature", "°C")));
-        await app.WaitForMetricAsync(key);
         await using var second = await app.AnnouncedDeviceAsync(Announce(Numeric(key, "Temperature", "°C")));
         await second.ReadingsAsync(HomestatApp.Start, $$"""{"{{key}}":21}""");
         await app.WaitForLatestReadingsAsync(second.Id, r => r.Count == 1);

@@ -159,7 +159,6 @@ public sealed class AlertTests(Infrastructure infra)
     {
         await using var app = await HomestatApp.StartAsync(infra);
         await using var device = await app.AnnouncedDeviceAsync(Announce);
-        await app.WaitForMetricAsync("temperature");
         var rule = await app.CreateAlertRuleAsync(new { metric = "temperature", deviceId = device.Id, condition = Above30 });
         await using var events = await app.OpenEventsAsync();
         await app.PublishReadingsAsync(device, Start, """{"temperature":35}""");
@@ -193,7 +192,6 @@ public sealed class AlertTests(Infrastructure infra)
     {
         await using var app = await HomestatApp.StartAsync(infra);
         await using var device = await app.AnnouncedDeviceAsync(Announce);
-        await app.WaitForMetricAsync("temperature");
         await app.CreateAlertRuleAsync(new { metric = "temperature", allRooms = true, condition = Above30 });
         await using var events = await app.OpenEventsAsync();
 
@@ -214,7 +212,6 @@ public sealed class AlertTests(Infrastructure infra)
         // Its own Metric key: every backend under test hears the retained announces of tests running alongside it.
         var key = "m_" + FakeDevice.NewId();
         await using var first = await app.AnnouncedDeviceAsync(TwoMetrics(key, "°C"));
-        await app.WaitForMetricAsync(key);
         await using var device = await app.AnnouncedDeviceAsync(TwoMetrics(key, "°F"));
         await app.WaitForConflictAsync(device.Id, key);
         await app.CreateAlertRuleAsync(new { metric = key, deviceId = device.Id, condition = Above30 });
@@ -228,7 +225,6 @@ public sealed class AlertTests(Infrastructure infra)
     private static async Task<(FakeDevice Device, RoomView Room)> PlacedDeviceAsync(HomestatApp app)
     {
         var device = await app.AnnouncedDeviceAsync(Announce);
-        await app.WaitForMetricAsync("temperature");
         var kitchen = await app.CreateRoomAsync("Kitchen");
         await app.PlaceDeviceAsync(device.Id, kitchen.Id);
         return (device, kitchen);

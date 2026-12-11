@@ -52,7 +52,7 @@ _Avoid_: Owner, operator
 
 **Alert Rule**:
 A condition on a **Metric**, either a **Room Rule** or a **Device Rule**.
-_Avoid_: Trigger, threshold, automation
+_Avoid_: Trigger, automation, threshold (for the rule itself: a threshold is the value its condition compares against)
 
 **Room Rule**:
 An **Alert Rule** covering every **Device** in a chosen set of **Rooms** (or all Rooms).

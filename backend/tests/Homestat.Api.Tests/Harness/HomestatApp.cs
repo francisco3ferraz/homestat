@@ -68,11 +68,17 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
     // Pass an ID to reconnect as a Device seen before, as a rebooted Device does.
     public FakeDevice Device(string? id = null) => _infra.Device(id);
 
+    // The Metric Catalog defines a new Metric just after the Device is discovered, so this waits for both: a test can make
+    // rules on the Metrics, or announce them differently from another Device, as soon as it returns.
     public async Task<FakeDevice> AnnouncedDeviceAsync(string announce)
     {
         var device = Device();
         await device.AnnounceAsync(announce);
         await WaitForDeviceAsync(device.Id);
+        using var parsed = JsonDocument.Parse(announce);
+        foreach (var sensor in parsed.RootElement.GetProperty("sensors").EnumerateArray())
+            foreach (var metric in sensor.GetProperty("metrics").EnumerateArray())
+                await WaitForMetricAsync(metric.GetProperty("key").GetString()!);
         return device;
     }
 

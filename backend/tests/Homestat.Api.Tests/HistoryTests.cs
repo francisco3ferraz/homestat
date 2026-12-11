@@ -77,7 +77,6 @@ public sealed class HistoryTests(Infrastructure infra)
         // Its own Metric key: every backend under test hears the retained announces of tests running alongside it.
         var key = "m_" + FakeDevice.NewId();
         await using var first = await app.AnnouncedDeviceAsync(TwoMetrics(key, "°C"));
-        await app.WaitForMetricAsync(key);
         await using var device = await app.AnnouncedDeviceAsync(TwoMetrics(key, "C"));
         await app.WaitForConflictAsync(device.Id, key);
 
