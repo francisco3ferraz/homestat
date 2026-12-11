@@ -167,6 +167,30 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
     public Task<HttpResponseMessage> ResolveConflictAsync(string deviceId, string metric, string resolution) =>
         Api.PostAsJsonAsync($"/api/metric-conflicts/{deviceId}/{metric}/resolve", new { resolution });
 
+    public async Task<List<AlertRuleView>> GetAlertRulesAsync() =>
+        (await Api.GetFromJsonAsync<List<AlertRuleView>>("/api/alert-rules"))!;
+
+    /// <param name="rule">The request body: metric, deviceId or allRooms and roomIds, condition, sustainSeconds, reminderSeconds.</param>
+    public Task<HttpResponseMessage> PostAlertRuleAsync(object rule) => Api.PostAsJsonAsync("/api/alert-rules", rule);
+
+    public async Task<AlertRuleView> CreateAlertRuleAsync(object rule)
+    {
+        var response = await PostAlertRuleAsync(rule);
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<AlertRuleView>())!;
+    }
+
+    public Task<HttpResponseMessage> EditAlertRuleAsync(Guid id, object rule) => Api.PutAsJsonAsync($"/api/alert-rules/{id}", rule);
+
+    public Task<HttpResponseMessage> DeleteAlertRuleAsync(Guid id) => Api.DeleteAsync($"/api/alert-rules/{id}");
+
+    public Task<HttpResponseMessage> EnableAlertRuleAsync(Guid id) => Api.PostAsync($"/api/alert-rules/{id}/enable", null);
+
+    public Task<HttpResponseMessage> DisableAlertRuleAsync(Guid id) => Api.PostAsync($"/api/alert-rules/{id}/disable", null);
+
+    public async Task<List<AlertView>> GetAlertsAsync() =>
+        (await Api.GetFromJsonAsync<List<AlertView>>("/api/alerts"))!;
+
     public Task<EventStream> OpenEventsAsync(string? lastEventId = null) => EventStream.OpenAsync(Api, lastEventId);
 
     private Task WaitUntilHealthyAsync() =>
@@ -200,3 +224,12 @@ public record MetricConflictView(string DeviceId, string Metric, string? Unit, s
 public record HistoryView(string Resolution, List<ReadingView> Readings, List<HourView> Hours);
 
 public record HourView(DateTimeOffset Hour, double Min, double Avg, double Max);
+
+public record ConditionView(string Operator, double? Threshold, double? Min, double? Max);
+
+public record AlertRuleView(
+    Guid Id, string Metric, string? DeviceId, bool AllRooms, List<Guid> RoomIds, ConditionView Condition, int SustainSeconds, int? ReminderSeconds, bool Enabled);
+
+public record AlertView(
+    Guid Id, Guid RuleId, string DeviceId, Guid? RoomId, string Metric, ConditionView Condition, string Status, JsonElement Value,
+    DateTimeOffset StartedAt, DateTimeOffset? FiredAt, DateTimeOffset? ResolvedAt, string? ResolveReason);

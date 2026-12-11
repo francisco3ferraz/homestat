@@ -583,10 +583,337 @@
           }
         }
       }
+    },
+    "/api/alert-rules": {
+      "get": {
+        "tags": [
+          "Alert Rules"
+        ],
+        "summary": "Lists every Alert Rule, enabled or not, oldest first.",
+        "operationId": "ListAlertRules",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AlertRule"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Alert Rules"
+        ],
+        "summary": "Creates an enabled Alert Rule. A Device Rule (deviceId) replaces every Room Rule on the same Metric for its Device.\nA Room Rule covers the Devices placed in its Rooms (roomIds), or in any Room (allRooms), never Unassigned Devices.",
+        "operationId": "CreateAlertRule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertRuleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertRule"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/alert-rules/{id}": {
+      "put": {
+        "tags": [
+          "Alert Rules"
+        ],
+        "summary": "Rewrites an Alert Rule, keeping whether it is enabled.",
+        "operationId": "EditAlertRule",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertRuleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertRule"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Alert Rules"
+        ],
+        "summary": "Deletes an Alert Rule.",
+        "operationId": "DeleteAlertRule",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/alert-rules/{id}/enable": {
+      "post": {
+        "tags": [
+          "Alert Rules"
+        ],
+        "summary": "Enables an Alert Rule.",
+        "operationId": "EnableAlertRule",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/alert-rules/{id}/disable": {
+      "post": {
+        "tags": [
+          "Alert Rules"
+        ],
+        "summary": "Disables an Alert Rule without deleting it.",
+        "operationId": "DisableAlertRule",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AlertRule": {
+        "required": [
+          "id",
+          "metric",
+          "deviceId",
+          "allRooms",
+          "roomIds",
+          "condition",
+          "sustainSeconds",
+          "reminderSeconds",
+          "enabled"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "metric": {
+            "type": "string"
+          },
+          "deviceId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "allRooms": {
+            "type": "boolean"
+          },
+          "roomIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "condition": {
+            "$ref": "#/components/schemas/RuleCondition"
+          },
+          "sustainSeconds": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "reminderSeconds": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AlertRuleRequest": {
+        "required": [
+          "metric",
+          "deviceId",
+          "allRooms",
+          "roomIds",
+          "condition",
+          "sustainSeconds",
+          "reminderSeconds"
+        ],
+        "type": "object",
+        "properties": {
+          "metric": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "deviceId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "allRooms": {
+            "type": "boolean"
+          },
+          "roomIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "condition": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RuleCondition"
+              }
+            ]
+          },
+          "sustainSeconds": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "reminderSeconds": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "ConditionOperator": {
+        "enum": [
+          "greater-than",
+          "at-least",
+          "less-than",
+          "at-most",
+          "outside",
+          "is-yes",
+          "is-no"
+        ]
+      },
       "Device": {
         "required": [
           "id",
@@ -954,6 +1281,38 @@
           }
         }
       },
+      "RuleCondition": {
+        "required": [
+          "operator"
+        ],
+        "type": "object",
+        "properties": {
+          "operator": {
+            "$ref": "#/components/schemas/ConditionOperator"
+          },
+          "threshold": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "min": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "max": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
       "Sensor": {
         "required": [
           "key",
@@ -1020,6 +1379,9 @@
     },
     {
       "name": "Readings"
+    },
+    {
+      "name": "Alert Rules"
     }
   ]
 }

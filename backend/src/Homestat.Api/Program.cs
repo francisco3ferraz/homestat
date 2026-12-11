@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text.Json.Serialization;
+using Homestat.Api.Alerts;
 using Homestat.Api.Devices;
 using Homestat.Api.Ingestion;
 using Homestat.Api.Live;
@@ -35,6 +36,7 @@ builder.Services.AddSingleton<RoomRegistry>();
 builder.Services.AddSingleton<MetricCatalog>();
 builder.Services.AddSingleton<ReadingStore>();
 builder.Services.AddSingleton<LiveEvents>();
+builder.Services.AddSingleton<AlertRuleStore>();
 
 // The build starts the app to write openapi.json, with no database or broker to talk to.
 var generatingOpenApi = Assembly.GetEntryAssembly()?.GetName().Name == "GetDocument.Insider";
@@ -53,6 +55,7 @@ app.MapDeviceEndpoints();
 app.MapRoomEndpoints();
 app.MapMetricEndpoints();
 app.MapReadingEndpoints();
+app.MapAlertRuleEndpoints();
 app.MapLiveEventEndpoints();
 
 // The built dashboard is copied into wwwroot; every other path is one of its client-side routes.
