@@ -24,13 +24,25 @@ type dial struct {
 	At time.Time
 }
 
+// fakeBroker fails the test on any message, last-wills included, that breaks the contract.
 type fakeBroker struct {
+	t      *testing.T
 	refuse int // refuse this many connection attempts first
 
 	mu       sync.Mutex
 	dials    []dial
 	conns    []*fakeConn
 	messages []published
+}
+
+func newFakeBroker(t *testing.T) *fakeBroker { return &fakeBroker{t: t} }
+
+// recordLocked must be called with b.mu held.
+func (b *fakeBroker) recordLocked(m sim.Message, clientID string) {
+	if err := contract.Validate(kindOf(m.Topic), m.Payload); err != nil {
+		b.t.Errorf("message on %s violates contract: %v\n%s", m.Topic, err, m.Payload)
+	}
+	b.messages = append(b.messages, published{Message: m, At: time.Now(), ClientID: clientID})
 }
 
 func (b *fakeBroker) Dial(_ context.Context, opts sim.DialOptions) (sim.Conn, error) {
@@ -90,7 +102,7 @@ func (c *fakeConn) Publish(m sim.Message) error {
 	if c.closed {
 		return sim.ErrClosed
 	}
-	c.broker.messages = append(c.broker.messages, published{Message: m, At: time.Now(), ClientID: c.opts.ClientID})
+	c.broker.recordLocked(m, c.opts.ClientID)
 	return nil
 }
 
@@ -115,28 +127,18 @@ func (c *fakeConn) endLocked(abrupt bool) {
 	}
 	c.closed = true
 	if abrupt {
-		c.broker.messages = append(c.broker.messages, published{Message: c.opts.Will, At: time.Now(), ClientID: "broker"})
+		c.broker.recordLocked(c.opts.Will, "broker")
 		close(c.lost)
 	}
 }
 
-func assertAllValid(t *testing.T, msgs []published) {
-	t.Helper()
-	for _, m := range msgs {
-		if err := contract.Validate(kindOf(t, m.Topic), m.Payload); err != nil {
-			t.Errorf("message on %s violates contract: %v\n%s", m.Topic, err, m.Payload)
-		}
-	}
-}
-
-func kindOf(t *testing.T, topic string) contract.Kind {
-	t.Helper()
+// kindOf is empty for a topic outside the contract, which Validate then rejects.
+func kindOf(topic string) contract.Kind {
 	for _, k := range contract.Kinds {
 		if strings.HasPrefix(topic, contract.TopicPrefix) && strings.HasSuffix(topic, "/"+string(k)) {
 			return k
 		}
 	}
-	t.Fatalf("topic %q is not a contract topic", topic)
 	return ""
 }
 

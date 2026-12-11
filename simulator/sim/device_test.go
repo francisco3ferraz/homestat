@@ -33,7 +33,7 @@ var (
 
 func TestDeviceAnnouncesAndGoesOnlineOnConnect(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		broker := &fakeBroker{}
+		broker := newFakeBroker(t)
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan struct{})
 		go func() { sim.New(mustLoad(t, kitchen), broker, creds, quiet).Run(ctx); close(done) }()
@@ -87,7 +87,6 @@ func TestDeviceAnnouncesAndGoesOnlineOnConnect(t *testing.T) {
 		if status.Topic != "homestat/devices/a4cf12000001/status" || !status.Retained || string(status.Payload) != `{"state":"online"}` {
 			t.Errorf("second message = %s %s retained=%v, want retained online status", status.Topic, status.Payload, status.Retained)
 		}
-		assertAllValid(t, msgs)
 
 		cancel()
 		<-done
@@ -120,7 +119,7 @@ type reading struct {
 // runFor must be called inside a synctest bubble, where d passes instantly.
 func runFor(t *testing.T, home sim.Home, d time.Duration) *fakeBroker {
 	t.Helper()
-	broker := &fakeBroker{}
+	broker := newFakeBroker(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() { sim.New(home, broker, creds, quiet).Run(ctx); close(done) }()
@@ -163,7 +162,6 @@ devices:
 		if !slices.Equal(offsets, want) {
 			t.Errorf("readings published at %v, want %v", offsets, want)
 		}
-		assertAllValid(t, broker.Messages())
 	})
 }
 
@@ -192,7 +190,6 @@ devices:
 		if !slices.Equal(offsets, want) {
 			t.Errorf("readings published at %v, want %v", offsets, want)
 		}
-		assertAllValid(t, broker.Messages())
 	})
 }
 
@@ -238,7 +235,6 @@ devices:
 		if changes < 60 {
 			t.Errorf("saw %d motion changes in 2h at a rate of 60/h, want at least 60", changes)
 		}
-		assertAllValid(t, broker.Messages())
 	})
 }
 
@@ -263,7 +259,8 @@ func TestStoppingPublishesOfflineThenDisconnectsCleanly(t *testing.T) {
 func TestDeviceRetriesUntilTheBrokerAcceptsIt(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		start := time.Now()
-		broker := &fakeBroker{refuse: 3}
+		broker := newFakeBroker(t)
+		broker.refuse = 3
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan struct{})
 		go func() { sim.New(mustLoad(t, kitchen), broker, creds, quiet).Run(ctx); close(done) }()
@@ -288,7 +285,7 @@ func TestDeviceRetriesUntilTheBrokerAcceptsIt(t *testing.T) {
 
 func TestDeviceReconnectsAndReannouncesAfterLosingTheBroker(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		broker := &fakeBroker{}
+		broker := newFakeBroker(t)
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan struct{})
 		go func() { sim.New(mustLoad(t, kitchen), broker, creds, quiet).Run(ctx); close(done) }()
@@ -308,7 +305,6 @@ func TestDeviceReconnectsAndReannouncesAfterLosingTheBroker(t *testing.T) {
 		if got := string(status[len(status)-1].Payload); got != `{"state":"online"}` {
 			t.Errorf("status after reconnecting = %s, want online", got)
 		}
-		assertAllValid(t, msgs)
 		cancel()
 		<-done
 	})

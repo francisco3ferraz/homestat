@@ -25,7 +25,7 @@ type running struct {
 // start must be called inside a synctest bubble. The home stops when the test ends.
 func start(t *testing.T, home string) *running {
 	t.Helper()
-	broker := &fakeBroker{}
+	broker := newFakeBroker(t)
 	s := sim.New(mustLoad(t, home), broker, creds, quiet)
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
@@ -145,7 +145,6 @@ func TestKilledDeviceFiresItsLastWillAndFallsSilentUntilRevived(t *testing.T) {
 			t.Errorf("state = %s, want online", s)
 		}
 		home.mustCall("POST", "/devices/a4cf12000001/revive", "", http.StatusConflict)
-		assertAllValid(t, home.broker.Messages())
 	})
 }
 
@@ -175,7 +174,6 @@ func TestDisconnectedDeviceSaysOfflineItselfAndFallsSilentUntilRevived(t *testin
 		if len(got) < 2 || !strings.HasSuffix(got[0].Topic, "/announce") || string(got[1].Payload) != `{"state":"online"}` {
 			t.Fatalf("after revive: %v, want announce then online", topics(got))
 		}
-		assertAllValid(t, home.broker.Messages())
 	})
 }
 
@@ -231,7 +229,6 @@ func TestAnomalyHoldsAValueForItsDurationThenReturnsToBaseline(t *testing.T) {
 		if until := home.devices()["a4cf12000001"].Sensors[0].Metrics[0].AnomalyUntil; until != "" {
 			t.Errorf("anomalyUntil = %q after it ended", until)
 		}
-		assertAllValid(t, home.broker.Messages())
 	})
 }
 
@@ -251,7 +248,6 @@ func TestAnomalyCurveIsInterpolatedAcrossItsDuration(t *testing.T) {
 				t.Errorf("humidity %v into the curve = %v, want %v", at, got[at], v)
 			}
 		}
-		assertAllValid(t, home.broker.Messages())
 	})
 }
 
@@ -283,7 +279,6 @@ devices:
 				t.Errorf("gas %v after injecting = %v, want %v", at, got[at], v)
 			}
 		}
-		assertAllValid(t, home.broker.Messages())
 	})
 }
 
@@ -363,7 +358,6 @@ func TestAddedSensorIsAnnouncedAndReportsAtOnce(t *testing.T) {
 		if s := home.devices()["a4cf12000001"].Sensors; len(s) != 3 || s[2].Metrics[0].Name != "Smoke" {
 			t.Errorf("listed sensors = %+v", s)
 		}
-		assertAllValid(t, home.broker.Messages())
 	})
 }
 
@@ -387,7 +381,6 @@ func TestRemovedSensorIsAnnouncedAwayAndStopsReporting(t *testing.T) {
 			}
 		}
 		home.mustCall("DELETE", "/devices/a4cf12000001/sensors/pir", "", http.StatusNotFound)
-		assertAllValid(t, home.broker.Messages())
 	})
 }
 
@@ -407,7 +400,6 @@ func TestSensorChangedWhileKilledIsAnnouncedOnRevival(t *testing.T) {
 		if len(announces) != 1 || !slices.Equal(announces[0].sensorKeys(), []string{"pir"}) {
 			t.Errorf("announces = %+v, want one listing only pir", announces)
 		}
-		assertAllValid(t, home.broker.Messages())
 	})
 }
 
@@ -459,7 +451,6 @@ func TestDeviceCanAnnounceAConflictingUnit(t *testing.T) {
 				t.Errorf("temperature = %v, want a number", r.Values["temperature"])
 			}
 		}
-		assertAllValid(t, home.broker.Messages())
 	})
 }
 
@@ -489,7 +480,6 @@ func TestDeviceCanAnnounceAConflictingKind(t *testing.T) {
 		if _, ok := values["motion"].(float64); !ok {
 			t.Errorf("motion = %v, want a number", values["motion"])
 		}
-		assertAllValid(t, home.broker.Messages())
 	})
 }
 
@@ -529,6 +519,5 @@ func TestAnomalyCurvePublishesEachOfItsPoints(t *testing.T) {
 		if peak := valuesOf(t, home.since(before), "a4cf12000001", "temperature", injected)[20*time.Second]; peak != 35.0 {
 			t.Errorf("temperature at the curve's peak, 20s in = %v, want 35 even though it falls between the 30s readings", peak)
 		}
-		assertAllValid(t, home.broker.Messages())
 	})
 }
