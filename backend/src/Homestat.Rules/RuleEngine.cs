@@ -11,70 +11,51 @@ public static class RuleEngine
     /// <param name="alerts">The Alerts not yet resolved, as the last evaluation returned them.</param>
     public static Evaluation Evaluate(IReadOnlyCollection<AlertRule> rules, IReadOnlyCollection<Alert> alerts, Input input)
     {
-        var evaluation = new Run(rules, alerts, input.Time);
+        var state = new AlertState(rules, alerts, input.Time);
 
-        switch (input)
+        if (input is Input.Change change)
         {
-            case Input.DeviceMoved moved:
-                evaluation.ForceResolve(a => a.DeviceId == moved.DeviceId, ForceResolveReason.DeviceMoved);
-                break;
-            case Input.DeviceForgotten forgotten:
-                evaluation.ForceResolve(a => a.DeviceId == forgotten.DeviceId, ForceResolveReason.DeviceForgotten);
-                break;
-            case Input.RuleEdited edited:
-                evaluation.ForceResolve(a => a.RuleId == edited.RuleId, ForceResolveReason.RuleEdited);
-                break;
-            case Input.RuleDeleted deleted:
-                evaluation.ForceResolve(a => a.RuleId == deleted.RuleId, ForceResolveReason.RuleDeleted);
-                break;
-            case Input.RuleDisabled disabled:
-                evaluation.ForceResolve(a => a.RuleId == disabled.RuleId, ForceResolveReason.RuleDisabled);
-                break;
+            state.End(change.Affects, change.Reason);
         }
-
-        evaluation.ForceResolve(a => !evaluation.Applies(a), ForceResolveReason.NoLongerApplies);
+        state.End(a => !state.Applies(a), ForceResolveReason.NoLongerApplies);
 
         if (input is Input.Reading reading)
         {
-            evaluation.Apply(reading);
+            state.Apply(reading);
         }
+        state.Remind();
 
-        evaluation.Remind();
-
-        return new Evaluation([.. evaluation.Alerts.Values], evaluation.Transitions);
+        return new Evaluation([.. state.Alerts.Values], state.Transitions);
     }
 
-    private sealed class Run(IReadOnlyCollection<AlertRule> rules, IReadOnlyCollection<Alert> alerts, DateTimeOffset time)
+    /// <summary>The Alerts as one input changes them, and the transitions it has made so far.</summary>
+    private sealed class AlertState(IReadOnlyCollection<AlertRule> rules, IReadOnlyCollection<Alert> alerts, DateTimeOffset time)
     {
         private readonly Dictionary<Guid, AlertRule> rulesById = rules.ToDictionary(r => r.Id);
 
         public Dictionary<(Guid RuleId, string DeviceId), Alert> Alerts { get; } = alerts.ToDictionary(a => (a.RuleId, a.DeviceId));
         public List<Transition> Transitions { get; } = [];
 
-        public void ForceResolve(Func<Alert, bool> affected, ForceResolveReason reason)
+        /// <summary>Force-resolves the affected Firing Alerts and cancels the affected Pending ones.</summary>
+        public void End(Func<Alert, bool> affected, ForceResolveReason reason)
         {
             foreach (var alert in Alerts.Values.Where(affected).ToList())
             {
                 Alerts.Remove((alert.RuleId, alert.DeviceId));
-                Transitions.Add(new Transition(TransitionKind.ForceResolved, alert, time, Reason: reason));
+                var kind = alert.Phase == AlertPhase.Pending ? TransitionKind.Cancelled : TransitionKind.ForceResolved;
+                Transitions.Add(new Transition(kind, alert, time, Reason: reason));
             }
         }
 
-        public bool Applies(Alert alert)
-        {
-            if (rulesById.GetValueOrDefault(alert.RuleId) is not { } rule)
-            {
-                return false;
-            }
-            return Applicable(alert.DeviceId, rule.Metric).Contains(rule);
-        }
+        public bool Applies(Alert alert) =>
+            rulesById.GetValueOrDefault(alert.RuleId) is { } rule && Applicable(alert.DeviceId, rule.Metric).Contains(rule);
 
         public void Apply(Input.Reading reading)
         {
             foreach (var rule in Applicable(reading.DeviceId, reading.Metric))
             {
                 var key = (rule.Id, reading.DeviceId);
-                if (Next(rule, Alerts.GetValueOrDefault(key), reading) is { } next)
+                if (AfterReading(rule, Alerts.GetValueOrDefault(key), reading) is { } next)
                 {
                     Alerts[key] = next;
                 }
@@ -91,6 +72,7 @@ public static class RuleEngine
             {
                 if (alert.Phase == AlertPhase.Firing
                     && rulesById[alert.RuleId].ReminderInterval is { } interval
+                    && interval > TimeSpan.Zero
                     && time - (alert.RemindedAt ?? alert.Since) >= interval)
                 {
                     var reminded = alert with { RemindedAt = time };
@@ -108,8 +90,8 @@ public static class RuleEngine
             return deviceRules.Count > 0 ? deviceRules : [.. enabled.OfType<RoomRule>().Where(r => r.DeviceIds.Contains(deviceId))];
         }
 
-        /// <returns>The Alert after the Reading, or null when there is none.</returns>
-        private Alert? Next(AlertRule rule, Alert? alert, Input.Reading reading)
+        /// <returns>The rule's Alert on the Device after the Reading, or null when there is none.</returns>
+        private Alert? AfterReading(AlertRule rule, Alert? alert, Input.Reading reading)
         {
             if (rule.Condition.Holds(reading.Value) is not { } holds)
             {
@@ -135,7 +117,7 @@ public static class RuleEngine
                 case ({ Phase: AlertPhase.Pending }, true):
                     return alert;
                 case ({ Phase: AlertPhase.Pending }, false):
-                    Emit(TransitionKind.Resolved, alert);
+                    Emit(TransitionKind.Cancelled, alert);
                     return null;
                 case ({ Phase: AlertPhase.Firing }, true):
                     return alert with { ClearSince = null };

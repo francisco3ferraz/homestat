@@ -12,7 +12,7 @@ public abstract record AlertRule
     /// <summary>How long the condition must hold before the Alert fires; zero fires on the first Reading that meets it.</summary>
     public TimeSpan Sustain { get; init; }
 
-    /// <summary>How often a Firing Alert reminds; null never does.</summary>
+    /// <summary>How often a Firing Alert reminds; null, zero or negative never does.</summary>
     public TimeSpan? ReminderInterval { get; init; }
 
     /// <summary>How long the condition must stay false before a Firing Alert resolves, so a value hovering at the threshold doesn't flap.</summary>

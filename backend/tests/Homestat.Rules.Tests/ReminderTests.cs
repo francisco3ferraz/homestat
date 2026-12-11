@@ -16,6 +16,13 @@ public sealed class ReminderTests
             ["Fired@0"]
         },
         {
+            "a reminder interval of zero never reminds",
+            0,
+            0,
+            [Reading(0, 31.0), Tick(1), Tick(600)],
+            ["Fired@0"]
+        },
+        {
             "a firing alert reminds once per interval",
             0,
             600,

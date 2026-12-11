@@ -3,8 +3,10 @@ namespace Homestat.Rules;
 public enum TransitionKind
 {
     Pending,
+    /// <summary>A Pending Alert stopped before it fired, so nobody heard about it and nobody hears it end.</summary>
+    Cancelled,
     Fired,
-    /// <summary>The condition stopped holding: at once for a Pending Alert, after the resolve window for a Firing one.</summary>
+    /// <summary>The condition has been false for the rule's resolve window.</summary>
     Resolved,
     Reminder,
     ForceResolved,
@@ -21,7 +23,7 @@ public enum ForceResolveReason
     NoLongerApplies,
 }
 
-/// <param name="Alert">The Alert after the transition, or as it last was for a resolved one: its phase tells a Firing Alert from one that never fired.</param>
+/// <param name="Alert">The Alert after the transition, or as it last was for one that ended.</param>
 /// <param name="Value">The Reading behind the transition, or null when a tick or a change made it.</param>
-/// <param name="Reason">Why a ForceResolved transition happened; null for every other kind.</param>
+/// <param name="Reason">Why a change ended the Alert: set on ForceResolved, and on Cancelled when a change rather than a Reading cancelled it.</param>
 public sealed record Transition(TransitionKind Kind, Alert Alert, DateTimeOffset Time, object? Value = null, ForceResolveReason? Reason = null);

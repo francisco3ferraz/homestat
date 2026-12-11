@@ -47,7 +47,7 @@ public static class Rule
         Sustain = TimeSpan.FromSeconds(sustainSeconds),
     };
 
-    public static RoomRule InRooms(Condition condition, IEnumerable<string> deviceIds, string metric = Metric) => new()
+    public static RoomRule Covering(Condition condition, IEnumerable<string> deviceIds, string metric = Metric) => new()
     {
         Id = Guid.NewGuid(),
         Metric = metric,

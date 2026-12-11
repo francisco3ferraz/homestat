@@ -15,16 +15,16 @@ public sealed class LifecycleTests
             ["Pending@0", "Fired@120"]
         },
         {
-            "a pending alert whose condition stops holding is resolved at once",
+            "a pending alert whose condition stops holding is cancelled at once, before it fires",
             120,
             [Reading(0, 31.0), Reading(60, 25.0), Reading(180, 25.0)],
-            ["Pending@0", "Resolved@60"]
+            ["Pending@0", "Cancelled@60"]
         },
         {
             "a value flapping around the threshold while pending restarts the sustain",
             120,
             [Reading(0, 31.0), Reading(60, 29.0), Reading(90, 31.0), Reading(180, 31.0), Reading(210, 31.0)],
-            ["Pending@0", "Resolved@60", "Pending@90", "Fired@210"]
+            ["Pending@0", "Cancelled@60", "Pending@90", "Fired@210"]
         },
         {
             "with no sustain, a firing alert resolves once the condition has been false for 60 seconds",

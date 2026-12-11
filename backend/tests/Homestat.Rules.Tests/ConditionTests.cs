@@ -1,9 +1,9 @@
+using static Homestat.Rules.Tests.Scenario;
+
 namespace Homestat.Rules.Tests;
 
 public sealed class ConditionTests
 {
-    private static readonly DateTimeOffset T0 = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
-
     public static TheoryData<Condition, object, bool> Cases => new()
     {
         { new Condition.GreaterThan(30), 30.5, true },
@@ -30,30 +30,21 @@ public sealed class ConditionTests
     [MemberData(nameof(Cases))]
     public void A_reading_fires_a_rule_with_no_sustain_exactly_when_it_meets_the_condition(Condition condition, object value, bool fires)
     {
-        var rule = new DeviceRule { Id = Guid.NewGuid(), Metric = "m", Condition = condition, DeviceId = "d" };
+        var scenario = new Scenario(Rule.OnDevice(condition));
 
-        var evaluation = RuleEngine.Evaluate([rule], [], new Input.Reading("d", "m", value, T0));
+        var timeline = scenario.Timeline(Reading(0, value));
 
-        if (fires)
-        {
-            var transition = Assert.Single(evaluation.Transitions);
-            Assert.Equal(TransitionKind.Fired, transition.Kind);
-            Assert.Equal(AlertPhase.Firing, Assert.Single(evaluation.Alerts).Phase);
-        }
-        else
-        {
-            Assert.Empty(evaluation.Transitions);
-            Assert.Empty(evaluation.Alerts);
-        }
+        Assert.Equal(fires ? ["Fired@0"] : [], timeline);
+        Assert.Equal(fires ? [AlertPhase.Firing] : [], scenario.Alerts.Select(a => a.Phase));
     }
 
     [Fact]
-    public void A_reading_of_the_wrong_kind_for_the_condition_is_ignored()
+    public void A_reading_of_the_wrong_kind_neither_fires_nor_clears_the_condition()
     {
-        var rule = new DeviceRule { Id = Guid.NewGuid(), Metric = "m", Condition = new Condition.IsYes(), DeviceId = "d" };
+        var scenario = new Scenario(Rule.OnDevice(new Condition.IsYes()));
 
-        var evaluation = RuleEngine.Evaluate([rule], [], new Input.Reading("d", "m", 1.0, T0));
+        var timeline = scenario.Timeline(Reading(0, 1.0), Reading(10, true), Reading(20, 0.0), Reading(100, 0.0));
 
-        Assert.Empty(evaluation.Transitions);
+        Assert.Equal(["Fired@10"], timeline);
     }
 }

@@ -61,7 +61,7 @@ An **Alert Rule** covering every **Device** in a chosen set of **Rooms** (or all
 An **Alert Rule** pinned to one **Device**; for that Device it replaces any **Room Rule** on the same **Metric**.
 
 **Alert**:
-One occurrence of an **Alert Rule**'s condition holding (for its required duration). It is **Firing** until the condition stops holding, then **Resolved**; subscribers hear about both.
+One occurrence of an **Alert Rule**'s condition holding (for its required duration). It is **Firing** until the condition stops holding, then **Resolved**; subscribers hear about both. While the condition holds but not yet for long enough, the Alert is **Pending**; if it stops holding first, the Alert is **Cancelled** and nobody hears about it.
 _Avoid_: Alarm, incident, event
 
 **Notification**:
