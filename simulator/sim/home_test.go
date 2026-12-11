@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"homestat/simulator/sim"
+	"github.com/francisco3ferraz/homestat/simulator/sim"
 )
 
 func TestMetricFieldsOverrideTheProfile(t *testing.T) {

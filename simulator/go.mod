@@ -1,12 +1,12 @@
-module homestat/simulator
+module github.com/francisco3ferraz/homestat/simulator
 
 go 1.27.4
 
 require (
 	github.com/eclipse/paho.mqtt.golang v1.5.2
+	github.com/francisco3ferraz/homestat/contract v0.0.0
 	github.com/mochi-mqtt/server/v2 v2.7.9
 	gopkg.in/yaml.v3 v3.0.1
-	homestat/contract v0.0.0
 )
 
 require (
@@ -18,4 +18,4 @@ require (
 	golang.org/x/text v0.37.0 // indirect
 )
 
-replace homestat/contract => ../contract
+replace github.com/francisco3ferraz/homestat/contract => ../contract

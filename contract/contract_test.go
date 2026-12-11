@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"homestat/contract"
+	"github.com/francisco3ferraz/homestat/contract"
 )
 
 func TestGoldenExamples(t *testing.T) {

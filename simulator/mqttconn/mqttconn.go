@@ -12,7 +12,7 @@ import (
 
 	paho "github.com/eclipse/paho.mqtt.golang"
 
-	"homestat/simulator/sim"
+	"github.com/francisco3ferraz/homestat/simulator/sim"
 )
 
 const timeout = 10 * time.Second

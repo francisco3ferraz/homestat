@@ -8,7 +8,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"homestat/contract"
+	"github.com/francisco3ferraz/homestat/contract"
 )
 
 type MetricKind string

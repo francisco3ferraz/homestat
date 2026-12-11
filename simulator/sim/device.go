@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"homestat/contract"
+	"github.com/francisco3ferraz/homestat/contract"
 )
 
 type Simulator struct {

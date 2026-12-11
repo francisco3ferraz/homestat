@@ -12,7 +12,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"homestat/simulator/sim"
+	"github.com/francisco3ferraz/homestat/simulator/sim"
 )
 
 // running is a simulated home inside a synctest bubble, driven through its control API.

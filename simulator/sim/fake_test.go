@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"homestat/contract"
-	"homestat/simulator/sim"
+	"github.com/francisco3ferraz/homestat/contract"
+	"github.com/francisco3ferraz/homestat/simulator/sim"
 )
 
 // At is synctest's fake time, so tests can assert exact cadences.

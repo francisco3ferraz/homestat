@@ -1,4 +1,4 @@
-module homestat/contract
+module github.com/francisco3ferraz/homestat/contract
 
 go 1.27.4
 

@@ -15,9 +15,9 @@ import (
 	"github.com/mochi-mqtt/server/v2/hooks/auth"
 	"github.com/mochi-mqtt/server/v2/listeners"
 
-	"homestat/contract"
-	"homestat/simulator/mqttconn"
-	"homestat/simulator/sim"
+	"github.com/francisco3ferraz/homestat/contract"
+	"github.com/francisco3ferraz/homestat/simulator/mqttconn"
+	"github.com/francisco3ferraz/homestat/simulator/sim"
 )
 
 var (

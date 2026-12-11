@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"homestat/simulator/sim"
+	"github.com/francisco3ferraz/homestat/simulator/sim"
 )
 
 func env(vars map[string]string) func(string) string {

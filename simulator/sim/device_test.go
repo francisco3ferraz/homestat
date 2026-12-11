@@ -9,7 +9,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"homestat/simulator/sim"
+	"github.com/francisco3ferraz/homestat/simulator/sim"
 )
 
 const kitchen = `

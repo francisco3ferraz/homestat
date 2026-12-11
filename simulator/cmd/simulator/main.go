@@ -15,8 +15,8 @@ import (
 	"syscall"
 	"time"
 
-	"homestat/simulator/mqttconn"
-	"homestat/simulator/sim"
+	"github.com/francisco3ferraz/homestat/simulator/mqttconn"
+	"github.com/francisco3ferraz/homestat/simulator/sim"
 )
 
 type config struct {
