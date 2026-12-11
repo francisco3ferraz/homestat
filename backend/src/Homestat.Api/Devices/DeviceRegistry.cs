@@ -95,20 +95,24 @@ public sealed class DeviceRegistry(NpgsqlDataSource db, LiveEvents events, Alert
     /// <returns>False when there is no such Device.</returns>
     private async Task<bool> MoveAsync(string id, Guid? roomId)
     {
-        await using var conn = await db.OpenConnectionAsync();
-        await using var tx = await conn.BeginTransactionAsync();
-        var was = await conn.QuerySingleOrDefaultAsync<(Guid? RoomId, bool Found)>(
-            "select room_id, true from devices where id = @id and discovered_at is not null for update", new { id }, tx);
-        if (!was.Found)
-            return false;
-        if (was.RoomId == roomId)
-            return true;
-        await conn.ExecuteAsync("update devices set room_id = @roomId where id = @id", new { id, roomId }, tx);
-        await tx.CommitAsync();
         // Its Alerts were heard about in the old Room; they end rather than carry on in front of another audience.
-        await alerts.DeviceMovedAsync(id);
-        await PublishAsync(LiveEventTypes.DeviceChanged, id);
-        return true;
+        var moved = false;
+        var found = await alerts.MoveDeviceAsync(id, async () =>
+        {
+            await using var conn = await db.OpenConnectionAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            var was = await conn.QuerySingleOrDefaultAsync<(Guid? RoomId, bool Found)>(
+                "select room_id, true from devices where id = @id and discovered_at is not null for update", new { id }, tx);
+            if (!was.Found || was.RoomId == roomId)
+                return (was.Found, false);
+            await conn.ExecuteAsync("update devices set room_id = @roomId where id = @id", new { id, roomId }, tx);
+            await tx.CommitAsync();
+            moved = true;
+            return (true, true);
+        });
+        if (moved)
+            await PublishAsync(LiveEventTypes.DeviceChanged, id);
+        return found;
     }
 
     /// <param name="friendlyName">Null to go back to the name the Device announces.</param>
@@ -133,20 +137,23 @@ public sealed class DeviceRegistry(NpgsqlDataSource db, LiveEvents events, Alert
     /// <returns>False when there is no such Device.</returns>
     public Task<bool> ForgetAsync(string id) => OneChangeAtATimeAsync(id, async () =>
     {
-        await using var conn = await db.OpenConnectionAsync();
-        await using var tx = await conn.BeginTransactionAsync();
-        // The row and its online state stay: a Device that is still connected won't say "online" again when it next announces.
-        var forgotten = await conn.ExecuteAsync("""
-            update devices set discovered_at = null, announced_name = null, friendly_name = null, room_id = null
-            where id = @id and discovered_at is not null
-            """, new { id }, tx);
-        if (forgotten == 0)
-            return false;
-        await conn.ExecuteAsync("delete from sensors where device_id = @id", new { id }, tx);
-        await tx.CommitAsync();
-        await alerts.DeviceForgottenAsync(id);
-        events.Publish(LiveEventTypes.DeviceForgotten, new ForgottenDevice(id));
-        return true;
+        var forgotten = await alerts.ForgetDeviceAsync(id, async () =>
+        {
+            await using var conn = await db.OpenConnectionAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            // The row and its online state stay: a Device that is still connected won't say "online" again when it next announces.
+            if (await conn.ExecuteAsync("""
+                    update devices set discovered_at = null, announced_name = null, friendly_name = null, room_id = null
+                    where id = @id and discovered_at is not null
+                    """, new { id }, tx) == 0)
+                return false;
+            await conn.ExecuteAsync("delete from sensors where device_id = @id", new { id }, tx);
+            await tx.CommitAsync();
+            return true;
+        });
+        if (forgotten)
+            events.Publish(LiveEventTypes.DeviceForgotten, new ForgottenDevice(id));
+        return forgotten;
     });
 
     public Task<IReadOnlyList<Device>> ListAsync() => QueryAsync(null);

@@ -45,19 +45,23 @@ public sealed class RoomRegistry(NpgsqlDataSource db, DeviceRegistry devices, Al
     /// <returns>False when there is no such Room.</returns>
     public async Task<bool> DeleteAsync(Guid id)
     {
-        await using var conn = await db.OpenConnectionAsync();
-        await using var tx = await conn.BeginTransactionAsync();
-        var unassigned = (await conn.QueryAsync<string>(
-            "select id from devices where room_id = @id and discovered_at is not null for update", new { id }, tx)).ToList();
-        if (await conn.ExecuteAsync("delete from rooms where id = @id", new { id }, tx) == 0)
-            return false;
-        await tx.CommitAsync();
-        foreach (var deviceId in unassigned)
+        IReadOnlyList<string> unassigned = [];
+        // Its Devices leave the Room, so their Alerts end as when a Device is moved.
+        var deleted = await alerts.DeleteRoomAsync(id, async () =>
         {
-            // Its Devices left the Room, so their Alerts end as when a Device is moved.
-            await alerts.DeviceMovedAsync(deviceId);
+            await using var conn = await db.OpenConnectionAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            unassigned = (await conn.QueryAsync<string>(
+                "select id from devices where room_id = @id and discovered_at is not null for update", new { id }, tx)).ToList();
+            if (await conn.ExecuteAsync("delete from rooms where id = @id", new { id }, tx) == 0)
+                return (false, []);
+            await tx.CommitAsync();
+            return (true, unassigned);
+        });
+        if (!deleted)
+            return false;
+        foreach (var deviceId in unassigned)
             await devices.PublishChangedAsync(deviceId);
-        }
         return true;
     }
 

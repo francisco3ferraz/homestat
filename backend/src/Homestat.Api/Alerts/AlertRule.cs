@@ -6,7 +6,7 @@ namespace Homestat.Api.Alerts;
 /// <param name="DeviceId">The Device a Device Rule is pinned to; null for a Room Rule.</param>
 /// <param name="AllRooms">Whether a Room Rule covers every Room, including Rooms made later.</param>
 /// <param name="RoomIds">The Rooms a Room Rule covers when it doesn't cover them all.</param>
-/// <param name="SustainSeconds">How long the condition must hold before the Alert fires, and stay false before it resolves (at least 60 s).</param>
+/// <param name="SustainSeconds">How long the condition must hold before the Alert fires. It must then stay false as long before the Alert resolves, but never less than 60 s, so a value hovering at the threshold doesn't flap.</param>
 /// <param name="ReminderSeconds">How often a Firing Alert reminds; null never does.</param>
 public sealed record AlertRule(
     Guid Id,

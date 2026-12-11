@@ -99,17 +99,29 @@ public sealed class AlertRuleStore(NpgsqlDataSource db)
         return await conn.ExecuteAsync("delete from alert_rules where id = @id", new { id }) > 0;
     }
 
-    public async Task DeleteForDeviceAsync(string deviceId)
+    /// <returns>The IDs of the Device Rules deleted.</returns>
+    public async Task<IReadOnlyList<Guid>> DeleteForDeviceAsync(string deviceId)
     {
         await using var conn = await db.OpenConnectionAsync();
-        await conn.ExecuteAsync("delete from alert_rules where device_id = @deviceId", new { deviceId });
+        return (await conn.QueryAsync<Guid>("delete from alert_rules where device_id = @deviceId returning id", new { deviceId })).ToList();
     }
 
-    /// <returns>False when there is no such rule.</returns>
-    public async Task<bool> SetEnabledAsync(Guid id, bool enabled)
+    /// <summary>The Room Rules that list the Room among their Rooms.</summary>
+    public async Task<IReadOnlyList<Guid>> CoveringRoomAsync(Guid roomId)
     {
         await using var conn = await db.OpenConnectionAsync();
-        return await conn.ExecuteAsync("update alert_rules set enabled = @enabled where id = @id", new { id, enabled }) > 0;
+        return (await conn.QueryAsync<Guid>("select rule_id from alert_rule_rooms where room_id = @roomId", new { roomId })).ToList();
+    }
+
+    /// <returns>Whether the rule was enabled or disabled already, or null when there is no such rule.</returns>
+    public async Task<bool?> SetEnabledAsync(Guid id, bool enabled)
+    {
+        await using var conn = await db.OpenConnectionAsync();
+        return await conn.ExecuteScalarAsync<bool?>("""
+            with old as (select enabled from alert_rules where id = @id for update)
+            update alert_rules r set enabled = @enabled from old where r.id = @id
+            returning old.enabled <> @enabled
+            """, new { id, enabled });
     }
 
     private static (string Field, string Message)? ConditionProblem(RuleCondition condition, string? kind)

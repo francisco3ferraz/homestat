@@ -2,6 +2,7 @@ import { useEffect, useReducer, useRef, useState } from 'react'
 import {
   api,
   type Alert,
+  type AlertRule,
   type AlertRuleRequest,
   type Device,
   type Metric,
@@ -120,6 +121,13 @@ export function useHome() {
       const alert: Alert = JSON.parse(event.data)
       receive({ type: 'alert-cancelled', alert })
     })
+    for (const type of ['alert-rule-created', 'alert-rule-changed']) {
+      source.addEventListener(type, (event) => {
+        const rule: AlertRule = JSON.parse(event.data)
+        receive({ type: 'rule', rule })
+      })
+    }
+    source.addEventListener('alert-rule-deleted', (event) => receive({ type: 'rule-deleted', id: JSON.parse(event.data).id }))
     source.onopen = () => setLive(true)
     source.onerror = () => {
       setLive(false)

@@ -33,6 +33,8 @@ export type HomeChange =
   | { type: 'conflict-resolved'; conflict: MetricConflict }
   | { type: 'alert'; alert: Alert }
   | { type: 'alert-cancelled'; alert: Alert }
+  | { type: 'rule'; rule: AlertRule }
+  | { type: 'rule-deleted'; id: string }
 
 export const emptyHome: HomeState = { readings: {} }
 
@@ -57,8 +59,6 @@ export function applyChange(state: HomeState, change: HomeChange): HomeState {
         devices: state.devices?.filter((d) => d.id !== change.id),
         // The backend drops a forgotten Device's Metric Conflicts along with it.
         conflicts: state.conflicts?.filter((c) => c.deviceId !== change.id),
-        // And its Device Rules.
-        rules: state.rules?.filter((r) => r.deviceId !== change.id),
         readings,
       }
     }
@@ -94,6 +94,10 @@ export function applyChange(state: HomeState, change: HomeChange): HomeState {
     }
     case 'alert-cancelled':
       return { ...state, alerts: state.alerts?.filter((a) => a.id !== change.alert.id) }
+    case 'rule':
+      return { ...state, rules: upsert(state.rules, change.rule, (r) => r.id === change.rule.id) }
+    case 'rule-deleted':
+      return { ...state, rules: state.rules?.filter((r) => r.id !== change.id) }
   }
 }
 

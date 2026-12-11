@@ -30,26 +30,64 @@ public sealed class AlertService(NpgsqlDataSource db, AlertRuleStore rules, Live
         return inputs.Count == 0 ? Task.CompletedTask : OneAtATimeAsync(() => EvaluateAsync(inputs));
     }
 
-    /// <summary>Sends reminders that are due.</summary>
+    /// <summary>Lets time pass, so Firing Alerts whose reminder interval is up get a reminder.</summary>
     public Task TickAsync() => OneAtATimeAsync(() => EvaluateAsync([new Rules.Input.Tick(clock.GetUtcNow())]));
 
-    /// <summary>Ends the Device's Alerts, after it moved to another Room or out of every Room.</summary>
-    public Task DeviceMovedAsync(string deviceId) =>
-        OneAtATimeAsync(() => EvaluateAsync([new Rules.Input.DeviceMoved(deviceId, clock.GetUtcNow())]));
-
-    /// <summary>Ends a forgotten Device's Alerts and deletes its Device Rules, so it comes back fresh.</summary>
-    public Task DeviceForgottenAsync(string deviceId) => OneAtATimeAsync(async () =>
+    /// <summary>
+    /// Moves a Device with <paramref name="move"/>, then ends its Alerts if it changed Room. Both happen in one turn, so
+    /// no Reading is judged against the new Room while its Alerts from the old one are still open.
+    /// </summary>
+    /// <param name="move">Makes the change; returns its result, and whether the Device's Room changed.</param>
+    public Task<T> MoveDeviceAsync<T>(string deviceId, Func<Task<(T Result, bool Moved)>> move) => OneAtATimeAsync(async () =>
     {
-        await rules.DeleteForDeviceAsync(deviceId);
+        var (result, moved) = await move();
+        if (moved)
+            await EvaluateAsync([new Rules.Input.DeviceMoved(deviceId, clock.GetUtcNow())]);
+        return result;
+    });
+
+    /// <summary>
+    /// Forgets a Device with <paramref name="forget"/>, then ends its Alerts and deletes its Device Rules, so it comes
+    /// back fresh if it announces again.
+    /// </summary>
+    /// <param name="forget">Forgets the Device; returns false when there is no such Device.</param>
+    public Task<bool> ForgetDeviceAsync(string deviceId, Func<Task<bool>> forget) => OneAtATimeAsync(async () =>
+    {
+        if (!await forget())
+            return false;
+        var deleted = await rules.DeleteForDeviceAsync(deviceId);
         await EvaluateAsync([new Rules.Input.DeviceForgotten(deviceId, clock.GetUtcNow())]);
+        foreach (var id in deleted)
+            events.Publish(LiveEventTypes.AlertRuleDeleted, new DeletedRule(id));
+        return true;
+    });
+
+    /// <summary>
+    /// Deletes a Room with <paramref name="delete"/>, then ends the Alerts of the Devices it held, which are now Unassigned
+    /// Devices, and announces the rules that no longer cover the Room.
+    /// </summary>
+    /// <param name="delete">Deletes the Room; returns false when there is no such Room, and the Devices it held.</param>
+    public Task<bool> DeleteRoomAsync(Guid roomId, Func<Task<(bool Deleted, IReadOnlyList<string> DeviceIds)>> delete) => OneAtATimeAsync(async () =>
+    {
+        var covering = await rules.CoveringRoomAsync(roomId);
+        var (deleted, deviceIds) = await delete();
+        if (!deleted)
+            return false;
+        var now = clock.GetUtcNow();
+        await EvaluateAsync(deviceIds.Select(id => (Rules.Input)new Rules.Input.DeviceMoved(id, now)).ToList());
+        foreach (var id in covering)
+            await PublishRuleAsync(LiveEventTypes.AlertRuleChanged, id);
+        return true;
     });
 
     /// <remarks>The rule must have passed <see cref="AlertRuleStore.ValidateAsync"/>.</remarks>
     public Task<AlertRule> CreateRuleAsync(AlertRuleRequest request) => OneAtATimeAsync(async () =>
     {
         var rule = await rules.CreateAsync(request);
-        // A new Device Rule replaces the Room Rules on its Device's Metric, so their Alerts end now.
+        // Re-judges the open Alerts against the new rule set: a new Device Rule replaces the Room Rules on its
+        // Device's Metric, so their Alerts end now rather than at the next Reading.
         await EvaluateAsync([new Rules.Input.Tick(clock.GetUtcNow())]);
+        events.Publish(LiveEventTypes.AlertRuleCreated, rule);
         return rule;
     });
 
@@ -60,6 +98,7 @@ public sealed class AlertService(NpgsqlDataSource db, AlertRuleStore rules, Live
         if (await rules.UpdateAsync(id, request) is not { } rule)
             return null;
         await EvaluateAsync([new Rules.Input.RuleEdited(id, clock.GetUtcNow())]);
+        events.Publish(LiveEventTypes.AlertRuleChanged, rule);
         return rule;
     });
 
@@ -69,17 +108,21 @@ public sealed class AlertService(NpgsqlDataSource db, AlertRuleStore rules, Live
         if (!await rules.DeleteAsync(id))
             return false;
         await EvaluateAsync([new Rules.Input.RuleDeleted(id, clock.GetUtcNow())]);
+        events.Publish(LiveEventTypes.AlertRuleDeleted, new DeletedRule(id));
         return true;
     });
 
     /// <returns>False when there is no such rule.</returns>
     public Task<bool> SetRuleEnabledAsync(Guid id, bool enabled) => OneAtATimeAsync(async () =>
     {
-        if (!await rules.SetEnabledAsync(id, enabled))
+        if (await rules.SetEnabledAsync(id, enabled) is not { } changed)
             return false;
+        if (!changed)
+            return true;
         var now = clock.GetUtcNow();
-        // An enabled Device Rule replaces the Room Rules on its Device's Metric, so their Alerts end now.
+        // Re-judges the open Alerts on enabling, as on creating: an enabled Device Rule replaces the Room Rules on its Device's Metric.
         await EvaluateAsync([enabled ? new Rules.Input.Tick(now) : new Rules.Input.RuleDisabled(id, now)]);
+        await PublishRuleAsync(LiveEventTypes.AlertRuleChanged, id);
         return true;
     });
 
@@ -197,6 +240,12 @@ public sealed class AlertService(NpgsqlDataSource db, AlertRuleStore rules, Live
             events.Publish(type, alert);
     }
 
+    private async Task PublishRuleAsync(string type, Guid id)
+    {
+        if (await rules.GetAsync(id) is { } rule)
+            events.Publish(type, rule);
+    }
+
     private async Task<T> OneAtATimeAsync<T>(Func<Task<T>> work)
     {
         await _evaluating.WaitAsync();
@@ -287,6 +336,8 @@ public sealed class AlertService(NpgsqlDataSource db, AlertRuleStore rules, Live
     private static ResolveReason ReasonFromDb(string reason) => Enum.GetValues<ResolveReason>().Single(r => ReasonToDb(r) == reason);
 
     private static DateTimeOffset AsUtc(DateTime value) => new(DateTime.SpecifyKind(value, DateTimeKind.Utc));
+
+    private sealed record DeletedRule(Guid Id);
 
     private sealed record AlertRow(
         Guid Id, Guid RuleId, string DeviceId, Guid? RoomId, string Metric, string Operator, double? Threshold, double? Min, double? Max,

@@ -21,4 +21,8 @@ public static class LiveEventTypes
 
     /// <summary>A Pending Alert ended before it fired, so it leaves the Alert log.</summary>
     public const string AlertCancelled = "alert-cancelled";
+
+    public const string AlertRuleCreated = "alert-rule-created";
+    public const string AlertRuleChanged = "alert-rule-changed";
+    public const string AlertRuleDeleted = "alert-rule-deleted";
 }

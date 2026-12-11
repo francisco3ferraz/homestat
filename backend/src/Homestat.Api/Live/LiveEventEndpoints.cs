@@ -32,7 +32,8 @@ public static class LiveEventEndpoints
                 Event types: readings-received (Reading[], never held ones), device-discovered, device-changed, device-online
                 and device-offline (Device), device-forgotten ({ id }; its Metric Conflicts go with it), metric-defined and
                 metric-changed (Metric), metric-conflict-raised and metric-conflict-resolved (MetricConflict), alert-pending, alert-fired, alert-resolved and
-                alert-cancelled (Alert; a cancelled Alert leaves the Alert log), resync.
+                alert-cancelled (Alert; a cancelled Alert leaves the Alert log), alert-rule-created and
+                alert-rule-changed (AlertRule), alert-rule-deleted ({ id }; also for a forgotten Device's Device Rules), resync.
                 """)
             .Produces<string>(StatusCodes.Status200OK, "text/event-stream");
 

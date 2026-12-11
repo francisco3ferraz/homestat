@@ -161,8 +161,40 @@ public sealed class AlertRuleTests(Infrastructure infra)
         Assert.Empty(await app.GetAlertRulesAsync());
     }
 
+    [Fact]
+    public async Task Every_change_to_a_rule_is_on_the_event_stream()
+    {
+        await using var app = await HomestatApp.StartAsync(infra);
+        await using var device = await app.AnnouncedDeviceAsync(Announce);
+        await app.WaitForMetricAsync("temperature");
+        var kitchen = await app.CreateRoomAsync("Kitchen");
+        await using var events = await app.OpenEventsAsync();
+        var above30 = new { @operator = "greater-than", threshold = 30 };
+
+        var roomRule = await app.CreateAlertRuleAsync(new { metric = "temperature", roomIds = new[] { kitchen.Id }, condition = above30 });
+        Assert.Equal(roomRule.Id, (await events.WaitForAsync("alert-rule-created")).As<AlertRuleView>().Id);
+        await app.DisableAlertRuleAsync(roomRule.Id);
+        Assert.False((await events.WaitForAsync("alert-rule-changed")).As<AlertRuleView>().Enabled);
+        // Disabling it again changes nothing, so nothing is announced.
+        await app.DisableAlertRuleAsync(roomRule.Id);
+        await app.EditAlertRuleAsync(roomRule.Id, new { metric = "temperature", roomIds = new[] { kitchen.Id }, condition = above30, sustainSeconds = 60 });
+        await events.WaitForAsync("alert-rule-changed", e => e.As<AlertRuleView>().SustainSeconds == 60);
+        Assert.Equal(2, events.Received.Count(e => e.Type == "alert-rule-changed"));
+
+        await app.DeleteRoomAsync(kitchen.Id);
+        Assert.Empty((await events.WaitForAsync("alert-rule-changed", e => e.As<AlertRuleView>().RoomIds.Count == 0)).As<AlertRuleView>().RoomIds);
+        await app.DeleteAlertRuleAsync(roomRule.Id);
+        Assert.Equal(roomRule.Id, (await events.WaitForAsync("alert-rule-deleted")).As<RuleIdView>().Id);
+
+        var deviceRule = await app.CreateAlertRuleAsync(new { metric = "temperature", deviceId = device.Id, condition = above30 });
+        await app.ForgetDeviceAsync(device.Id);
+        await events.WaitForAsync("alert-rule-deleted", e => e.As<RuleIdView>().Id == deviceRule.Id);
+    }
+
     // A record compares its lists by reference, so the Rooms are compared on their own.
     private static AlertRuleView WithoutRooms(AlertRuleView rule) => rule with { RoomIds = null! };
+
+    private sealed record RuleIdView(Guid Id);
 
     private sealed record ValidationProblemView(Dictionary<string, string[]> Errors);
 }

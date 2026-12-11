@@ -4,7 +4,6 @@ namespace Homestat.Api.Alerts;
 
 /// <summary>One occurrence of an Alert Rule's condition holding on one Device.</summary>
 /// <param name="RoomId">The Device's Room when the Alert started; null for an Unassigned Device, whose Alerts notify nobody.</param>
-/// <param name="Metric">The rule's Metric.</param>
 /// <param name="Condition">The rule's condition when the Alert started.</param>
 /// <param name="Value">The Reading that fired the Alert, or while Pending the one that started it: a number or true/false.</param>
 /// <param name="StartedAt">When the condition started holding.</param>
