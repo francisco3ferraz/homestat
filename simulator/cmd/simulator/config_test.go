@@ -17,11 +17,12 @@ func TestDeviceCredentialsAndBrokerComeFromTheEnvironment(t *testing.T) {
 		"SIM_HOME":            "/etc/homestat/home.yaml",
 		"SIM_DEVICE_USERNAME": "device",
 		"SIM_DEVICE_PASSWORD": "s3cret",
+		"SIM_CONTROL_ADDR":    ":9000",
 	}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := config{BrokerURL: "tcp://mosquitto:1883", HomeFile: "/etc/homestat/home.yaml", Creds: sim.Credentials{Username: "device", Password: "s3cret"}}
+	want := config{BrokerURL: "tcp://mosquitto:1883", HomeFile: "/etc/homestat/home.yaml", ControlAddr: ":9000", Creds: sim.Credentials{Username: "device", Password: "s3cret"}}
 	if cfg != want {
 		t.Errorf("config = %+v, want %+v", cfg, want)
 	}
@@ -32,7 +33,7 @@ func TestFlagsOverrideTheEnvironmentAndDefaultsApply(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.HomeFile != "mine.yaml" || cfg.BrokerURL != "tcp://localhost:1883" {
+	if cfg.HomeFile != "mine.yaml" || cfg.BrokerURL != "tcp://localhost:1883" || cfg.ControlAddr != "localhost:8081" {
 		t.Errorf("config = %+v", cfg)
 	}
 }

@@ -59,6 +59,10 @@ services:
       SIM_BROKER_URL: tcp://mosquitto:1883
       SIM_DEVICE_USERNAME: device
       SIM_DEVICE_PASSWORD: ${MQTT_DEVICE_PASSWORD:-homestat-device}
+      SIM_CONTROL_ADDR: ":8081"
+    ports:
+      # The control API has no login, so it is published on this machine only.
+      - "127.0.0.1:8081:8081"
     depends_on:
       - mosquitto
 

@@ -3,22 +3,27 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"homestat/simulator/mqttconn"
 	"homestat/simulator/sim"
 )
 
 type config struct {
-	BrokerURL string
-	HomeFile  string
-	Creds     sim.Credentials
+	BrokerURL   string
+	HomeFile    string
+	ControlAddr string
+	Creds       sim.Credentials
 }
 
 func loadConfig(args []string, getenv func(string) string) (config, error) {
@@ -33,6 +38,8 @@ func loadConfig(args []string, getenv func(string) string) (config, error) {
 	fs.SetOutput(io.Discard)
 	fs.StringVar(&cfg.HomeFile, "home", or("SIM_HOME", "homes/default.yaml"), "YAML home definition")
 	fs.StringVar(&cfg.BrokerURL, "broker", or("SIM_BROKER_URL", "tcp://localhost:1883"), "MQTT broker URL")
+	// The control API has no login, so by default only this machine can reach it.
+	fs.StringVar(&cfg.ControlAddr, "control", or("SIM_CONTROL_ADDR", "localhost:8081"), "address the HTTP control API listens on")
 	if err := fs.Parse(args); err != nil {
 		return config{}, err
 	}
@@ -64,7 +71,25 @@ func run() error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	slog.Info("simulating home", "devices", len(home.Devices), "broker", cfg.BrokerURL)
-	sim.New(home, mqttconn.Dialer{BrokerURL: cfg.BrokerURL}, cfg.Creds, slog.Default()).Run(ctx)
+	simulator := sim.New(home, mqttconn.Dialer{BrokerURL: cfg.BrokerURL}, cfg.Creds, slog.Default())
+	listener, err := net.Listen("tcp", cfg.ControlAddr)
+	if err != nil {
+		return fmt.Errorf("control api: %w", err)
+	}
+	server := &http.Server{Handler: simulator.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	served := make(chan error, 1)
+	go func() { served <- server.Serve(listener) }()
+
+	slog.Info("simulating home", "devices", len(home.Devices), "broker", cfg.BrokerURL, "control_api", listener.Addr().String())
+	simulator.Run(ctx)
+
+	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := server.Shutdown(shutdown); err != nil {
+		return fmt.Errorf("control api: %w", err)
+	}
+	if err := <-served; !errors.Is(err, http.ErrServerClosed) {
+		return fmt.Errorf("control api: %w", err)
+	}
 	return nil
 }
