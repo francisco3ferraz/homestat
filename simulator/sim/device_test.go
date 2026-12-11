@@ -36,7 +36,7 @@ func TestDeviceAnnouncesAndGoesOnlineOnConnect(t *testing.T) {
 		broker := &fakeBroker{}
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan struct{})
-		go func() { sim.Run(ctx, mustLoad(t, kitchen), broker, creds, quiet); close(done) }()
+		go func() { sim.New(mustLoad(t, kitchen), broker, creds, quiet).Run(ctx); close(done) }()
 		synctest.Wait()
 
 		dials := broker.Dials()
@@ -123,7 +123,7 @@ func runFor(t *testing.T, home sim.Home, d time.Duration) *fakeBroker {
 	broker := &fakeBroker{}
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
-	go func() { sim.Run(ctx, home, broker, creds, quiet); close(done) }()
+	go func() { sim.New(home, broker, creds, quiet).Run(ctx); close(done) }()
 	time.Sleep(d)
 	synctest.Wait()
 	cancel()
@@ -266,7 +266,7 @@ func TestDeviceRetriesUntilTheBrokerAcceptsIt(t *testing.T) {
 		broker := &fakeBroker{refuse: 3}
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan struct{})
-		go func() { sim.Run(ctx, mustLoad(t, kitchen), broker, creds, quiet); close(done) }()
+		go func() { sim.New(mustLoad(t, kitchen), broker, creds, quiet).Run(ctx); close(done) }()
 		time.Sleep(time.Minute)
 		synctest.Wait()
 
@@ -291,7 +291,7 @@ func TestDeviceReconnectsAndReannouncesAfterLosingTheBroker(t *testing.T) {
 		broker := &fakeBroker{}
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan struct{})
-		go func() { sim.Run(ctx, mustLoad(t, kitchen), broker, creds, quiet); close(done) }()
+		go func() { sim.New(mustLoad(t, kitchen), broker, creds, quiet).Run(ctx); close(done) }()
 		time.Sleep(10 * time.Second)
 		broker.dropAll()
 		time.Sleep(10 * time.Second)

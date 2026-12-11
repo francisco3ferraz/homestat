@@ -32,8 +32,10 @@ func (s *numericSignal) at(t time.Time) float64 {
 	if s.spec.Max != nil {
 		v = min(v, *s.spec.Max)
 	}
-	return math.Round(v*100) / 100
+	return round2(v)
 }
+
+func round2(v float64) float64 { return math.Round(v*100) / 100 }
 
 // A random pattern is a Poisson process: the gaps between departures from the
 // baseline are exponentially distributed, averaging an hour / Rate.

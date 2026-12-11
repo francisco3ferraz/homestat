@@ -65,6 +65,6 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	slog.Info("simulating home", "devices", len(home.Devices), "broker", cfg.BrokerURL)
-	sim.Run(ctx, home, mqttconn.Dialer{BrokerURL: cfg.BrokerURL}, cfg.Creds, slog.Default())
+	sim.New(home, mqttconn.Dialer{BrokerURL: cfg.BrokerURL}, cfg.Creds, slog.Default()).Run(ctx)
 	return nil
 }

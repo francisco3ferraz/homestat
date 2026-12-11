@@ -127,7 +127,7 @@ func TestSimulatedHomeOverMQTT(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
-	go func() { sim.Run(ctx, h, mqttconn.Dialer{BrokerURL: url}, deviceCreds, quiet); close(done) }()
+	go func() { sim.New(h, mqttconn.Dialer{BrokerURL: url}, deviceCreds, quiet).Run(ctx); close(done) }()
 
 	const base = "homestat/devices/a4cf12000101/"
 	live.waitFor(t, "announce", on(base+"announce"))

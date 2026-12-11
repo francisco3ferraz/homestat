@@ -3,6 +3,7 @@ package sim
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"sync"
 	"time"
@@ -10,12 +11,34 @@ import (
 	"homestat/contract"
 )
 
+type Simulator struct {
+	devices []*device
+	byID    map[string]*device
+	dialer  Dialer
+	creds   Credentials
+}
+
+func New(home Home, dialer Dialer, creds Credentials, log *slog.Logger) *Simulator {
+	s := &Simulator{byID: map[string]*device{}, dialer: dialer, creds: creds}
+	for _, spec := range home.Devices {
+		d := &device{
+			spec:    spec,
+			log:     log.With("device", spec.ID),
+			cmds:    make(chan func()),
+			stopped: make(chan struct{}),
+		}
+		s.devices = append(s.devices, d)
+		s.byID[spec.ID] = d
+	}
+	return s
+}
+
 // Run blocks until ctx is done, then disconnects every Device cleanly.
 // A Device that can't reach the broker keeps retrying.
-func Run(ctx context.Context, home Home, dialer Dialer, creds Credentials, log *slog.Logger) {
+func (s *Simulator) Run(ctx context.Context) {
 	var wg sync.WaitGroup
-	for _, spec := range home.Devices {
-		wg.Go(func() { runDevice(ctx, spec, dialer, creds, log.With("device", spec.ID)) })
+	for _, d := range s.devices {
+		wg.Go(func() { d.run(ctx, s.dialer, s.creds) })
 	}
 	wg.Wait()
 }
@@ -34,78 +57,142 @@ const (
 	maxRetry   = 30 * time.Second
 )
 
-func runDevice(ctx context.Context, spec DeviceSpec, dialer Dialer, creds Credentials, log *slog.Logger) {
+type deviceState string
+
+const (
+	connecting   deviceState = "connecting"
+	online       deviceState = "online"
+	killed       deviceState = "killed"       // dropped abruptly, so the broker published its last-will
+	disconnected deviceState = "disconnected" // said offline itself, then disconnected
+)
+
+// Every field below cmds is owned by the run goroutine: other goroutines
+// reach them only through do, which runs a function on that goroutine.
+type device struct {
+	log     *slog.Logger
+	cmds    chan func()
+	stopped chan struct{}
+
+	spec     DeviceSpec
+	state    deviceState
+	conn     Conn // set only while online
+	readings *readingsLoop
+	retryAt  time.Time
+	backoff  time.Duration
+}
+
+var errStopped = errors.New("the simulator has stopped")
+
+// do runs f on the Device's goroutine, between two of its steps.
+func (d *device) do(ctx context.Context, f func() error) error {
+	done := make(chan error, 1)
+	select {
+	case d.cmds <- func() { done <- f() }:
+		return <-done
+	case <-d.stopped:
+		return errStopped
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (d *device) run(ctx context.Context, dialer Dialer, creds Credentials) {
+	defer close(d.stopped)
 	opts := DialOptions{
-		ClientID:    spec.ID,
+		ClientID:    d.spec.ID,
 		Credentials: creds,
-		Will:        statusMessage(spec.ID, offlinePayload),
+		Will:        statusMessage(d.spec.ID, offlinePayload),
 	}
-	readings := newReadingsLoop(spec, time.Now())
-	for {
-		conn := connect(ctx, log, dialer, opts)
-		if conn == nil {
-			return
-		}
-		if lost := session(ctx, log, spec, conn, readings); !lost {
-			return
-		}
-		log.Warn("connection lost, reconnecting")
-	}
-}
-
-// connect returns nil once ctx is done.
-func connect(ctx context.Context, log *slog.Logger, dialer Dialer, opts DialOptions) Conn {
-	wait := firstRetry
-	for {
-		conn, err := dialer.Dial(ctx, opts)
-		if err == nil {
-			return conn
-		}
-		log.Warn("connect failed", "err", err, "retry_in", wait)
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-time.After(wait):
-		}
-		wait = min(2*wait, maxRetry)
-	}
-}
-
-// session returns true if the connection was lost, false once ctx is done.
-func session(ctx context.Context, log *slog.Logger, spec DeviceSpec, conn Conn, readings *readingsLoop) bool {
-	publish(conn, log, Message{Topic: contract.Topic(spec.ID, contract.Announce), Payload: spec.announce(), Retained: true, QoS: 1})
-	publish(conn, log, statusMessage(spec.ID, onlinePayload))
-	log.Info("online", "name", spec.Name)
-
-	readings.publishAllAt(time.Now())
-	for {
-		now := time.Now()
-		if values := readings.due(now); len(values) > 0 {
-			publish(conn, log, Message{Topic: contract.Topic(spec.ID, contract.Readings), Payload: readingsPayload(now, values)})
-		}
-		timer := time.NewTimer(time.Until(readings.next()))
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			// The broker only publishes the last-will when a connection drops,
-			// so on a clean disconnect the Device has to say it's offline itself.
-			publish(conn, log, statusMessage(spec.ID, offlinePayload))
-			if err := conn.Close(); err != nil {
-				log.Warn("disconnect failed", "err", err)
+	d.state, d.backoff = connecting, firstRetry
+	d.readings = newReadingsLoop(d.spec, time.Now())
+	for ctx.Err() == nil {
+		switch d.state {
+		case connecting:
+			if wait := time.Until(d.retryAt); wait > 0 {
+				d.idle(ctx, time.After(wait))
+				continue
 			}
-			log.Info("offline")
-			return false
-		case <-conn.Lost():
-			timer.Stop()
-			return true
-		case <-timer.C:
+			conn, err := dialer.Dial(ctx, opts)
+			if err != nil {
+				if ctx.Err() == nil {
+					d.log.Warn("connect failed", "err", err, "retry_in", d.backoff)
+				}
+				d.retryAt = time.Now().Add(d.backoff)
+				d.backoff = min(2*d.backoff, maxRetry)
+				continue
+			}
+			d.backoff = firstRetry
+			d.goOnline(conn)
+		case online:
+			d.step(ctx)
+		default:
+			d.idle(ctx, nil)
 		}
+	}
+	if d.state == online {
+		d.disconnect()
 	}
 }
 
-func publish(conn Conn, log *slog.Logger, m Message) {
-	if err := conn.Publish(m); err != nil {
-		log.Warn("publish failed", "topic", m.Topic, "err", err)
+// idle waits for a command, ctx or (if it isn't nil) wake.
+func (d *device) idle(ctx context.Context, wake <-chan time.Time) {
+	select {
+	case <-ctx.Done():
+	case f := <-d.cmds:
+		f()
+	case <-wake:
+	}
+}
+
+func (d *device) goOnline(conn Conn) {
+	d.conn, d.state = conn, online
+	d.announce()
+	d.publish(statusMessage(d.spec.ID, onlinePayload))
+	d.log.Info("online", "name", d.spec.Name)
+	d.readings.publishAllAt(time.Now())
+}
+
+// step publishes the Readings that are due, then waits for the next one, a command, ctx or a lost connection.
+func (d *device) step(ctx context.Context) {
+	now := time.Now()
+	if values := d.readings.due(now); len(values) > 0 {
+		d.publish(Message{Topic: contract.Topic(d.spec.ID, contract.Readings), Payload: readingsPayload(now, values)})
+	}
+	var wake <-chan time.Time
+	if next := d.readings.next(); !next.IsZero() {
+		timer := time.NewTimer(time.Until(next))
+		defer timer.Stop()
+		wake = timer.C
+	}
+	select {
+	case <-ctx.Done():
+	case <-d.conn.Lost():
+		d.log.Warn("connection lost, reconnecting")
+		d.conn, d.state, d.retryAt = nil, connecting, time.Time{}
+	case f := <-d.cmds:
+		f()
+	case <-wake:
+	}
+}
+
+// The broker only publishes the last-will when a connection drops,
+// so on a clean disconnect the Device has to say it's offline itself.
+func (d *device) disconnect() {
+	d.publish(statusMessage(d.spec.ID, offlinePayload))
+	if err := d.conn.Close(); err != nil {
+		d.log.Warn("disconnect failed", "err", err)
+	}
+	d.conn = nil
+	d.log.Info("offline")
+}
+
+func (d *device) announce() {
+	d.publish(Message{Topic: contract.Topic(d.spec.ID, contract.Announce), Payload: d.spec.announce(), Retained: true, QoS: 1})
+}
+
+func (d *device) publish(m Message) {
+	if err := d.conn.Publish(m); err != nil {
+		d.log.Warn("publish failed", "topic", m.Topic, "err", err)
 	}
 }
 
@@ -115,72 +202,4 @@ func readingsPayload(t time.Time, values map[string]any) []byte {
 		Values map[string]any `json:"values"`
 	}{t.UnixMilli(), values}) // only numbers and bools, so this can't fail
 	return data
-}
-
-type readingsLoop struct {
-	metrics []*metricState
-}
-
-// Exactly one of numeric and boolean is set.
-type metricState struct {
-	spec    MetricSpec
-	numeric *numericSignal
-	boolean *booleanSignal
-	nextDue time.Time // the next periodic publish, which for a boolean is its heartbeat
-}
-
-func newReadingsLoop(d DeviceSpec, now time.Time) *readingsLoop {
-	l := &readingsLoop{}
-	for _, s := range d.Sensors {
-		for _, m := range s.Metrics {
-			st := &metricState{spec: m, nextDue: now}
-			rng := newRand(d.ID, m.Key)
-			if m.Kind == Boolean {
-				st.boolean = newBooleanSignal(m, rng, now)
-			} else {
-				st.numeric = &numericSignal{spec: m, rng: rng}
-			}
-			l.metrics = append(l.metrics, st)
-		}
-	}
-	return l
-}
-
-func (l *readingsLoop) publishAllAt(now time.Time) {
-	for _, m := range l.metrics {
-		m.nextDue = now
-	}
-}
-
-func (l *readingsLoop) due(now time.Time) map[string]any {
-	values := map[string]any{}
-	for _, m := range l.metrics {
-		changed := m.boolean != nil && m.boolean.advance(now)
-		if !changed && now.Before(m.nextDue) {
-			continue
-		}
-		if m.boolean != nil {
-			values[m.spec.Key] = m.boolean.value
-		} else {
-			values[m.spec.Key] = m.numeric.at(now)
-		}
-		m.nextDue = now.Add(m.spec.Interval)
-	}
-	return values
-}
-
-func (l *readingsLoop) next() time.Time {
-	var next time.Time
-	earliest := func(t time.Time) {
-		if !t.IsZero() && (next.IsZero() || t.Before(next)) {
-			next = t
-		}
-	}
-	for _, m := range l.metrics {
-		earliest(m.nextDue)
-		if m.boolean != nil {
-			earliest(m.boolean.nextChange)
-		}
-	}
-	return next
 }
