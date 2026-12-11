@@ -1,11 +1,11 @@
-namespace Homestat.Rules;
+namespace Homestat.RuleEngine;
 
 /// <param name="Alerts">Every Alert not yet resolved, after the input.</param>
 /// <param name="Transitions">What the input changed, in order.</param>
 public sealed record Evaluation(IReadOnlyList<Alert> Alerts, IReadOnlyList<Transition> Transitions);
 
 /// <summary>Decides what Alerts do. It is pure: every input carries its own time, and nothing is read or written.</summary>
-public static class RuleEngine
+public static class Engine
 {
     /// <param name="rules">Every Alert Rule, disabled ones included; Room Rules list the Devices their Rooms hold.</param>
     /// <param name="alerts">The Alerts not yet resolved, as the last evaluation returned them.</param>

@@ -16,7 +16,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../../src/Homestat.Rules/Homestat.Rules.csproj" />
+    <ProjectReference Include="../../src/Homestat.RuleEngine/Homestat.RuleEngine.csproj" />
   </ItemGroup>
 
 </Project>

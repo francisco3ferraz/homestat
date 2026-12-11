@@ -1,4 +1,4 @@
-namespace Homestat.Rules.Tests;
+namespace Homestat.RuleEngine.Tests;
 
 /// <summary>Feeds inputs through the engine one at a time, carrying the Alerts from each evaluation to the next.</summary>
 public sealed class Scenario(params AlertRule[] rules)
@@ -20,7 +20,7 @@ public sealed class Scenario(params AlertRule[] rules)
         var transitions = new List<Transition>();
         foreach (var input in inputs)
         {
-            var evaluation = RuleEngine.Evaluate(Rules, Alerts, input);
+            var evaluation = Engine.Evaluate(Rules, Alerts, input);
             Alerts = evaluation.Alerts;
             transitions.AddRange(evaluation.Transitions);
         }

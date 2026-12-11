@@ -20,7 +20,7 @@ Single-context: one root `GLOSSARY.md` plus `docs/adr/`. See `docs/agents/domain
 
 `scripts/check.sh` runs formatting, build, lint and tests for the Go modules, the backend and the dashboard; `scripts/check.sh go` (or `backend`, `dashboard`) runs one section. The backend tests need Docker running. The pre-commit hook runs the sections the staged files can affect, once a clone has `git config core.hooksPath .githooks`. `scripts/e2e.sh` runs the Playwright tests against a throwaway Compose stack; `E2E_KEEP=1` leaves it up to look at the dashboard.
 
-Backend tests run from `backend/`, where `global.json` selects the test runner: `dotnet test --project tests/Homestat.Api.Tests -- --filter-class "*DiscoveryTests"` runs one class. New tests build on `tests/Homestat.Api.Tests/Harness`. The Rule Engine's own suite needs no Docker: `dotnet test --project tests/Homestat.Rules.Tests`.
+Backend tests run from `backend/`, where `global.json` selects the test runner: `dotnet test --project tests/Homestat.Api.Tests -- --filter-class "*DiscoveryTests"` runs one class. New tests build on `tests/Homestat.Api.Tests/Harness`. The Rule Engine's own suite needs no Docker: `dotnet test --project tests/Homestat.RuleEngine.Tests`.
 
 ## Review
 

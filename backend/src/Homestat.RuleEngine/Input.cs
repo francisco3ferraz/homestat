@@ -1,4 +1,4 @@
-namespace Homestat.Rules;
+namespace Homestat.RuleEngine;
 
 /// <param name="Time">The backend's clock, the same for every input, so sustain, resolve and reminder windows are measured on one clock.</param>
 public abstract record Input(DateTimeOffset Time)

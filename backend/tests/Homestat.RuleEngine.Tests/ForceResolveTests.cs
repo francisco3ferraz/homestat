@@ -1,6 +1,6 @@
-using static Homestat.Rules.Tests.Scenario;
+using static Homestat.RuleEngine.Tests.Scenario;
 
-namespace Homestat.Rules.Tests;
+namespace Homestat.RuleEngine.Tests;
 
 public sealed class ForceResolveTests
 {

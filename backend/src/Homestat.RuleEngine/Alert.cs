@@ -1,4 +1,4 @@
-namespace Homestat.Rules;
+namespace Homestat.RuleEngine;
 
 public enum AlertPhase
 {
