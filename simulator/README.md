@@ -20,12 +20,12 @@ SIM_DEVICE_USERNAME=device SIM_DEVICE_PASSWORD=... go run ./cmd/simulator -broke
 
 ## Control API
 
-A small HTTP API makes the home misbehave on demand. It has no login, so it listens on `localhost` by default. Under Compose it is published on `127.0.0.1:8081`. Errors come back as plain text with a 4xx status.
+A small HTTP API makes the home misbehave on demand. It has no login, so it listens on `localhost` by default. Under Compose it is published on `127.0.0.1:8081`. Errors come back as plain text: 400 for a bad body, 404 for an unknown Device, Sensor or Metric, and 409 when the Device is in the wrong state (killing one already down, say).
 
 | Call | Does |
 | --- | --- |
 | `GET /devices` | Lists every Device: its `state` (`connecting`, `online`, `killed` or `disconnected`), its Sensors, and each Metric's unit, kind, last published `value` and, during an anomaly, `anomalyUntil`. |
-| `POST /devices/{id}/metrics/{key}/anomaly` | Overrides a Metric for a while, then lets it return to its baseline. The Device publishes at once when the anomaly starts and when it ends. `{"value": 35, "duration": "2m"}` holds a value. `{"curve": [21, 35, 21], "duration": "2m"}` spreads the values evenly over the duration and joins them with straight lines. A boolean Metric takes a `value` only, such as `{"value": true, "duration": "30s"}` for motion or gas. |
+| `POST /devices/{id}/metrics/{key}/anomaly` | Overrides a Metric for a while, then lets it return to its baseline. The Device publishes at once when the anomaly starts and when it ends. `{"value": 35, "duration": "2m"}` holds a value. `{"curve": [21, 35, 21], "duration": "2m"}` spreads the values evenly over the duration and joins them with straight lines; the Device publishes at each of them, as well as on its usual interval. A boolean Metric takes a `value` only, such as `{"value": true, "duration": "30s"}` for motion or gas. |
 | `POST /devices/{id}/kill` | Drops the connection abruptly, so the broker publishes the last-will. |
 | `POST /devices/{id}/disconnect` | Publishes `offline`, then disconnects cleanly. |
 | `POST /devices/{id}/revive` | Reconnects a killed or disconnected Device, which announces itself and goes online. Answers 202, since connecting happens in the background. |

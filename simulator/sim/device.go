@@ -66,12 +66,13 @@ const (
 	disconnected deviceState = "disconnected" // said offline itself, then disconnected
 )
 
-// Every field below cmds is owned by the run goroutine: other goroutines
-// reach them only through do, which runs a function on that goroutine.
 type device struct {
 	log     *slog.Logger
-	cmds    chan func()
 	stopped chan struct{}
+
+	// The fields below are owned by the run goroutine. Other goroutines reach
+	// them only through do, which sends a function on cmds for it to run.
+	cmds chan func()
 
 	spec     DeviceSpec
 	state    deviceState
@@ -130,11 +131,10 @@ func (d *device) run(ctx context.Context, dialer Dialer, creds Credentials) {
 		}
 	}
 	if d.state == online {
-		d.disconnect()
+		d.goOffline()
 	}
 }
 
-// idle waits for a command, ctx or (if it isn't nil) wake.
 func (d *device) idle(ctx context.Context, wake <-chan time.Time) {
 	select {
 	case <-ctx.Done():
@@ -143,6 +143,9 @@ func (d *device) idle(ctx context.Context, wake <-chan time.Time) {
 	case <-wake:
 	}
 }
+
+// down is true once the control API has killed or disconnected the Device.
+func (d *device) down() bool { return d.state == killed || d.state == disconnected }
 
 func (d *device) goOnline(conn Conn) {
 	d.conn, d.state = conn, online
@@ -177,7 +180,7 @@ func (d *device) step(ctx context.Context) {
 
 // The broker only publishes the last-will when a connection drops,
 // so on a clean disconnect the Device has to say it's offline itself.
-func (d *device) disconnect() {
+func (d *device) goOffline() {
 	d.publish(statusMessage(d.spec.ID, offlinePayload))
 	if err := d.conn.Close(); err != nil {
 		d.log.Warn("disconnect failed", "err", err)

@@ -149,7 +149,7 @@ func TestKilledDeviceFiresItsLastWillAndFallsSilentUntilRevived(t *testing.T) {
 	})
 }
 
-func TestDisconnectedDeviceSaysOfflineItselfThenFallsSilent(t *testing.T) {
+func TestDisconnectedDeviceSaysOfflineItselfAndFallsSilentUntilRevived(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		home := start(t, kitchen)
 		before := len(home.broker.Messages())
@@ -168,6 +168,14 @@ func TestDisconnectedDeviceSaysOfflineItselfThenFallsSilent(t *testing.T) {
 		if s := home.devices()["a4cf12000001"].State; s != "disconnected" {
 			t.Errorf("state = %s, want disconnected", s)
 		}
+
+		before = len(home.broker.Messages())
+		home.mustCall("POST", "/devices/a4cf12000001/revive", "", http.StatusAccepted)
+		got = home.since(before)
+		if len(got) < 2 || !strings.HasSuffix(got[0].Topic, "/announce") || string(got[1].Payload) != `{"state":"online"}` {
+			t.Fatalf("after revive: %v, want announce then online", topics(got))
+		}
+		assertAllValid(t, home.broker.Messages())
 	})
 }
 
@@ -243,6 +251,7 @@ func TestAnomalyCurveIsInterpolatedAcrossItsDuration(t *testing.T) {
 				t.Errorf("humidity %v into the curve = %v, want %v", at, got[at], v)
 			}
 		}
+		assertAllValid(t, home.broker.Messages())
 	})
 }
 
@@ -398,6 +407,7 @@ func TestSensorChangedWhileKilledIsAnnouncedOnRevival(t *testing.T) {
 		if len(announces) != 1 || !slices.Equal(announces[0].sensorKeys(), []string{"pir"}) {
 			t.Errorf("announces = %+v, want one listing only pir", announces)
 		}
+		assertAllValid(t, home.broker.Messages())
 	})
 }
 
@@ -504,5 +514,21 @@ func TestInvalidMetricChangesAreRejected(t *testing.T) {
 		if n := len(home.since(before)); n != 0 {
 			t.Errorf("rejected changes published %d messages", n)
 		}
+	})
+}
+
+func TestAnomalyCurvePublishesEachOfItsPoints(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		home := start(t, kitchen)
+		before, injected := len(home.broker.Messages()), time.Now()
+
+		home.mustCall("POST", "/devices/a4cf12000001/metrics/temperature/anomaly", `{"curve": [21, 35, 21], "duration": "40s"}`, http.StatusNoContent)
+		time.Sleep(time.Minute)
+		synctest.Wait()
+
+		if peak := valuesOf(t, home.since(before), "a4cf12000001", "temperature", injected)[20*time.Second]; peak != 35.0 {
+			t.Errorf("temperature at the curve's peak, 20s in = %v, want 35 even though it falls between the 30s readings", peak)
+		}
+		assertAllValid(t, home.broker.Messages())
 	})
 }

@@ -18,7 +18,7 @@ func (s *Simulator) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /devices", s.listDevices)
 	mux.HandleFunc("POST /devices/{id}/kill", s.act(http.StatusNoContent, (*device).kill))
-	mux.HandleFunc("POST /devices/{id}/disconnect", s.act(http.StatusNoContent, (*device).disconnectOnRequest))
+	mux.HandleFunc("POST /devices/{id}/disconnect", s.act(http.StatusNoContent, (*device).disconnect))
 	// Accepted, not done: the Device reconnects in the background, retrying if the broker is down.
 	mux.HandleFunc("POST /devices/{id}/revive", s.act(http.StatusAccepted, (*device).revive))
 	mux.HandleFunc("POST /devices/{id}/metrics/{key}/anomaly", s.act(http.StatusNoContent, (*device).injectAnomaly))
@@ -41,12 +41,11 @@ type sensorView struct {
 }
 
 type metricView struct {
-	Key   string     `json:"key"`
-	Name  string     `json:"name"`
-	Unit  string     `json:"unit,omitempty"`
-	Kind  MetricKind `json:"kind"`
-	Value any        `json:"value,omitempty"`
-	// When the anomaly on the Metric ends and it returns to its baseline.
+	Key          string     `json:"key"`
+	Name         string     `json:"name"`
+	Unit         string     `json:"unit,omitempty"`
+	Kind         MetricKind `json:"kind"`
+	Value        any        `json:"value,omitempty"`
 	AnomalyUntil *time.Time `json:"anomalyUntil,omitempty"`
 }
 
@@ -109,7 +108,7 @@ func (s *Simulator) act(status int, f func(*device, *http.Request) error) http.H
 }
 
 func (d *device) kill(*http.Request) error {
-	if d.state == killed || d.state == disconnected {
+	if d.down() {
 		return conflict("device is already %s", d.state)
 	}
 	if d.state == online {
@@ -123,19 +122,19 @@ func (d *device) kill(*http.Request) error {
 	return nil
 }
 
-func (d *device) disconnectOnRequest(*http.Request) error {
-	if d.state == killed || d.state == disconnected {
+func (d *device) disconnect(*http.Request) error {
+	if d.down() {
 		return conflict("device is already %s", d.state)
 	}
 	if d.state == online {
-		d.disconnect()
+		d.goOffline()
 	}
 	d.state = disconnected
 	return nil
 }
 
 func (d *device) revive(*http.Request) error {
-	if d.state != killed && d.state != disconnected {
+	if !d.down() {
 		return conflict("device is %s, not killed or disconnected", d.state)
 	}
 	d.state, d.retryAt, d.backoff = connecting, time.Time{}, firstRetry

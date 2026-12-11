@@ -24,6 +24,22 @@ type anomaly struct {
 	start, end time.Time
 	// One value is held. More are spread evenly from start to end and joined by straight lines.
 	curve []float64
+	// The curve's next point between start and end, zero once there are none left. Reaching it
+	// publishes a Reading, so a peak between two interval ticks isn't missed.
+	nextPoint time.Time
+}
+
+func (a *anomaly) pointAfter(t time.Time) time.Time {
+	if len(a.curve) < 3 {
+		return time.Time{}
+	}
+	step := a.end.Sub(a.start) / time.Duration(len(a.curve)-1)
+	for p := a.start.Add(step); p.Before(a.end); p = p.Add(step) {
+		if p.After(t) {
+			return p
+		}
+	}
+	return time.Time{}
 }
 
 func (a anomaly) at(t time.Time) float64 {
@@ -94,16 +110,19 @@ func (m *metricState) due(now time.Time) (any, bool) {
 		}
 		return v, v != m.last || !now.Before(m.nextDue)
 	}
-	if !ended && now.Before(m.nextDue) {
+	atPoint := m.anomaly != nil && !m.anomaly.nextPoint.IsZero() && !now.Before(m.anomaly.nextPoint)
+	if !ended && !atPoint && now.Before(m.nextDue) {
 		return nil, false
 	}
 	if m.anomaly != nil {
+		m.anomaly.nextPoint = m.anomaly.pointAfter(now)
 		return m.anomaly.at(now), true
 	}
 	return m.numeric.at(now), true
 }
 
 func (m *metricState) inject(a anomaly) {
+	a.nextPoint = a.pointAfter(a.start)
 	m.anomaly = &a
 	m.nextDue = a.start
 }
@@ -123,6 +142,7 @@ func (l *readingsLoop) next() time.Time {
 		}
 		if m.anomaly != nil {
 			earliest(m.anomaly.end)
+			earliest(m.anomaly.nextPoint)
 		}
 	}
 	return next
