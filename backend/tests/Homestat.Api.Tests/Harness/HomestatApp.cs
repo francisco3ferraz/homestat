@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using Homestat.Api.Notifications;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -10,7 +11,7 @@ using Microsoft.Extensions.Time.Testing;
 namespace Homestat.Api.Tests.Harness;
 
 // The backend as a black box: tests drive it over MQTT and read it over REST.
-// The clock is swapped for a controllable one, and logs are recorded so a test
+// The clock is swapped for a controllable one, Notifications go to a recording fake, and logs are recorded so a test
 // can see that a message was dropped.
 public sealed class HomestatApp : WebApplicationFactory<Program>
 {
@@ -21,6 +22,7 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
 
     public FakeTimeProvider Clock { get; } = new(Start);
     public LogRecorder Logs { get; } = new();
+    public FakeNotifier Notifier { get; } = new();
     public HttpClient Api { get; private set; } = null!;
 
     private HomestatApp(Infrastructure infra, string connectionString)
@@ -62,6 +64,7 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
         {
             services.AddSingleton<TimeProvider>(Clock);
             services.AddSingleton<ILoggerProvider>(Logs);
+            services.AddSingleton<INotifier>(Notifier);
         });
     }
 
@@ -214,6 +217,11 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
     public async Task<List<AlertView>> GetAlertsAsync() =>
         (await Api.GetFromJsonAsync<List<AlertView>>("/api/alerts"))!;
 
+    public Task<HttpResponseMessage> SendTestMessageAsync(Guid personId) => Api.PostAsync($"/api/persons/{personId}/test-message", null);
+
+    public async Task<List<NotificationView>> GetNotificationsAsync(string query = "") =>
+        (await Api.GetFromJsonAsync<List<NotificationView>>($"/api/notifications{query}"))!;
+
     public Task<EventStream> OpenEventsAsync(string? lastEventId = null) => EventStream.OpenAsync(Api, lastEventId);
 
     private Task WaitUntilHealthyAsync() =>
@@ -249,6 +257,10 @@ public record HistoryView(string Resolution, List<ReadingView> Readings, List<Ho
 public record HourView(DateTimeOffset Hour, double Min, double Avg, double Max);
 
 public record PersonView(Guid Id, string Name, string Phone, string ApiKeyHint, bool IsAdmin, List<Guid> RoomIds);
+
+public record NotificationView(
+    Guid Id, Guid? PersonId, string PersonName, string Subject, string Text, string Status, int Attempts, string? LastError,
+    DateTimeOffset QueuedAt, DateTimeOffset? NextAttemptAt, DateTimeOffset? SentAt);
 
 public record ConditionView(string Operator, double? Threshold, double? Min, double? Max);
 

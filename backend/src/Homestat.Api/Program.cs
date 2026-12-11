@@ -5,6 +5,7 @@ using Homestat.Api.Devices;
 using Homestat.Api.Ingestion;
 using Homestat.Api.Live;
 using Homestat.Api.Metrics;
+using Homestat.Api.Notifications;
 using Homestat.Api.Persons;
 using Homestat.Api.Readings;
 using Homestat.Api.Rooms;
@@ -40,6 +41,8 @@ builder.Services.AddSingleton<LiveEvents>();
 builder.Services.AddSingleton<AlertRuleStore>();
 builder.Services.AddSingleton<AlertService>();
 builder.Services.AddSingleton<PersonRegistry>();
+builder.Services.AddSingleton<NotificationQueue>();
+builder.AddNotifier();
 
 // The build starts the app to write openapi.json, with no database or broker to talk to.
 var generatingOpenApi = Assembly.GetEntryAssembly()?.GetName().Name == "GetDocument.Insider";
@@ -48,6 +51,7 @@ if (!generatingOpenApi)
     builder.Services.AddHostedService<DatabaseMigrator>();
     builder.Services.AddHostedService<ReadingRetention>();
     builder.Services.AddHostedService<AlertTicker>();
+    builder.Services.AddHostedService<NotificationDispatcher>();
     builder.AddMqttIngestion();
 }
 
@@ -58,6 +62,7 @@ app.MapDefaultEndpoints();
 app.MapDeviceEndpoints();
 app.MapRoomEndpoints();
 app.MapPersonEndpoints();
+app.MapNotificationEndpoints();
 app.MapMetricEndpoints();
 app.MapReadingEndpoints();
 app.MapAlertRuleEndpoints();

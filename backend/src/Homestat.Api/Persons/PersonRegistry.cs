@@ -9,6 +9,8 @@ public sealed partial class PersonRegistry(NpgsqlDataSource db, LiveEvents event
 {
     public Task<IReadOnlyList<Person>> ListAsync() => QueryAsync(null);
 
+    public async Task<Person?> GetAsync(Guid id) => (await QueryAsync(id)).SingleOrDefault();
+
     /// <param name="creating">Whether the request makes a new Person, which needs an API key.</param>
     /// <returns>The request's problems, by field; empty when it is valid.</returns>
     public async Task<Dictionary<string, string[]>> ValidateAsync(PersonRequest person, bool creating)

@@ -5,6 +5,101 @@
     "version": "1.0.0"
   },
   "paths": {
+    "/api/notifications": {
+      "get": {
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "The Notification log, newest first: 'limit' of them (200 by default), only one Person's, or only those with one status (queued, retrying, sent or failed), if asked.",
+        "operationId": "ListNotifications",
+        "parameters": [
+          {
+            "name": "personId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Notification"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/persons/{id}/test-message": {
+      "post": {
+        "tags": [
+          "Persons"
+        ],
+        "summary": "Queues a test WhatsApp to a Person, to check their CallMeBot opt-in works. Its delivery shows in the Notification log.",
+        "operationId": "SendTestMessage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Notification"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
     "/api/metric-conflicts": {
       "get": {
         "tags": [
@@ -134,7 +229,7 @@
         "tags": [
           "Events"
         ],
-        "summary": "One server-sent event stream with every change in the home. Each event has an ID; reconnecting with\nLast-Event-ID replays the events missed since, or sends \"resync\" when they can't be replayed.\nEvent types: readings-received (Reading[], never held ones), room-created and room-changed (Room), room-deleted\n({ id }; its Devices each get a device-changed, its subscribers a person-changed), person-created and person-changed\n(Person), person-deleted ({ id }), device-discovered, device-changed, device-online\nand device-offline (Device), device-forgotten ({ id }; its Metric Conflicts go with it), metric-defined and\nmetric-changed (Metric), metric-conflict-raised and metric-conflict-resolved (MetricConflict), alert-pending, alert-fired, alert-resolved and\nalert-cancelled (Alert; a cancelled Alert leaves the Alert log), alert-rule-created and\nalert-rule-changed (AlertRule), alert-rule-deleted ({ id }; also for a forgotten Device's Device Rules), resync.",
+        "summary": "One server-sent event stream with every change in the home. Each event has an ID; reconnecting with\nLast-Event-ID replays the events missed since, or sends \"resync\" when they can't be replayed.\nEvent types: readings-received (Reading[], never held ones), room-created and room-changed (Room), room-deleted\n({ id }; its Devices each get a device-changed, its subscribers a person-changed), person-created and person-changed\n(Person), person-deleted ({ id }), notification-queued and notification-changed (Notification), device-discovered, device-changed, device-online\nand device-offline (Device), device-forgotten ({ id }; its Metric Conflicts go with it), metric-defined and\nmetric-changed (Metric), metric-conflict-raised and metric-conflict-resolved (MetricConflict), alert-pending, alert-fired, alert-resolved and\nalert-cancelled (Alert; a cancelled Alert leaves the Alert log), alert-rule-created and\nalert-rule-changed (AlertRule), alert-rule-deleted ({ id }; also for a forgotten Device's Device Rules), resync.",
         "operationId": "StreamEvents",
         "responses": {
           "200": {
@@ -1386,6 +1481,88 @@
           "boolean"
         ]
       },
+      "Notification": {
+        "required": [
+          "id",
+          "personId",
+          "personName",
+          "subject",
+          "text",
+          "status",
+          "attempts",
+          "lastError",
+          "queuedAt",
+          "nextAttemptAt",
+          "sentAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "personId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "personName": {
+            "type": "string"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/NotificationSubject"
+          },
+          "text": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/NotificationStatus"
+          },
+          "attempts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lastError": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "queuedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "nextAttemptAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "sentAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "NotificationStatus": {
+        "enum": [
+          "queued",
+          "retrying",
+          "sent",
+          "failed"
+        ]
+      },
+      "NotificationSubject": {
+        "enum": [
+          "test"
+        ]
+      },
       "Person": {
         "required": [
           "id",
@@ -1733,6 +1910,12 @@
   },
   "tags": [
     {
+      "name": "Notifications"
+    },
+    {
+      "name": "Persons"
+    },
+    {
       "name": "Metrics"
     },
     {
@@ -1746,9 +1929,6 @@
     },
     {
       "name": "Rooms"
-    },
-    {
-      "name": "Persons"
     },
     {
       "name": "Readings"

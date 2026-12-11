@@ -12,6 +12,8 @@ public static class LiveEventTypes
     public const string PersonCreated = "person-created";
     public const string PersonChanged = "person-changed";
     public const string PersonDeleted = "person-deleted";
+    public const string NotificationQueued = "notification-queued";
+    public const string NotificationChanged = "notification-changed";
     public const string DeviceDiscovered = "device-discovered";
     public const string DeviceChanged = "device-changed";
     public const string DeviceOnline = "device-online";

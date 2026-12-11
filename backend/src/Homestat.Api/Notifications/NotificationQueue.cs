@@ -1,0 +1,115 @@
+using System.Threading.Channels;
+using Dapper;
+using Homestat.Api.Live;
+using Npgsql;
+
+namespace Homestat.Api.Notifications;
+
+/// <summary>The durable queue of Notifications, which is also their log.</summary>
+public sealed class NotificationQueue(NpgsqlDataSource db, LiveEvents events, TimeProvider clock)
+{
+    private const string SelectNotifications = $"select {Columns} from notifications";
+
+    private readonly Channel<bool> _work = Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
+
+    /// <summary>Queues a Notification to be sent at once.</summary>
+    public async Task<Notification> EnqueueAsync(Guid personId, string personName, NotificationSubject subject, string text)
+    {
+        await using var conn = await db.OpenConnectionAsync();
+        var now = clock.GetUtcNow();
+        var row = await conn.QuerySingleAsync<NotificationRow>($"""
+            insert into notifications (person_id, person_name, subject, text, status, queued_at, next_attempt_at)
+            values (@personId, @personName, @subject, @text, 'queued', @now, @now)
+            returning {Columns}
+            """, new { personId, personName, subject = ToDb(subject), text, now });
+        var notification = row.ToNotification();
+        events.Publish(LiveEventTypes.NotificationQueued, notification);
+        Wake();
+        return notification;
+    }
+
+    /// <summary>Tells the dispatcher there may be Notifications due.</summary>
+    public void Wake() => _work.Writer.TryWrite(true);
+
+    /// <summary>Waits for <see cref="Wake"/>.</summary>
+    public async Task WaitForWorkAsync(CancellationToken cancellationToken) => await _work.Reader.ReadAsync(cancellationToken);
+
+    /// <summary>The Notification that has waited longest of those due at <paramref name="now"/>, with where to send it.</summary>
+    public async Task<Due?> NextDueAsync(DateTimeOffset now)
+    {
+        await using var conn = await db.OpenConnectionAsync();
+        var due = await conn.QuerySingleOrDefaultAsync<DueRow>("""
+            select n.id, n.text, n.attempts, p.phone, p.api_key as ApiKey
+            from notifications n left join persons p on p.id = n.person_id
+            where n.status in ('queued', 'retrying') and n.next_attempt_at <= @now
+            order by n.next_attempt_at, n.queued_at, n.id
+            limit 1
+            """, new { now });
+        return due is null ? null : new Due(due.Id, due.Text, due.Attempts, due.Phone is null ? null : new Recipient(due.Phone, due.ApiKey!));
+    }
+
+    /// <summary>Records how a try went, or that the Notification can't be tried, and announces it.</summary>
+    /// <param name="nextAttemptAt">When to try again, while retrying.</param>
+    public async Task RecordAsync(Guid id, NotificationStatus status, int attempts, string? lastError, DateTimeOffset? nextAttemptAt, DateTimeOffset? sentAt)
+    {
+        await using var conn = await db.OpenConnectionAsync();
+        var row = await conn.QuerySingleAsync<NotificationRow>($"""
+            update notifications
+            set status = @status, attempts = @attempts, last_error = @lastError, next_attempt_at = @nextAttemptAt, sent_at = @sentAt
+            where id = @id
+            returning {Columns}
+            """, new { id, status = ToDb(status), attempts, lastError, nextAttemptAt, sentAt });
+        events.Publish(LiveEventTypes.NotificationChanged, row.ToNotification());
+    }
+
+    /// <summary>The newest Notifications first.</summary>
+    /// <param name="personId">Only this Person's, if given.</param>
+    /// <param name="status">Only those with this status, if given.</param>
+    public async Task<IReadOnlyList<Notification>> ListAsync(Guid? personId, NotificationStatus? status, int limit)
+    {
+        await using var conn = await db.OpenConnectionAsync();
+        var rows = await conn.QueryAsync<NotificationRow>($"""
+            {SelectNotifications}
+            where (@personId::uuid is null or person_id = @personId) and (@status::text is null or status = @status)
+            order by queued_at desc, id
+            limit @limit
+            """, new { personId, status = status is { } s ? ToDb(s) : null, limit });
+        return rows.Select(r => r.ToNotification()).ToList();
+    }
+
+    private const string Columns = """
+        id, person_id as PersonId, person_name as PersonName, subject, text, status, attempts, last_error as LastError,
+        queued_at as QueuedAt, next_attempt_at as NextAttemptAt, sent_at as SentAt
+        """;
+
+    private static string ToDb(NotificationSubject subject) => subject switch
+    {
+        NotificationSubject.Test => "test",
+        _ => throw new ArgumentOutOfRangeException(nameof(subject)),
+    };
+
+    private static string ToDb(NotificationStatus status) => status.ToString().ToLowerInvariant();
+
+    private static DateTimeOffset AsUtc(DateTime value) => new(DateTime.SpecifyKind(value, DateTimeKind.Utc));
+
+    /// <param name="Recipient">Null when the Person was deleted after it was queued.</param>
+    public sealed record Due(Guid Id, string Text, int Attempts, Recipient? Recipient);
+
+    public sealed record Recipient(string Phone, string ApiKey);
+
+    private sealed record DueRow(Guid Id, string Text, int Attempts, string? Phone, string? ApiKey);
+
+    private sealed record NotificationRow(
+        Guid Id, Guid? PersonId, string PersonName, string Subject, string Text, string Status, int Attempts, string? LastError,
+        DateTime QueuedAt, DateTime? NextAttemptAt, DateTime? SentAt)
+    {
+        public Notification ToNotification() => new(
+            Id, PersonId, PersonName,
+            Enum.GetValues<NotificationSubject>().Single(s => ToDb(s) == Subject),
+            Text,
+            Enum.Parse<NotificationStatus>(Status, ignoreCase: true),
+            Attempts, LastError, AsUtc(QueuedAt),
+            NextAttemptAt is { } next ? AsUtc(next) : null,
+            SentAt is { } sent ? AsUtc(sent) : null);
+    }
+}
