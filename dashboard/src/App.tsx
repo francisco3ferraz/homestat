@@ -1,5 +1,6 @@
 import MetricConflicts from './MetricConflicts.tsx'
 import Metrics from './Metrics.tsx'
+import History from './History.tsx'
 import Rooms from './Rooms.tsx'
 import UnassignedDevices from './UnassignedDevices.tsx'
 import { useHome } from './useHome'
@@ -27,6 +28,7 @@ export default function App() {
             <MetricConflicts conflicts={conflicts} devices={devices} metrics={metrics} home={home} />
             <Rooms devices={devices} rooms={rooms} home={home} />
             <UnassignedDevices devices={devices.filter((d) => d.roomId === null)} rooms={rooms} home={home} />
+            <History devices={devices} metrics={metrics} home={home} />
             <Metrics metrics={metrics} home={home} />
           </>
         )}

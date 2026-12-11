@@ -7,6 +7,7 @@
   --online: #1a7f37;
   --offline: #8c8c96;
   --error: #b42318;
+  --series: #257de0;
 
   font: 16px/1.5 system-ui, 'Segoe UI', Roboto, sans-serif;
   color-scheme: light dark;
@@ -23,6 +24,7 @@
     --border: #2e303a;
     --online: #4ac26b;
     --error: #f97066;
+    --series: #338ced;
   }
 }
 
@@ -230,4 +232,95 @@ select {
 .readings dd.held {
   color: var(--error);
   font-weight: 600;
+}
+
+.range {
+  display: inline-flex;
+  gap: 0.25rem;
+}
+
+.range button[aria-pressed='true'] {
+  font-weight: 600;
+  outline: 2px solid var(--series);
+}
+
+.chart {
+  margin: 1rem 0 0;
+}
+
+.chart-plot {
+  position: relative;
+}
+
+.chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+}
+
+.chart .grid {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.chart .axis {
+  fill: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart .line {
+  fill: none;
+  stroke: var(--series);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.chart .band {
+  fill: var(--series);
+  opacity: 0.18;
+}
+
+.chart .dot {
+  fill: var(--series);
+}
+
+.chart .dot.hovered {
+  stroke: var(--card);
+  stroke-width: 2;
+}
+
+.chart .crosshair {
+  stroke: var(--text-muted);
+  stroke-width: 1;
+}
+
+.chart .tooltip {
+  position: absolute;
+  top: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  padding: 0.25rem 0.5rem;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
+  font-size: 0.85rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.chart table {
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart th,
+.chart td {
+  text-align: left;
+  padding: 0.125rem 1rem 0.125rem 0;
 }
