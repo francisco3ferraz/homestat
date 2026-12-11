@@ -113,6 +113,18 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
 
     public Task<HttpResponseMessage> ForgetDeviceAsync(string id) => Api.DeleteAsync($"/api/devices/{id}");
 
+    // The backend stamps a Reading's receive time when it takes the message off the broker, not when the test publishes
+    // it, so moving the clock again before the Reading is stored races. This waits on the latest Readings, which only
+    // show a discovered Device's Readings that aren't held: to publish a held Reading, add a Metric that isn't held to
+    // the same message.
+    /// <summary>Publishes Readings the backend receives at <paramref name="at"/>, taken then by the Device's clock, and waits until they are stored.</summary>
+    public async Task PublishReadingsAsync(FakeDevice device, DateTimeOffset at, string values)
+    {
+        Clock.SetUtcNow(at);
+        await device.ReadingsAsync(at, values);
+        await WaitForLatestReadingsAsync(device.Id, r => r.Any(x => x.ReceivedAt == at));
+    }
+
     public async Task<List<ReadingView>> GetLatestReadingsAsync() =>
         (await Api.GetFromJsonAsync<List<ReadingView>>("/api/readings/latest"))!;
 
@@ -132,14 +144,6 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<HistoryView>())!;
     }
-
-    // Readings are stored after the backend has taken them off the broker, so a test waits for the history it expects.
-    public Task<HistoryView> WaitForHistoryAsync(string deviceId, string metric, DateTimeOffset from, DateTimeOffset to, Func<HistoryView, bool> until) =>
-        Eventually.Get(async () =>
-        {
-            var history = await GetHistoryAsync(deviceId, metric, from, to);
-            return until(history) ? history : null;
-        }, $"the history of metric {metric} on device {deviceId}");
 
     public async Task<List<MetricView>> GetMetricsAsync() =>
         (await Api.GetFromJsonAsync<List<MetricView>>("/api/metrics"))!;

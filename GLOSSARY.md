@@ -23,6 +23,10 @@ When a **Device** announces a known **Metric** with a different unit or kind tha
 One timestamped value of a **Metric**.
 _Avoid_: Sample, datapoint, event
 
+**Hourly Summary**:
+The min, avg and max of one **Metric** on one **Device** over one hour by the backend's clock, kept after its raw **Readings** are dropped at 30 days. For a yes/no Metric, avg is the share of Readings that were yes.
+_Avoid_: Rollup, bucket, aggregate
+
 **Unassigned Device**:
 A discovered **Device** not yet placed in a **Room**; visible, but its **Readings** never notify anyone.
 

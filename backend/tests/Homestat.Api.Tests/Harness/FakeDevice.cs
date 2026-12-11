@@ -36,6 +36,11 @@ public sealed class FakeDevice(string id, string host, int port, string password
 
     public Task ReadingsAsync(string json) => PublishAsync("readings", json);
 
+    /// <param name="taken">When the Device took the Readings, by its own clock: the message's "ts".</param>
+    /// <param name="values">The message's "values" object, as JSON.</param>
+    public Task ReadingsAsync(DateTimeOffset taken, string values) =>
+        ReadingsAsync($"{{\"ts\":{taken.ToUnixTimeMilliseconds()},\"values\":{values}}}");
+
     // Publishes with the retain flag and QoS the contract gives each topic.
     public async Task PublishAsync(string kind, string payload)
     {

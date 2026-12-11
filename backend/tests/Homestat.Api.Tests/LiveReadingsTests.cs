@@ -12,7 +12,7 @@ public sealed class LiveReadingsTests(Infrastructure infra)
           {"key":"pir","metrics":[{"key":"motion","name":"Motion","kind":"boolean","interval":60}]}]}
         """;
 
-    // The "ts" the Readings below carry, 1796904000000 ms, as a time.
+    // The Device's clock, days away from the backend's, so a test can tell when a Reading was taken from when it was received.
     private static readonly DateTimeOffset DeviceTime = new(2026, 12, 10, 12, 0, 0, TimeSpan.Zero);
 
     [Fact]
@@ -22,7 +22,7 @@ public sealed class LiveReadingsTests(Infrastructure infra)
         await using var device = await app.AnnouncedDeviceAsync(Announce);
         app.Clock.SetUtcNow(HomestatApp.Start.AddMinutes(1));
 
-        await device.ReadingsAsync("""{"ts":1796904000000,"values":{"temperature":21.5,"motion":true}}""");
+        await device.ReadingsAsync(DeviceTime, """{"temperature":21.5,"motion":true}""");
 
         var latest = await app.WaitForLatestReadingsAsync(device.Id, r => r.Count == 2);
         var temperature = latest.Single(r => r.Metric == "temperature");
@@ -38,10 +38,10 @@ public sealed class LiveReadingsTests(Infrastructure infra)
         await using var app = await HomestatApp.StartAsync(infra);
         await using var device = await app.AnnouncedDeviceAsync(Announce);
 
-        await device.ReadingsAsync("""{"ts":1796904000000,"values":{"temperature":21.5,"humidity":40}}""");
+        await device.ReadingsAsync(DeviceTime, """{"temperature":21.5,"humidity":40}""");
         await app.WaitForLatestReadingsAsync(device.Id, r => r.Count == 2);
         app.Clock.SetUtcNow(HomestatApp.Start.AddMinutes(1));
-        await device.ReadingsAsync("""{"ts":1796904030000,"values":{"temperature":22}}""");
+        await device.ReadingsAsync(DeviceTime.AddSeconds(30), """{"temperature":22}""");
 
         var latest = await app.WaitForLatestReadingsAsync(device.Id, r => r.Any(x => x.Metric == "temperature" && x.Value.GetDouble() == 22));
         Assert.Equal(40, latest.Single(r => r.Metric == "humidity").Value.GetDouble());
@@ -56,7 +56,7 @@ public sealed class LiveReadingsTests(Infrastructure infra)
         await using var events = await app.OpenEventsAsync();
         app.Clock.SetUtcNow(HomestatApp.Start.AddMinutes(1));
 
-        await device.ReadingsAsync("""{"ts":1796904000000,"values":{"temperature":21.5}}""");
+        await device.ReadingsAsync(DeviceTime, """{"temperature":21.5}""");
 
         var received = await events.WaitForAsync("readings-received", device.Id);
         Assert.NotNull(received.Id);

@@ -37,7 +37,7 @@ public sealed class PresenceTests(Infrastructure infra)
         await app.WaitForDeviceAsync(device.Id, d => d.LastSeenAt == HomestatApp.Start.AddMinutes(2));
 
         app.Clock.SetUtcNow(HomestatApp.Start.AddMinutes(3));
-        await device.ReadingsAsync("""{"ts":1796904000000,"values":{"motion":true}}""");
+        await device.ReadingsAsync(HomestatApp.Start, """{"motion":true}""");
         await app.WaitForDeviceAsync(device.Id, d => d.LastSeenAt == HomestatApp.Start.AddMinutes(3));
     }
 

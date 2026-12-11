@@ -96,7 +96,7 @@ public sealed class MetricCatalogTests(Infrastructure infra)
         await app.WaitForConflictAsync(second.Id, key);
         await using var events = await app.OpenEventsAsync();
 
-        await second.ReadingsAsync($$$"""{"ts":1796904000000,"values":{"{{{key}}}":70,"{{{other}}}":40}}""");
+        await second.ReadingsAsync(HomestatApp.Start, $$"""{"{{key}}":70,"{{other}}":40}""");
 
         var received = await events.WaitForAsync("readings-received", second.Id);
         Assert.Equal([other], received.As<List<ReadingView>>().Select(r => r.Metric));
@@ -124,7 +124,7 @@ public sealed class MetricCatalogTests(Infrastructure infra)
         var conflicts = (await app.GetMetricConflictsAsync()).Where(c => c.Metric == key);
         Assert.Equal([first.Id], conflicts.Select(c => c.DeviceId));
 
-        await second.ReadingsAsync($$$"""{"ts":1796904000000,"values":{"{{{key}}}":70}}""");
+        await second.ReadingsAsync(HomestatApp.Start, $$"""{"{{key}}":70}""");
 
         var latest = await app.WaitForLatestReadingsAsync(second.Id, r => r.Count > 0);
         Assert.Equal(70, latest.Single().Value.GetDouble());
@@ -152,7 +152,7 @@ public sealed class MetricCatalogTests(Infrastructure infra)
         await app.WaitForConflictAsync(second.Id, other);
         Assert.DoesNotContain(await app.GetMetricConflictsAsync(), c => c.Metric == key);
 
-        await second.ReadingsAsync($$$"""{"ts":1796904000000,"values":{"{{{key}}}":21}}""");
+        await second.ReadingsAsync(HomestatApp.Start, $$"""{"{{key}}":21}""");
         await app.WaitForLatestReadingsAsync(second.Id, r => r.Count > 0);
     }
 
@@ -261,7 +261,7 @@ public sealed class MetricCatalogTests(Infrastructure infra)
         await using var first = await app.AnnouncedDeviceAsync(Announce(Numeric(key, "Temperature", "°C")));
         await app.WaitForMetricAsync(key);
         await using var second = await app.AnnouncedDeviceAsync(Announce(Numeric(key, "Temperature", "°C")));
-        await second.ReadingsAsync($$$"""{"ts":1796904000000,"values":{"{{{key}}}":21}}""");
+        await second.ReadingsAsync(HomestatApp.Start, $$"""{"{{key}}":21}""");
         await app.WaitForLatestReadingsAsync(second.Id, r => r.Count == 1);
 
         await second.AnnounceAsync(Announce(Numeric(key, "Temperature", "°F")));

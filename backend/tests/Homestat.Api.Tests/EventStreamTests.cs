@@ -16,13 +16,13 @@ public sealed class EventStreamTests(Infrastructure infra)
         string lastSeen;
         await using (var events = await app.OpenEventsAsync())
         {
-            await device.ReadingsAsync("""{"ts":1796904000000,"values":{"temperature":20}}""");
+            await device.ReadingsAsync(HomestatApp.Start, """{"temperature":20}""");
             lastSeen = (await events.WaitForAsync("readings-received", device.Id)).Id!;
         }
 
-        await device.ReadingsAsync("""{"ts":1796904030000,"values":{"temperature":21}}""");
+        await device.ReadingsAsync(HomestatApp.Start.AddSeconds(30), """{"temperature":21}""");
         await app.WaitForLatestReadingsAsync(device.Id, r => r.Single().Value.GetDouble() == 21);
-        await device.ReadingsAsync("""{"ts":1796904060000,"values":{"temperature":22}}""");
+        await device.ReadingsAsync(HomestatApp.Start.AddSeconds(60), """{"temperature":22}""");
         await app.WaitForLatestReadingsAsync(device.Id, r => r.Single().Value.GetDouble() == 22);
 
         await using var resumed = await app.OpenEventsAsync(lastSeen);
@@ -49,7 +49,7 @@ public sealed class EventStreamTests(Infrastructure infra)
         await using (var events = await app.OpenEventsAsync())
             resyncId = (await events.WaitForAsync("resync")).Id!;
 
-        await device.ReadingsAsync("""{"ts":1796904000000,"values":{"temperature":20}}""");
+        await device.ReadingsAsync(HomestatApp.Start, """{"temperature":20}""");
         await app.WaitForLatestReadingsAsync(device.Id, r => r.Count == 1);
 
         await using var resumed = await app.OpenEventsAsync(resyncId);
@@ -132,8 +132,8 @@ public sealed class EventStreamTests(Infrastructure infra)
         await using var stranger = app.Device();
         await using var device = await app.AnnouncedDeviceAsync(Announce);
 
-        await stranger.ReadingsAsync("""{"ts":1796904000000,"values":{"temperature":20}}""");
-        await device.ReadingsAsync("""{"ts":1796904000000,"values":{"temperature":21}}""");
+        await stranger.ReadingsAsync(HomestatApp.Start, """{"temperature":20}""");
+        await device.ReadingsAsync(HomestatApp.Start, """{"temperature":21}""");
 
         await events.WaitForAsync("readings-received", device.Id);
         Assert.Empty(events.About(stranger.Id));

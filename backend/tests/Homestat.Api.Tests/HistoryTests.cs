@@ -13,20 +13,16 @@ public sealed class HistoryTests(Infrastructure infra)
 
     private static readonly DateTimeOffset Start = HomestatApp.Start;
 
-    private static string Message(DateTimeOffset taken, string values) => $"{{\"ts\":{taken.ToUnixTimeMilliseconds()},\"values\":{values}}}";
-
     [Fact]
     public async Task A_short_range_returns_the_raw_readings_in_device_time_order()
     {
         await using var app = await HomestatApp.StartAsync(infra);
         await using var device = await app.AnnouncedDeviceAsync(Announce);
 
-        app.Clock.SetUtcNow(Start.AddMinutes(1));
-        await device.ReadingsAsync(Message(Start.AddMinutes(1), """{"temperature":21.5,"motion":true}"""));
-        app.Clock.SetUtcNow(Start.AddMinutes(2));
-        await device.ReadingsAsync(Message(Start.AddMinutes(2), """{"temperature":22}"""));
+        await app.PublishReadingsAsync(device, Start.AddMinutes(1), """{"temperature":21.5,"motion":true}""");
+        await app.PublishReadingsAsync(device, Start.AddMinutes(2), """{"temperature":22}""");
 
-        var history = await app.WaitForHistoryAsync(device.Id, "temperature", Start, Start.AddHours(1), h => h.Readings.Count == 2);
+        var history = await app.GetHistoryAsync(device.Id, "temperature", Start, Start.AddHours(1));
         Assert.Equal("raw", history.Resolution);
         Assert.Empty(history.Hours);
         Assert.Equal([Start.AddMinutes(1), Start.AddMinutes(2)], history.Readings.Select(r => r.Time));
@@ -43,14 +39,13 @@ public sealed class HistoryTests(Infrastructure infra)
         await using var app = await HomestatApp.StartAsync(infra);
         await using var device = await app.AnnouncedDeviceAsync(Announce);
 
-        await PublishAsync(app, device, Start.AddMinutes(10), """{"temperature":20,"motion":true}""");
-        await PublishAsync(app, device, Start.AddMinutes(20), """{"temperature":23,"motion":false}""");
-        await PublishAsync(app, device, Start.AddMinutes(30), """{"temperature":21,"motion":true}""");
-        await PublishAsync(app, device, Start.AddMinutes(40), """{"motion":true}""");
-        await PublishAsync(app, device, Start.AddMinutes(70), """{"temperature":30}""");
+        await app.PublishReadingsAsync(device, Start.AddMinutes(10), """{"temperature":20,"motion":true}""");
+        await app.PublishReadingsAsync(device, Start.AddMinutes(20), """{"temperature":23,"motion":false}""");
+        await app.PublishReadingsAsync(device, Start.AddMinutes(30), """{"temperature":21,"motion":true}""");
+        await app.PublishReadingsAsync(device, Start.AddMinutes(40), """{"motion":true}""");
+        await app.PublishReadingsAsync(device, Start.AddMinutes(70), """{"temperature":30}""");
 
-        var temperature = await app.WaitForHistoryAsync(device.Id, "temperature", Start.AddDays(-6), Start.AddDays(1),
-            h => h.Hours.Count == 2 && h.Hours[0].Max == 23);
+        var temperature = await app.GetHistoryAsync(device.Id, "temperature", Start.AddDays(-6), Start.AddDays(1));
         Assert.Equal("hourly", temperature.Resolution);
         Assert.Empty(temperature.Readings);
         Assert.Equal([new HourView(Start, 20, 21.333333333333332, 23), new HourView(Start.AddHours(1), 30, 30, 30)], temperature.Hours);
@@ -64,8 +59,8 @@ public sealed class HistoryTests(Infrastructure infra)
     {
         await using var app = await HomestatApp.StartAsync(infra);
         await using var device = await app.AnnouncedDeviceAsync(Announce);
-        await PublishAsync(app, device, Start.AddMinutes(10), """{"temperature":20}""");
-        await PublishAsync(app, device, Start.AddMinutes(20), """{"temperature":22}""");
+        await app.PublishReadingsAsync(device, Start.AddMinutes(10), """{"temperature":20}""");
+        await app.PublishReadingsAsync(device, Start.AddMinutes(20), """{"temperature":22}""");
 
         app.Clock.SetUtcNow(Start.AddDays(31));
         await app.Logs.WaitForAsync(e => e.Message.StartsWith("Dropped raw Readings received before"), "raw Readings to be dropped");
@@ -86,12 +81,12 @@ public sealed class HistoryTests(Infrastructure infra)
         await using var device = await app.AnnouncedDeviceAsync(TwoMetrics(key, "C"));
         await app.WaitForConflictAsync(device.Id, key);
 
-        // Humidity isn't held, so seeing it as the latest Reading shows the held Reading in the same message was stored.
-        await PublishAsync(app, device, Start.AddMinutes(10), $$"""{"{{key}}":20,"humidity":40}""");
+        // Humidity isn't held, so the helper sees this message stored.
+        await app.PublishReadingsAsync(device, Start.AddMinutes(10), $$"""{"{{key}}":20,"humidity":40}""");
         Assert.Empty((await app.GetHistoryAsync(device.Id, key, Start, Start.AddHours(1))).Readings);
 
         (await app.ResolveConflictAsync(device.Id, key, "keep")).EnsureSuccessStatusCode();
-        await PublishAsync(app, device, Start.AddMinutes(20), $$"""{"{{key}}":25}""");
+        await app.PublishReadingsAsync(device, Start.AddMinutes(20), $$"""{"{{key}}":25}""");
 
         var raw = await app.GetHistoryAsync(device.Id, key, Start, Start.AddHours(1));
         Assert.Equal([25], raw.Readings.Select(r => r.Value.GetDouble()));
@@ -126,12 +121,4 @@ public sealed class HistoryTests(Infrastructure infra)
           {"key":"humidity","name":"Humidity","unit":"%","kind":"numeric","interval":30}]}]}
         """;
 
-    // Received at the given time, and taken then by the Device's clock. The backend stamps a Reading when it takes the
-    // message off the broker, so the clock must not move on until it has.
-    private static async Task PublishAsync(HomestatApp app, FakeDevice device, DateTimeOffset at, string values)
-    {
-        app.Clock.SetUtcNow(at);
-        await device.ReadingsAsync(Message(at, values));
-        await app.WaitForLatestReadingsAsync(device.Id, r => r.Any(x => x.ReceivedAt == at));
-    }
 }
