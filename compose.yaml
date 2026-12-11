@@ -28,7 +28,8 @@ services:
     volumes:
       - timescaledb-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "homestat", "-d", "homestat"]
+      # Over TCP: on first start the image runs its init scripts on a socket-only server, then restarts.
+      test: ["CMD", "pg_isready", "-h", "localhost", "-U", "homestat", "-d", "homestat"]
       interval: 2s
       timeout: 5s
       retries: 30
