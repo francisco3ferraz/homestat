@@ -97,8 +97,7 @@ export default function DeviceCard({ device, rooms, home }: Props) {
   )
 }
 
-// The Metric's own name and unit, which the whole home shares. A held Metric shows the unit
-// the Device announces instead, since that is what its Readings are in.
+// A held Metric shows the unit the Device announces, since that is what its Readings are in.
 function describeMetric(metric: SensorMetric, definition: Metric | undefined, held: boolean) {
   const name = definition?.name ?? metric.name
   const unit = held || !definition ? describeUnit(metric.unit, metric.kind) : describeUnit(definition.unit, definition.kind)

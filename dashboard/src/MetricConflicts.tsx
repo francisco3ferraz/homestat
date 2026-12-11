@@ -17,7 +17,7 @@ export default function MetricConflicts({ conflicts, devices, metrics, home }: P
       <h1 id="conflicts-heading">Metric Conflicts</h1>
       <p className="hint">
         These Devices announce a Metric with a different unit or kind than the rest of the home. Their Readings for it are
-        held, not shown or checked against rules, until you decide which is right.
+        held, not shown, until you decide which is right.
       </p>
       <ul className="conflict-list">
         {conflicts.map((conflict) => {

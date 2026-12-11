@@ -234,6 +234,39 @@ public sealed class MetricCatalogTests(Infrastructure infra)
         Assert.DoesNotContain(await app.GetMetricConflictsAsync(), c => c.DeviceId == second.Id);
     }
 
+    [Fact]
+    public async Task Renaming_a_metric_to_the_name_it_already_has_announces_nothing()
+    {
+        await using var app = await HomestatApp.StartAsync(infra);
+        var key = NewKey();
+        await using var device = await app.AnnouncedDeviceAsync(Announce(Numeric(key, "Temperature", "°C")));
+        await app.WaitForMetricAsync(key);
+        await using var events = await app.OpenEventsAsync();
+
+        (await app.RenameMetricAsync(key, "Temperature")).EnsureSuccessStatusCode();
+        (await app.RenameMetricAsync(key, "Warmth")).EnsureSuccessStatusCode();
+
+        await events.WaitForAsync("metric-changed", e => e.As<MetricView>().Name == "Warmth");
+        Assert.Equal(["Warmth"], events.Received.Where(e => e.Type == "metric-changed").Select(e => e.As<MetricView>()).Where(m => m.Key == key).Select(m => m.Name));
+    }
+
+    [Fact]
+    public async Task A_devices_latest_reading_from_before_its_conflict_is_hidden_while_the_conflict_is_open()
+    {
+        await using var app = await HomestatApp.StartAsync(infra);
+        var key = NewKey();
+        await using var first = await app.AnnouncedDeviceAsync(Announce(Numeric(key, "Temperature", "°C")));
+        await app.WaitForMetricAsync(key);
+        await using var second = await app.AnnouncedDeviceAsync(Announce(Numeric(key, "Temperature", "°C")));
+        await second.ReadingsAsync($$$"""{"ts":1796904000000,"values":{"{{{key}}}":21}}""");
+        await app.WaitForLatestReadingsAsync(second.Id, r => r.Count == 1);
+
+        await second.AnnounceAsync(Announce(Numeric(key, "Temperature", "°F")));
+        await app.WaitForConflictAsync(second.Id, key);
+
+        Assert.DoesNotContain(await app.GetLatestReadingsAsync(), r => r.DeviceId == second.Id);
+    }
+
     private static string NewKey() => "m_" + FakeDevice.NewId();
 
     private static string Numeric(string key, string name, string unit) =>
@@ -243,5 +276,5 @@ public sealed class MetricCatalogTests(Infrastructure infra)
         $$"""{"key":"{{key}}","name":"{{name}}","kind":"boolean","interval":60}""";
 
     private static string Announce(params string[] metrics) =>
-        $$"""{"name":"Board","sensors":[{"key":"probe","metrics":[{{string.Join(",", metrics)}}]}]}""";
+        $$"""{"name":"Hall","sensors":[{"key":"dht11","metrics":[{{string.Join(",", metrics)}}]}]}""";
 }

@@ -35,5 +35,5 @@ create table accepted_units (
     primary key (device_id, metric)
 );
 
--- Held Readings are kept but never shown or evaluated.
+-- Held Readings are kept but never shown.
 alter table readings add column held boolean not null default false;

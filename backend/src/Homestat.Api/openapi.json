@@ -495,7 +495,7 @@
         "tags": [
           "Readings"
         ],
-        "summary": "Lists the latest Reading of each Metric of each Device.",
+        "summary": "Lists the latest Reading of each Metric of each Device, leaving out those held by an open Metric Conflict.",
         "operationId": "ListLatestReadings",
         "responses": {
           "200": {

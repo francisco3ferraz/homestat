@@ -1,4 +1,5 @@
 using Homestat.Api.Ingestion;
+using Homestat.Api.Metrics;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 
@@ -15,14 +16,17 @@ public static class DeviceEndpoints
             .WithSummary("Lists every discovered Device with its Room, Sensors, Metrics, online state and last-seen time.");
 
         devices.MapDelete("/{id}", async Task<Results<NoContent, NotFound, ProblemHttpResult>> (
-                string id, DeviceRegistry registry, [FromServices] MqttIngestion mqtt, CancellationToken cancellationToken) =>
+                string id, DeviceRegistry registry, MetricCatalog metrics, [FromServices] MqttIngestion mqtt, CancellationToken cancellationToken) =>
             {
                 if (!await registry.IsDiscoveredAsync(id))
                     return TypedResults.NotFound();
                 // The broker would otherwise replay the Device's last announce and bring it back whenever the backend restarts.
                 if (!await mqtt.ClearRetainedAnnounceAsync(id, cancellationToken))
                     return TypedResults.Problem("Can't reach the MQTT broker to forget the Device; try again.", statusCode: StatusCodes.Status503ServiceUnavailable);
-                return await registry.ForgetAsync(id) ? TypedResults.NoContent() : TypedResults.NotFound();
+                if (!await registry.ForgetAsync(id))
+                    return TypedResults.NotFound();
+                await metrics.ForgetDeviceAsync(id);
+                return TypedResults.NoContent();
             })
             .WithName("ForgetDevice")
             .WithSummary("Forgets a Device, with its Room and name. If it announces again it comes back as a new Unassigned Device.");

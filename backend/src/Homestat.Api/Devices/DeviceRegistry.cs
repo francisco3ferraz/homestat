@@ -134,9 +134,6 @@ public sealed class DeviceRegistry(NpgsqlDataSource db, LiveEvents events)
             """, new { id }, tx);
         if (forgotten == 0)
             return false;
-        // It comes back fresh, so the conflicts it raised and the units the Admin accepted from it go too.
-        await conn.ExecuteAsync("delete from metric_conflicts where device_id = @id", new { id }, tx);
-        await conn.ExecuteAsync("delete from accepted_units where device_id = @id", new { id }, tx);
         await conn.ExecuteAsync("delete from sensors where device_id = @id", new { id }, tx);
         await tx.CommitAsync();
         events.Publish(LiveEventTypes.DeviceForgotten, new ForgottenDevice(id));

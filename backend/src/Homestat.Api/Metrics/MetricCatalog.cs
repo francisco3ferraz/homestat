@@ -7,6 +7,8 @@ namespace Homestat.Api.Metrics;
 
 public sealed class MetricCatalog(NpgsqlDataSource db, LiveEvents events, TimeProvider clock)
 {
+    private const string SelectConflicts = "select device_id as DeviceId, metric, unit, kind, raised_at as RaisedAt from metric_conflicts";
+
     private readonly SemaphoreSlim _changing = new(1, 1);
 
     /// <summary>
@@ -40,10 +42,12 @@ public sealed class MetricCatalog(NpgsqlDataSource db, LiveEvents events, TimePr
     /// <returns>False when there is no such Metric.</returns>
     public Task<bool> RenameAsync(string key, string? displayName) => OneChangeAtATimeAsync(async () =>
     {
-        await using var conn = await db.OpenConnectionAsync();
-        if (await conn.ExecuteAsync("update metrics set display_name = @displayName where key = @key", new { key, displayName }) == 0)
+        if ((await QueryMetricsAsync(key)).SingleOrDefault() is not { } before)
             return false;
-        await PublishMetricAsync(LiveEventTypes.MetricChanged, key);
+        await using var conn = await db.OpenConnectionAsync();
+        await conn.ExecuteAsync("update metrics set display_name = @displayName where key = @key", new { key, displayName });
+        if ((displayName ?? before.DefaultName) != before.Name)
+            await PublishMetricAsync(LiveEventTypes.MetricChanged, key);
         return true;
     });
 
@@ -59,8 +63,8 @@ public sealed class MetricCatalog(NpgsqlDataSource db, LiveEvents events, TimePr
     {
         await using var conn = await db.OpenConnectionAsync();
         await using var tx = await conn.BeginTransactionAsync();
-        var conflict = await conn.QuerySingleOrDefaultAsync<ConflictRow>("""
-            select device_id as DeviceId, metric, unit, kind, raised_at as RaisedAt from metric_conflicts
+        var conflict = await conn.QuerySingleOrDefaultAsync<ConflictRow>($"""
+            {SelectConflicts}
             where device_id = @deviceId and metric = @metric
             """, new { deviceId, metric }, tx);
         if (conflict is null)
@@ -99,15 +103,25 @@ public sealed class MetricCatalog(NpgsqlDataSource db, LiveEvents events, TimePr
         KindsDiffer,
     }
 
+    /// <summary>Drops a forgotten Device's conflicts and the units the Admin accepted from it, so it comes back fresh.</summary>
+    public Task ForgetDeviceAsync(string deviceId) => OneChangeAtATimeAsync(async () =>
+    {
+        await using var conn = await db.OpenConnectionAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        await conn.ExecuteAsync("delete from metric_conflicts where device_id = @deviceId", new { deviceId }, tx);
+        await conn.ExecuteAsync("delete from accepted_units where device_id = @deviceId", new { deviceId }, tx);
+        await tx.CommitAsync();
+    });
+
     public Task<IReadOnlyList<Metric>> ListAsync() => QueryMetricsAsync(null);
 
     public async Task<IReadOnlyList<MetricConflict>> ListConflictsAsync()
     {
         await using var conn = await db.OpenConnectionAsync();
-        var rows = await conn.QueryAsync<ConflictRow>("""
-            select c.device_id as DeviceId, c.metric, c.unit, c.kind, c.raised_at as RaisedAt
-            from metric_conflicts c join devices d on d.id = c.device_id
-            order by c.raised_at, c.device_id, c.metric
+        var rows = await conn.QueryAsync<ConflictRow>($"""
+            {SelectConflicts}
+            where exists (select 1 from devices d where d.id = device_id and d.discovered_at is not null)
+            order by raised_at, device_id, metric
             """);
         return rows.Select(r => r.ToConflict()).ToList();
     }
@@ -127,8 +141,8 @@ public sealed class MetricCatalog(NpgsqlDataSource db, LiveEvents events, TimePr
               and not (m.kind = def.kind and a.unit is not null and a.unit = m.unit)
               and (@deviceId::text is null or m.device_id = @deviceId) and (@metric::text is null or m.key = @metric)
             """, filter, tx)).ToDictionary(c => (c.DeviceId, c.Metric));
-        var open = (await conn.QueryAsync<ConflictRow>("""
-            select device_id as DeviceId, metric, unit, kind, raised_at as RaisedAt from metric_conflicts
+        var open = (await conn.QueryAsync<ConflictRow>($"""
+            {SelectConflicts}
             where (@deviceId::text is null or device_id = @deviceId) and (@metric::text is null or metric = @metric)
             """, filter, tx)).ToDictionary(c => (c.DeviceId, c.Metric));
 
