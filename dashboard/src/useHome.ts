@@ -8,6 +8,9 @@ import {
   type Metric,
   type MetricConflict,
   type MetricConflictResolution,
+  type Notification,
+  type Person,
+  type PersonRequest,
   type Reading,
   type Room,
 } from './api/client'
@@ -44,7 +47,7 @@ export function useHome() {
       const current = ++loads
       waiting ??= []
       clearTimeout(retry)
-      const [devices, rooms, metrics, conflicts, readings, rules, alerts] = await Promise.all([
+      const [devices, rooms, metrics, conflicts, readings, rules, alerts, persons, notifications] = await Promise.all([
         api.GET('/api/devices'),
         api.GET('/api/rooms'),
         api.GET('/api/metrics'),
@@ -52,9 +55,11 @@ export function useHome() {
         api.GET('/api/readings/latest'),
         api.GET('/api/alert-rules'),
         api.GET('/api/alerts'),
+        api.GET('/api/persons'),
+        api.GET('/api/notifications'),
       ]).catch(() => [])
       if (stopped || current !== loads) return
-      if (devices?.data && rooms?.data && metrics?.data && conflicts?.data && readings?.data && rules?.data && alerts?.data) {
+      if (devices?.data && rooms?.data && metrics?.data && conflicts?.data && readings?.data && rules?.data && alerts?.data && persons?.data && notifications?.data) {
         dispatch({
           type: 'loaded',
           devices: devices.data,
@@ -64,6 +69,8 @@ export function useHome() {
           readings: readings.data,
           rules: rules.data,
           alerts: alerts.data,
+          persons: persons.data,
+          notifications: notifications.data,
         })
         waiting.forEach(dispatch)
         waiting = undefined
@@ -90,6 +97,19 @@ export function useHome() {
       source.addEventListener(type, (event) => {
         const room: Room = JSON.parse(event.data)
         receive({ type: 'room', room })
+      })
+    }
+    for (const type of ['person-created', 'person-changed']) {
+      source.addEventListener(type, (event) => {
+        const person: Person = JSON.parse(event.data)
+        receive({ type: 'person', person })
+      })
+    }
+    source.addEventListener('person-deleted', (event) => receive({ type: 'person-deleted', id: JSON.parse(event.data).id }))
+    for (const type of ['notification-queued', 'notification-changed']) {
+      source.addEventListener(type, (event) => {
+        const notification: Notification = JSON.parse(event.data)
+        receive({ type: 'notification', notification })
       })
     }
     source.addEventListener('room-deleted', (event) => receive({ type: 'room-deleted', id: JSON.parse(event.data).id }))
@@ -169,6 +189,8 @@ export function useHome() {
     readings: home.readings,
     rules: home.rules,
     alerts: home.alerts,
+    persons: home.persons,
+    notifications: home.notifications,
     live,
     error: loadError ?? actionError,
     createRoom: (name: string) => act(api.POST('/api/rooms', { body: { name } }), 'add the Room'),
@@ -192,6 +214,12 @@ export function useHome() {
         }),
         'resolve the Metric Conflict',
       ),
+    createPerson: (person: PersonRequest) => act(api.POST('/api/persons', { body: person }), 'add the Person'),
+    editPerson: (id: string, person: PersonRequest) =>
+      act(api.PUT('/api/persons/{id}', { params: { path: { id } }, body: person }), 'save the Person'),
+    deletePerson: (id: string) => act(api.DELETE('/api/persons/{id}', { params: { path: { id } } }), 'delete the Person'),
+    sendTestMessage: (id: string) =>
+      act(api.POST('/api/persons/{id}/test-message', { params: { path: { id } } }), 'queue the test message'),
     createRule: (rule: AlertRuleRequest) => act(api.POST('/api/alert-rules', { body: rule }), 'add the Alert Rule'),
     editRule: (id: string, rule: AlertRuleRequest) =>
       act(api.PUT('/api/alert-rules/{id}', { params: { path: { id } }, body: rule }), 'save the Alert Rule'),

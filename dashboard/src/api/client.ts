@@ -16,5 +16,9 @@ export type AlertRuleRequest = components['schemas']['AlertRuleRequest']
 export type RuleCondition = components['schemas']['RuleCondition']
 export type ConditionOperator = components['schemas']['ConditionOperator']
 export type Alert = components['schemas']['Alert']
+export type Person = components['schemas']['Person']
+export type PersonRequest = components['schemas']['PersonRequest']
+export type Notification = components['schemas']['Notification']
+export type NotificationStatus = components['schemas']['NotificationStatus']
 
 export const api = createClient<paths>()

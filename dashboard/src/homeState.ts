@@ -1,4 +1,4 @@
-import type { Alert, AlertRule, Device, Metric, MetricConflict, Reading, Room } from './api/client'
+import type { Alert, AlertRule, Device, Metric, MetricConflict, Notification, Person, Reading, Room } from './api/client'
 
 /** The latest Reading of each Metric, by Device ID and then Metric key. */
 export type LatestReadings = Record<string, Record<string, Reading>>
@@ -11,6 +11,9 @@ export type HomeState = {
   rules?: AlertRule[]
   /** The Pending and Firing Alerts, and the latest Resolved ones, newest first. */
   alerts?: Alert[]
+  persons?: Person[]
+  /** The latest Notifications, newest first. */
+  notifications?: Notification[]
   readings: LatestReadings
 }
 
@@ -23,9 +26,14 @@ export type HomeChange =
       conflicts: MetricConflict[]
       rules: AlertRule[]
       alerts: Alert[]
+      persons: Person[]
+      notifications: Notification[]
       readings: Reading[]
     }
   | { type: 'room'; room: Room }
+  | { type: 'person'; person: Person }
+  | { type: 'person-deleted'; id: string }
+  | { type: 'notification'; notification: Notification }
   | { type: 'room-deleted'; id: string }
   | { type: 'device'; device: Device }
   | { type: 'forgotten'; id: string }
@@ -50,6 +58,8 @@ export function applyChange(state: HomeState, change: HomeChange): HomeState {
         conflicts: change.conflicts,
         rules: change.rules,
         alerts: change.alerts,
+        persons: change.persons,
+        notifications: change.notifications,
         readings: addReadings({}, change.readings),
       }
     case 'room':
@@ -60,6 +70,29 @@ export function applyChange(state: HomeState, change: HomeChange): HomeState {
           (a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || (a.id < b.id ? -1 : 1),
         ),
       }
+    case 'person':
+      return {
+        ...state,
+        persons: upsert(state.persons, change.person, (p) => p.id === change.person.id).sort(
+          (a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || (a.id < b.id ? -1 : 1),
+        ),
+      }
+    case 'person-deleted':
+      return {
+        ...state,
+        persons: state.persons?.filter((p) => p.id !== change.id),
+        // A deleted Person's Notifications stay in the log under their name.
+        notifications: state.notifications?.map((n) => (n.personId === change.id ? { ...n, personId: null } : n)),
+      }
+    case 'notification': {
+      const notifications = state.notifications ?? []
+      return {
+        ...state,
+        notifications: notifications.some((n) => n.id === change.notification.id)
+          ? notifications.map((n) => (n.id === change.notification.id ? change.notification : n))
+          : [change.notification, ...notifications],
+      }
+    }
     case 'room-deleted':
       return { ...state, rooms: state.rooms?.filter((r) => r.id !== change.id) }
     case 'device':

@@ -1,6 +1,8 @@
 import AlertLog from './AlertLog.tsx'
 import AlertRules from './AlertRules.tsx'
 import MetricConflicts from './MetricConflicts.tsx'
+import NotificationLog from './NotificationLog.tsx'
+import Persons from './Persons.tsx'
 import Metrics from './Metrics.tsx'
 import History from './History.tsx'
 import Rooms from './Rooms.tsx'
@@ -9,7 +11,7 @@ import { useHome } from './useHome'
 
 export default function App() {
   const home = useHome()
-  const { devices, rooms, metrics, conflicts, rules, alerts, live, error } = home
+  const { devices, rooms, metrics, conflicts, rules, alerts, persons, notifications, live, error } = home
 
   return (
     <>
@@ -28,7 +30,9 @@ export default function App() {
         metrics === undefined ||
         conflicts === undefined ||
         rules === undefined ||
-        alerts === undefined ? (
+        alerts === undefined ||
+        persons === undefined ||
+        notifications === undefined ? (
           !error && <p>Loading…</p>
         ) : (
           <>
@@ -36,7 +40,9 @@ export default function App() {
             <Rooms devices={devices} rooms={rooms} home={home} />
             <UnassignedDevices devices={devices.filter((d) => d.roomId === null)} rooms={rooms} home={home} />
             <AlertLog alerts={alerts} devices={devices} rooms={rooms} metrics={metrics} />
+            <NotificationLog notifications={notifications} persons={persons} />
             <History devices={devices} metrics={metrics} home={home} />
+            <Persons persons={persons} rooms={rooms} home={home} />
             <AlertRules rules={rules} devices={devices} rooms={rooms} metrics={metrics} home={home} />
             <Metrics metrics={metrics} home={home} />
           </>

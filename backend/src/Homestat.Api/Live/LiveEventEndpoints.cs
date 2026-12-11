@@ -31,7 +31,7 @@ public static class LiveEventEndpoints
                 Last-Event-ID replays the events missed since, or sends "resync" when they can't be replayed.
                 Event types: readings-received (Reading[], never held ones), room-created and room-changed (Room), room-deleted
                 ({ id }; its Devices each get a device-changed, its subscribers a person-changed), person-created and person-changed
-                (Person), person-deleted ({ id }), notification-queued and notification-changed (Notification), device-discovered, device-changed, device-online
+                (Person), person-deleted ({ id }; their Notifications stay in the log, with no personId), notification-queued and notification-changed (Notification), device-discovered, device-changed, device-online
                 and device-offline (Device), device-forgotten ({ id }; its Metric Conflicts go with it), metric-defined and
                 metric-changed (Metric), metric-conflict-raised and metric-conflict-resolved (MetricConflict), alert-pending, alert-fired, alert-resolved and
                 alert-cancelled (Alert; a cancelled Alert leaves the Alert log), alert-rule-created and
