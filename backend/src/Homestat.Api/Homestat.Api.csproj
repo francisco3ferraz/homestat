@@ -24,6 +24,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../Homestat.RuleEngine/Homestat.RuleEngine.csproj" />
     <ProjectReference Include="../Homestat.ServiceDefaults/Homestat.ServiceDefaults.csproj" />
   </ItemGroup>
 

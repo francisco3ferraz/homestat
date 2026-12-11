@@ -31,7 +31,8 @@ public static class LiveEventEndpoints
                 Last-Event-ID replays the events missed since, or sends "resync" when they can't be replayed.
                 Event types: readings-received (Reading[], never held ones), device-discovered, device-changed, device-online
                 and device-offline (Device), device-forgotten ({ id }; its Metric Conflicts go with it), metric-defined and
-                metric-changed (Metric), metric-conflict-raised and metric-conflict-resolved (MetricConflict), resync.
+                metric-changed (Metric), metric-conflict-raised and metric-conflict-resolved (MetricConflict), alert-pending, alert-fired, alert-resolved and
+                alert-cancelled (Alert; a cancelled Alert leaves the Alert log), resync.
                 """)
             .Produces<string>(StatusCodes.Status200OK, "text/event-stream");
 

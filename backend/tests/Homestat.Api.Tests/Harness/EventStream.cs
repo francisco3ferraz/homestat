@@ -11,6 +11,7 @@ public sealed record LiveEvent(string? Id, string Type, string Data)
     public T As<T>() => JsonSerializer.Deserialize<T>(Data, Options)!;
 
     // Every backend under test shares one broker, so its stream also carries other tests' Devices.
+    // An Alert has an ID of its own, so an event about one names its Device as deviceId.
     public bool IsAbout(string deviceId)
     {
         using var data = JsonDocument.Parse(Data);
@@ -18,7 +19,7 @@ public sealed record LiveEvent(string? Id, string Type, string Data)
         return root.ValueKind switch
         {
             JsonValueKind.Array => root.EnumerateArray().Any(r => r.GetProperty("deviceId").GetString() == deviceId),
-            JsonValueKind.Object => (root.TryGetProperty("id", out var id) || root.TryGetProperty("deviceId", out id)) && id.GetString() == deviceId,
+            JsonValueKind.Object => (root.TryGetProperty("deviceId", out var id) || root.TryGetProperty("id", out id)) && id.GetString() == deviceId,
             _ => false,
         };
     }

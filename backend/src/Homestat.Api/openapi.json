@@ -84,12 +84,57 @@
         }
       }
     },
+    "/api/alerts": {
+      "get": {
+        "tags": [
+          "Alerts"
+        ],
+        "summary": "The Alert log: every Pending and Firing Alert, and the latest Resolved ones ('resolved' of them, 200 by default),\nnewest first. A Pending Alert that is cancelled, because its condition stopped holding before it fired, leaves the log.",
+        "operationId": "ListAlerts",
+        "parameters": [
+          {
+            "name": "resolved",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Alert"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/events": {
       "get": {
         "tags": [
           "Events"
         ],
-        "summary": "One server-sent event stream with every change in the home. Each event has an ID; reconnecting with\nLast-Event-ID replays the events missed since, or sends \"resync\" when they can't be replayed.\nEvent types: readings-received (Reading[], never held ones), device-discovered, device-changed, device-online\nand device-offline (Device), device-forgotten ({ id }; its Metric Conflicts go with it), metric-defined and\nmetric-changed (Metric), metric-conflict-raised and metric-conflict-resolved (MetricConflict), resync.",
+        "summary": "One server-sent event stream with every change in the home. Each event has an ID; reconnecting with\nLast-Event-ID replays the events missed since, or sends \"resync\" when they can't be replayed.\nEvent types: readings-received (Reading[], never held ones), device-discovered, device-changed, device-online\nand device-offline (Device), device-forgotten ({ id }; its Metric Conflicts go with it), metric-defined and\nmetric-changed (Metric), metric-conflict-raised and metric-conflict-resolved (MetricConflict), alert-pending, alert-fired, alert-resolved and\nalert-cancelled (Alert; a cancelled Alert leaves the Alert log), resync.",
         "operationId": "StreamEvents",
         "responses": {
           "200": {
@@ -611,7 +656,7 @@
         "tags": [
           "Alert Rules"
         ],
-        "summary": "Creates an enabled Alert Rule. A Device Rule (deviceId) replaces every Room Rule on the same Metric for its Device.\nA Room Rule covers the Devices placed in its Rooms (roomIds), or in any Room (allRooms), never Unassigned Devices.",
+        "summary": "Creates an enabled Alert Rule. A Device Rule (deviceId) replaces every Room Rule on the same Metric for its Device.\nA Room Rule covers the Devices placed in its Rooms (roomIds), or in any Room (allRooms), never Unassigned Devices.\nA new Device Rule resolves the Firing Alerts of the Room Rules it replaces.",
         "operationId": "CreateAlertRule",
         "requestBody": {
           "content": {
@@ -652,7 +697,7 @@
         "tags": [
           "Alert Rules"
         ],
-        "summary": "Rewrites an Alert Rule, keeping whether it is enabled.",
+        "summary": "Rewrites an Alert Rule, keeping whether it is enabled. Its Firing Alerts are resolved and its Pending ones cancelled.",
         "operationId": "EditAlertRule",
         "parameters": [
           {
@@ -705,7 +750,7 @@
         "tags": [
           "Alert Rules"
         ],
-        "summary": "Deletes an Alert Rule.",
+        "summary": "Deletes an Alert Rule. Its Firing Alerts are resolved, and stay in the Alert log; its Pending ones are cancelled.",
         "operationId": "DeleteAlertRule",
         "parameters": [
           {
@@ -733,7 +778,7 @@
         "tags": [
           "Alert Rules"
         ],
-        "summary": "Enables an Alert Rule.",
+        "summary": "Enables an Alert Rule. An enabled Device Rule resolves the Firing Alerts of the Room Rules it replaces.",
         "operationId": "EnableAlertRule",
         "parameters": [
           {
@@ -761,7 +806,7 @@
         "tags": [
           "Alert Rules"
         ],
-        "summary": "Disables an Alert Rule without deleting it.",
+        "summary": "Disables an Alert Rule without deleting it. Its Firing Alerts are resolved and its Pending ones cancelled.",
         "operationId": "DisableAlertRule",
         "parameters": [
           {
@@ -787,6 +832,86 @@
   },
   "components": {
     "schemas": {
+      "Alert": {
+        "required": [
+          "id",
+          "ruleId",
+          "deviceId",
+          "roomId",
+          "metric",
+          "condition",
+          "status",
+          "value",
+          "startedAt",
+          "firedAt",
+          "resolvedAt",
+          "resolveReason"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ruleId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "deviceId": {
+            "type": "string"
+          },
+          "roomId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "metric": {
+            "type": "string"
+          },
+          "condition": {
+            "$ref": "#/components/schemas/RuleCondition"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AlertStatus"
+          },
+          "value": {
+            "type": [
+              "boolean",
+              "number"
+            ]
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "firedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "resolvedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "resolveReason": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ResolveReason"
+              }
+            ]
+          }
+        }
+      },
       "AlertRule": {
         "required": [
           "id",
@@ -902,6 +1027,13 @@
             "format": "int32"
           }
         }
+      },
+      "AlertStatus": {
+        "enum": [
+          "pending",
+          "firing",
+          "resolved"
+        ]
       },
       "ConditionOperator": {
         "enum": [
@@ -1254,6 +1386,18 @@
           }
         }
       },
+      "ResolveReason": {
+        "enum": [
+          "cleared",
+          "device-moved",
+          "device-forgotten",
+          "rule-edited",
+          "rule-deleted",
+          "rule-disabled",
+          "no-longer-applies",
+          null
+        ]
+      },
       "Room": {
         "required": [
           "id",
@@ -1367,6 +1511,9 @@
   "tags": [
     {
       "name": "Metrics"
+    },
+    {
+      "name": "Alerts"
     },
     {
       "name": "Events"

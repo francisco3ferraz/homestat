@@ -1,10 +1,11 @@
 using Dapper;
+using Homestat.Api.Alerts;
 using Homestat.Api.Devices;
 using Npgsql;
 
 namespace Homestat.Api.Rooms;
 
-public sealed class RoomRegistry(NpgsqlDataSource db, DeviceRegistry devices)
+public sealed class RoomRegistry(NpgsqlDataSource db, DeviceRegistry devices, AlertService alerts)
 {
     public async Task<IReadOnlyList<Room>> ListAsync()
     {
@@ -52,7 +53,11 @@ public sealed class RoomRegistry(NpgsqlDataSource db, DeviceRegistry devices)
             return false;
         await tx.CommitAsync();
         foreach (var deviceId in unassigned)
+        {
+            // Its Devices left the Room, so their Alerts end as when a Device is moved.
+            await alerts.DeviceMovedAsync(deviceId);
             await devices.PublishChangedAsync(deviceId);
+        }
         return true;
     }
 

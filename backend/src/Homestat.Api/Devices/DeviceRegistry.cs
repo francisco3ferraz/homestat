@@ -1,12 +1,13 @@
 using System.Collections.Concurrent;
 using Dapper;
+using Homestat.Api.Alerts;
 using Homestat.Api.Contract;
 using Homestat.Api.Live;
 using Npgsql;
 
 namespace Homestat.Api.Devices;
 
-public sealed class DeviceRegistry(NpgsqlDataSource db, LiveEvents events)
+public sealed class DeviceRegistry(NpgsqlDataSource db, LiveEvents events, AlertService alerts)
 {
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _changing = new();
 
@@ -77,15 +78,9 @@ public sealed class DeviceRegistry(NpgsqlDataSource db, LiveEvents events)
 
     public Task<PlaceResult> PlaceAsync(string id, Guid roomId) => OneChangeAtATimeAsync(id, async () =>
     {
-        await using var conn = await db.OpenConnectionAsync();
         try
         {
-            var placed = await conn.ExecuteAsync(
-                "update devices set room_id = @roomId where id = @id and discovered_at is not null", new { id, roomId });
-            if (placed == 0)
-                return PlaceResult.NoSuchDevice;
-            await PublishAsync(LiveEventTypes.DeviceChanged, id);
-            return PlaceResult.Placed;
+            return await MoveAsync(id, roomId) ? PlaceResult.Placed : PlaceResult.NoSuchDevice;
         }
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation)
         {
@@ -94,14 +89,27 @@ public sealed class DeviceRegistry(NpgsqlDataSource db, LiveEvents events)
     });
 
     /// <returns>False when there is no such Device.</returns>
-    public Task<bool> UnplaceAsync(string id) => OneChangeAtATimeAsync(id, async () =>
+    public Task<bool> UnplaceAsync(string id) => OneChangeAtATimeAsync(id, () => MoveAsync(id, null));
+
+    /// <param name="roomId">Null to make it an Unassigned Device.</param>
+    /// <returns>False when there is no such Device.</returns>
+    private async Task<bool> MoveAsync(string id, Guid? roomId)
     {
         await using var conn = await db.OpenConnectionAsync();
-        if (await conn.ExecuteAsync("update devices set room_id = null where id = @id and discovered_at is not null", new { id }) == 0)
+        await using var tx = await conn.BeginTransactionAsync();
+        var was = await conn.QuerySingleOrDefaultAsync<(Guid? RoomId, bool Found)>(
+            "select room_id, true from devices where id = @id and discovered_at is not null for update", new { id }, tx);
+        if (!was.Found)
             return false;
+        if (was.RoomId == roomId)
+            return true;
+        await conn.ExecuteAsync("update devices set room_id = @roomId where id = @id", new { id, roomId }, tx);
+        await tx.CommitAsync();
+        // Its Alerts were heard about in the old Room; they end rather than carry on in front of another audience.
+        await alerts.DeviceMovedAsync(id);
         await PublishAsync(LiveEventTypes.DeviceChanged, id);
         return true;
-    });
+    }
 
     /// <param name="friendlyName">Null to go back to the name the Device announces.</param>
     /// <returns>False when there is no such Device.</returns>
@@ -136,6 +144,7 @@ public sealed class DeviceRegistry(NpgsqlDataSource db, LiveEvents events)
             return false;
         await conn.ExecuteAsync("delete from sensors where device_id = @id", new { id }, tx);
         await tx.CommitAsync();
+        await alerts.DeviceForgottenAsync(id);
         events.Publish(LiveEventTypes.DeviceForgotten, new ForgottenDevice(id));
         return true;
     });

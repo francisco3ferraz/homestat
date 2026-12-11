@@ -99,6 +99,12 @@ public sealed class AlertRuleStore(NpgsqlDataSource db)
         return await conn.ExecuteAsync("delete from alert_rules where id = @id", new { id }) > 0;
     }
 
+    public async Task DeleteForDeviceAsync(string deviceId)
+    {
+        await using var conn = await db.OpenConnectionAsync();
+        await conn.ExecuteAsync("delete from alert_rules where device_id = @deviceId", new { deviceId });
+    }
+
     /// <returns>False when there is no such rule.</returns>
     public async Task<bool> SetEnabledAsync(Guid id, bool enabled)
     {

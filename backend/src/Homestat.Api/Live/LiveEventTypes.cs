@@ -15,4 +15,10 @@ public static class LiveEventTypes
     public const string MetricChanged = "metric-changed";
     public const string MetricConflictRaised = "metric-conflict-raised";
     public const string MetricConflictResolved = "metric-conflict-resolved";
+    public const string AlertPending = "alert-pending";
+    public const string AlertFired = "alert-fired";
+    public const string AlertResolved = "alert-resolved";
+
+    /// <summary>A Pending Alert ended before it fired, so it leaves the Alert log.</summary>
+    public const string AlertCancelled = "alert-cancelled";
 }

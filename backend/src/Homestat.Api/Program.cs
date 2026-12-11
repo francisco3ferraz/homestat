@@ -23,10 +23,10 @@ builder.Services.AddOpenApi(o =>
         doc.Info.Title = "Homestat API";
         return Task.CompletedTask;
     });
-    // A Reading's value is typed object so it serializes as whichever it holds; the document says which those are.
+    // A Reading's value, and the one behind an Alert, are typed object so they serialize as whichever they hold; the document says which those are.
     o.AddSchemaTransformer((schema, context, _) =>
     {
-        if (context.JsonPropertyInfo is { Name: "value" } property && property.DeclaringType == typeof(Reading))
+        if (context.JsonPropertyInfo is { Name: "value" } property && (property.DeclaringType == typeof(Reading) || property.DeclaringType == typeof(Alert)))
             schema.Type = JsonSchemaType.Number | JsonSchemaType.Boolean;
         return Task.CompletedTask;
     });
@@ -37,6 +37,7 @@ builder.Services.AddSingleton<MetricCatalog>();
 builder.Services.AddSingleton<ReadingStore>();
 builder.Services.AddSingleton<LiveEvents>();
 builder.Services.AddSingleton<AlertRuleStore>();
+builder.Services.AddSingleton<AlertService>();
 
 // The build starts the app to write openapi.json, with no database or broker to talk to.
 var generatingOpenApi = Assembly.GetEntryAssembly()?.GetName().Name == "GetDocument.Insider";
@@ -44,6 +45,7 @@ if (!generatingOpenApi)
 {
     builder.Services.AddHostedService<DatabaseMigrator>();
     builder.Services.AddHostedService<ReadingRetention>();
+    builder.Services.AddHostedService<AlertTicker>();
     builder.AddMqttIngestion();
 }
 
@@ -56,6 +58,7 @@ app.MapRoomEndpoints();
 app.MapMetricEndpoints();
 app.MapReadingEndpoints();
 app.MapAlertRuleEndpoints();
+app.MapAlertEndpoints();
 app.MapLiveEventEndpoints();
 
 // The built dashboard is copied into wwwroot; every other path is one of its client-side routes.
