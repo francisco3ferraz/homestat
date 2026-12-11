@@ -3,8 +3,10 @@
     <Project Path="src/Homestat.Api/Homestat.Api.csproj" />
     <Project Path="src/Homestat.AppHost/Homestat.AppHost.csproj" />
     <Project Path="src/Homestat.ServiceDefaults/Homestat.ServiceDefaults.csproj" />
+    <Project Path="src/Homestat.Rules/Homestat.Rules.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Homestat.Api.Tests/Homestat.Api.Tests.csproj" />
+    <Project Path="tests/Homestat.Rules.Tests/Homestat.Rules.Tests.csproj" />
   </Folder>
 </Solution>

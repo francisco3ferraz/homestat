@@ -26,6 +26,8 @@ The backend is tested as a black box, through `backend/tests/Homestat.Api.Tests/
 
 Flag tests that read database rows, call internal types directly, or swap other services. Expected values come from an independent source (a literal, a golden contract example), never recomputed the way the code computes them.
 
+The Rule Engine (`backend/src/Homestat.Rules`) is the one other seam. It's pure, with no I/O and no clock of its own, so `backend/tests/Homestat.Rules.Tests` calls `RuleEngine.Evaluate` directly with table-driven cases. Exhaustive edge cases of conditions, windows, reminders, precedence and force-resolve belong there, not in the black-box suite. Those tests still go only through `Evaluate` and the types it takes and returns.
+
 Fake Devices behave like real firmware: the shared `device` credential, the Device ID as client ID, and the retain flags and QoS that `contract/README.md` gives each topic.
 
 ## Live events
