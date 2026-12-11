@@ -3,8 +3,8 @@ using Homestat.Api.Tests.Harness;
 
 namespace Homestat.Api.Tests;
 
-// Every backend under test hears every test's retained announces, so each test defines its own Metric keys:
-// a shared key like "temperature" would be defined by whichever test's Device the broker replayed first.
+// Every backend under test hears the retained announces of tests running alongside it, so each test defines its
+// own Metric keys: a shared key like "temperature" would be defined by whichever Device the broker replayed first.
 public sealed class MetricCatalogTests(Infrastructure infra)
 {
     [Fact]

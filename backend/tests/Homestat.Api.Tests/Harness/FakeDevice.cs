@@ -52,10 +52,16 @@ public sealed class FakeDevice(string id, string host, int port, string password
 
     private string Topic(string kind) => $"homestat/devices/{Id}/{kind}";
 
+    // Deletes its retained announce and status first, so the broker doesn't replay this Device to the backends of
+    // tests that start later. A test that disposes a Device to reboot it announces again anyway.
     public async ValueTask DisposeAsync()
     {
         if (_client.IsConnected)
+        {
+            await PublishAsync("announce", "");
+            await PublishAsync("status", "");
             await _client.DisconnectAsync();
+        }
         _client.Dispose();
     }
 }

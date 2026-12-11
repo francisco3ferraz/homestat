@@ -11,7 +11,7 @@ namespace Homestat.Api.Tests.Harness;
 // The real broker (with the repo's Mosquitto config and ACL) and the real database,
 // shared by every test. Each test's app gets its own database.
 // Every backend under test receives every test's Devices, including retained messages
-// from earlier tests, so assertions on the event stream or the Device list pick out the
+// from tests still running (a FakeDevice deletes its own when disposed), so assertions on the event stream or the Device list pick out the
 // test's own Device by ID (EventStream.About, WaitForDeviceAsync).
 public sealed class Infrastructure : IAsyncLifetime
 {
