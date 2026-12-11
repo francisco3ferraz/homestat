@@ -64,10 +64,9 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
         builder.UseSetting("Mqtt:Password", Infrastructure.BackendPassword);
         builder.UseSetting("Mqtt:ClientId", "homestat-test-" + Guid.NewGuid().ToString("N"));
         if (_callMeBot is not null)
-        {
             builder.UseSetting("Notifier:Channel", "callmebot");
-            builder.UseSetting("Notifier:CallMeBotUrl", _callMeBot.Url);
-        }
+        // A test never reaches the real CallMeBot: without a stand-in, the CallMeBot channel gets a port nothing listens on.
+        builder.UseSetting("Notifier:CallMeBotUrl", _callMeBot?.Url ?? "http://127.0.0.1:9/whatsapp.php");
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<TimeProvider>(Clock);

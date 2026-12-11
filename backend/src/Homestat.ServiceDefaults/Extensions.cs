@@ -19,6 +19,8 @@ public static class Extensions
         builder.ConfigureOpenTelemetry();
         builder.Services.AddHealthChecks().AddCheck("self", () => HealthCheckResult.Healthy(), ["live"]);
         builder.Services.AddServiceDiscovery();
+        // Every IHttpClientFactory client retries inside each call, waiting on the app's TimeProvider (which a test's fake
+        // clock never moves on its own). Code that retries by itself, like the Notification queue, makes its own HttpClient.
         builder.Services.ConfigureHttpClientDefaults(http =>
         {
             http.AddStandardResilienceHandler();

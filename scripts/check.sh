@@ -28,14 +28,13 @@ if want backend; then
     cd backend
     dotnet format Homestat.slnx --verify-no-changes
     dotnet build Homestat.slnx --nologo -v quiet
+    # The build regenerates the OpenAPI document the dashboard's types come from; checked before the slow tests.
+    if ! git diff --quiet -- src/Homestat.Api/openapi.json; then
+      echo "check: backend/src/Homestat.Api/openapi.json changed in the build; stage it with git add and commit it." >&2
+      exit 1
+    fi
     dotnet test --solution Homestat.slnx --no-build
   )
-
-  # The build regenerates the OpenAPI document the dashboard's types come from.
-  if ! git diff --quiet -- backend/src/Homestat.Api/openapi.json; then
-    echo "check: backend/src/Homestat.Api/openapi.json changed in the build; stage it with git add and commit it." >&2
-    exit 1
-  fi
 fi
 
 if want dashboard; then
