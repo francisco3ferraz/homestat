@@ -24,5 +24,9 @@ for f in $(git diff --cached --name-only); do
   esac
 done
 
+if git diff --cached --name-only | grep -q '^backend/src/Homestat.Api/Storage/Migrations/'; then
+  scripts/check-migrations.sh
+fi
+
 [ -n "$sections" ] || exit 0
 exec scripts/check.sh $sections

@@ -9,6 +9,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          # The migrations check compares against the commit before the push, or the pull request's base.
+          fetch-depth: 0
+      - name: Committed migrations are unchanged
+        run: scripts/check-migrations.sh ${{ github.event.pull_request.base.sha || github.event.before }}
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.work
