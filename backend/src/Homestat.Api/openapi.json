@@ -513,6 +513,76 @@
           }
         }
       }
+    },
+    "/api/readings/history": {
+      "get": {
+        "tags": [
+          "Readings"
+        ],
+        "summary": "Lists the Readings of one Metric on one Device from 'from' up to 'to'. A range of up to 24 hours within the last\n30 days gives each Reading, by the Device's clock; any other range gives hourly min, avg and max, by the backend's\nclock, which are kept after raw Readings are dropped at 30 days. Empty while a Metric Conflict holds the Metric.",
+        "operationId": "GetReadingHistory",
+        "parameters": [
+          {
+            "name": "device",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "metric",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadingHistory"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -559,6 +629,39 @@
             "items": {
               "$ref": "#/components/schemas/Sensor"
             }
+          }
+        }
+      },
+      "HistoryResolution": {
+        "enum": [
+          "raw",
+          "hourly"
+        ]
+      },
+      "HourlySummary": {
+        "required": [
+          "hour",
+          "min",
+          "avg",
+          "max"
+        ],
+        "type": "object",
+        "properties": {
+          "hour": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "min": {
+            "type": "number",
+            "format": "double"
+          },
+          "avg": {
+            "type": "number",
+            "format": "double"
+          },
+          "max": {
+            "type": "number",
+            "format": "double"
           }
         }
       },
@@ -757,6 +860,31 @@
           "receivedAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "ReadingHistory": {
+        "required": [
+          "resolution",
+          "readings",
+          "hours"
+        ],
+        "type": "object",
+        "properties": {
+          "resolution": {
+            "$ref": "#/components/schemas/HistoryResolution"
+          },
+          "readings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Reading"
+            }
+          },
+          "hours": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HourlySummary"
+            }
           }
         }
       },

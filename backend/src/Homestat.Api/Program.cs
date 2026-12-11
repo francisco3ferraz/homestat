@@ -41,6 +41,7 @@ var generatingOpenApi = Assembly.GetEntryAssembly()?.GetName().Name == "GetDocum
 if (!generatingOpenApi)
 {
     builder.Services.AddHostedService<DatabaseMigrator>();
+    builder.Services.AddHostedService<ReadingRetention>();
     builder.AddMqttIngestion();
 }
 

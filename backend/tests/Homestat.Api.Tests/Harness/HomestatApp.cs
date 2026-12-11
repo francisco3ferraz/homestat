@@ -123,6 +123,24 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
             return until(readings) ? readings : null;
         }, $"the latest Readings of device {deviceId}");
 
+    public Task<HttpResponseMessage> GetHistoryResponseAsync(string deviceId, string metric, DateTimeOffset from, DateTimeOffset to) =>
+        Api.GetAsync($"/api/readings/history?device={deviceId}&metric={metric}&from={Uri.EscapeDataString(from.ToString("O"))}&to={Uri.EscapeDataString(to.ToString("O"))}");
+
+    public async Task<HistoryView> GetHistoryAsync(string deviceId, string metric, DateTimeOffset from, DateTimeOffset to)
+    {
+        var response = await GetHistoryResponseAsync(deviceId, metric, from, to);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<HistoryView>())!;
+    }
+
+    // Readings are stored after the backend has taken them off the broker, so a test waits for the history it expects.
+    public Task<HistoryView> WaitForHistoryAsync(string deviceId, string metric, DateTimeOffset from, DateTimeOffset to, Func<HistoryView, bool> until) =>
+        Eventually.Get(async () =>
+        {
+            var history = await GetHistoryAsync(deviceId, metric, from, to);
+            return until(history) ? history : null;
+        }, $"the history of metric {metric} on device {deviceId}");
+
     public async Task<List<MetricView>> GetMetricsAsync() =>
         (await Api.GetFromJsonAsync<List<MetricView>>("/api/metrics"))!;
 
@@ -174,3 +192,7 @@ public record SensorMetricView(string Key, string Name, string? Unit, string Kin
 public record MetricView(string Key, string Name, string DefaultName, string? Unit, string Kind);
 
 public record MetricConflictView(string DeviceId, string Metric, string? Unit, string Kind, DateTimeOffset RaisedAt);
+
+public record HistoryView(string Resolution, List<ReadingView> Readings, List<HourView> Hours);
+
+public record HourView(DateTimeOffset Hour, double Min, double Avg, double Max);
