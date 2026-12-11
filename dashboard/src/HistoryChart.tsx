@@ -57,12 +57,13 @@ export default function HistoryChart({ history, from, to, kind, unit, intervalSe
     to - from <= 24 * hour
       ? new Date(t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
       : new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-  const formatValue = (v: number) => {
-    if (boolean) return hourly ? `${Math.round(v * 100)}% yes` : v === 1 ? 'Yes' : 'No'
-    return `${v.toLocaleString(undefined, { maximumFractionDigits: 2 })}${unit ? ` ${unit}` : ''}`
+  // An axis label leaves out the unit and "yes" that a value in the tooltip or table spells out.
+  const formatAxisValue = (v: number) => {
+    if (!boolean) return v.toLocaleString(undefined, { maximumFractionDigits: 2 })
+    return hourly ? `${Math.round(v * 100)}%` : v === 1 ? 'Yes' : 'No'
   }
-  const formatAxisValue = (v: number) =>
-    boolean ? (hourly ? `${Math.round(v * 100)}%` : v === 1 ? 'Yes' : 'No') : v.toLocaleString(undefined, { maximumFractionDigits: 2 })
+  const formatValue = (v: number) =>
+    boolean ? `${formatAxisValue(v)}${hourly ? ' yes' : ''}` : `${formatAxisValue(v)}${unit ? ` ${unit}` : ''}`
   const describeTime = (p: Point) =>
     hourly
       ? `Hour from ${new Date(p.start).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`
@@ -105,7 +106,7 @@ export default function HistoryChart({ history, from, to, kind, unit, intervalSe
         <svg
           viewBox={`0 0 ${width} ${height}`}
           role="img"
-          aria-label={`${summary}. ${points.length} points.`}
+          aria-label={`${summary}. ${points.length} ${hourly ? 'hours' : 'Readings'}.`}
           onPointerMove={hover}
           onPointerLeave={() => setHovered(undefined)}
         >

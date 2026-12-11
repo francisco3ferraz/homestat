@@ -26,7 +26,7 @@ public static class ReadingEndpoints
                 if (await store.HistoryAsync(device, metric, from, to, clock.GetUtcNow()) is not { } history)
                     return TypedResults.NotFound();
                 // As with the latest Readings: those from before a Metric Conflict may be in a different unit from the one the Metric ends up with.
-                var held = (await metrics.ListConflictsAsync()).Any(c => c.DeviceId == device && c.Metric == metric);
+                var held = (await metrics.HeldMetricsAsync(device)).Contains(metric);
                 return TypedResults.Ok(held ? history with { Readings = [], Hours = [] } : history);
             })
             .WithName("GetReadingHistory")

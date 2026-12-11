@@ -13,7 +13,6 @@ public sealed class HistoryTests(Infrastructure infra)
 
     private static readonly DateTimeOffset Start = HomestatApp.Start;
 
-    // A readings message taken at the given time, by the Device's clock.
     private static string Message(DateTimeOffset taken, string values) => $"{{\"ts\":{taken.ToUnixTimeMilliseconds()},\"values\":{values}}}";
 
     [Fact]
@@ -33,6 +32,9 @@ public sealed class HistoryTests(Infrastructure infra)
         Assert.Equal([Start.AddMinutes(1), Start.AddMinutes(2)], history.Readings.Select(r => r.Time));
         Assert.Equal([21.5, 22], history.Readings.Select(r => r.Value.GetDouble()));
         Assert.All(history.Readings, r => Assert.Equal("temperature", r.Metric));
+
+        var motion = await app.GetHistoryAsync(device.Id, "motion", Start, Start.AddHours(1));
+        Assert.True(Assert.Single(motion.Readings).Value.GetBoolean());
     }
 
     [Fact]

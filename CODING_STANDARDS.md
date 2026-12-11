@@ -22,7 +22,7 @@ The backend is tested as a black box, through `backend/tests/Homestat.Api.Tests/
 
 - **In:** MQTT messages published by fake Devices, and REST calls.
 - **Out:** REST responses and the SSE stream (later also recorded Notifications).
-- **Swapped:** only the clock (`FakeTimeProvider`) and, later, a recording fake Notifier. The one approved exception is the log recorder: a test may wait for the backend's "Dropped invalid …" log line to know a message was dropped, or its "Dropped raw Readings …" line to know retention has run, because logging each drop is required behaviour.
+- **Swapped:** only the clock (`FakeTimeProvider`) and, later, a recording fake Notifier. The one approved exception is the log recorder: a test may wait for the backend's "Dropped invalid …" log line to know a message was dropped, or its "Dropped raw Readings …" line to know retention has run, because the backend logs every drop of data and REST can't show either.
 
 Flag tests that read database rows, call internal types directly, or swap other services. Expected values come from an independent source (a literal, a golden contract example), never recomputed the way the code computes them.
 
