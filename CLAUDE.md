@@ -2,7 +2,7 @@
 
 ### Issue tracker
 
-Issues are tracked as local markdown files under `.scratch/<feature>/`. See `docs/agents/issue-tracker.md`.
+Issues are tracked as local markdown files under `.scratch/<feature>/`; `docs/agents/issue-tracker.md` covers reading, creating and closing them.
 
 ### Triage labels
 

@@ -38,6 +38,10 @@ The SSE stream and REST agree. Whatever an event announces, the matching REST ca
 
 A credential that guards something reachable beyond this machine (the dashboard login, the broker, anything Tailscale exposes) comes from the environment with no working default in Compose, or the backend refuses that default outside Development. Flag a new credential that silently falls back to a value written in the repo.
 
+## Deploy target
+
+The platform runs on one old Linux laptop, lid closed, with no desktop or browser (`docs/deploy.md`). Flag Compose and deploy changes that don't suit it: a service or image heavy for little memory, a step that needs a browser or a logged-in user on the laptop, anything that assumes more than one machine.
+
 ## Commits
 
 Each commit is one cohesive piece of related logic: a feature together with its tests, schema and wiring, small enough to review in one sitting. A pure module whose ticket stops short of wiring it in may land before the code that uses it. Flag both extremes: a whole ticket in one commit, and a stream of tiny commits (a one-line config tweak or a single review fix on its own) that belong with the logic they change.
