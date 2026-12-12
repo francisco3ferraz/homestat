@@ -224,8 +224,8 @@ public sealed class AlertService(NpgsqlDataSource db, AlertRuleStore rules, Noti
                         if (row.Subject() is { } ended)
                         {
                             var text = ending == ResolveReason.Cleared
-                                ? AlertMessages.Cleared(ended, transition.Value!)
-                                : AlertMessages.Ended(ended, ending);
+                                ? AlertNotificationTexts.Cleared(ended, transition.Value!)
+                                : AlertNotificationTexts.ForceResolved(ended, ending);
                             await NotifyAsync(conn, tx, row, NotificationSubject.AlertResolved, text, queued);
                         }
                         open.Remove(key);
@@ -234,7 +234,7 @@ public sealed class AlertService(NpgsqlDataSource db, AlertRuleStore rules, Noti
                     case Rules.TransitionKind.Reminder:
                         if (row!.Subject() is { } firingFor)
                         {
-                            var text = AlertMessages.Reminder(firingFor, transition.Time - AsUtc(row.FiredAt!.Value));
+                            var text = AlertNotificationTexts.Reminder(firingFor, transition.Time - AsUtc(row.FiredAt!.Value));
                             await NotifyAsync(conn, tx, row, NotificationSubject.AlertReminder, text, queued);
                         }
                         break;
@@ -282,7 +282,7 @@ public sealed class AlertService(NpgsqlDataSource db, AlertRuleStore rules, Noti
             update alerts set room_name = @RoomName, device_name = @DeviceName, metric_name = @MetricName, unit = @Unit where id = @Id;
             insert into alert_recipients (alert_id, person_id) select @Id, person_id from subscriptions where room_id = @RoomId;
             """, row, tx);
-        var text = AlertMessages.Fired(row.Subject()!, row.ToAlert().Value);
+        var text = AlertNotificationTexts.Fired(row.Subject()!, row.ToAlert().Value);
         await NotifyAsync(conn, tx, row, NotificationSubject.AlertFired, text, queued);
         return row;
     }
@@ -414,8 +414,8 @@ public sealed class AlertService(NpgsqlDataSource db, AlertRuleStore rules, Noti
             ResolvedAt is { } resolved ? AsUtc(resolved) : null,
             ResolveReason is { } reason ? ReasonFromDb(reason) : null);
 
-        /// <summary>What its Notifications say it is about; null when it has no recipients, being on an Unassigned Device or not yet fired.</summary>
-        public AlertMessages.Subject? Subject() => RoomName is null
+        /// <summary>What its Notifications say it is about; null while Pending, and for an Alert on an Unassigned Device, which notifies nobody.</summary>
+        public AlertNotificationTexts.Subject? Subject() => RoomName is null
             ? null
             : new(RoomName, DeviceName!, MetricName!, Unit, new RuleCondition(AlertRuleStore.OperatorFromDb(Operator), Threshold, Min, Max));
 

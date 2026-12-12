@@ -1,5 +1,5 @@
 -- The names an Alert's Notifications use, taken when it fires: its Room or Device may be deleted, or renamed, before it
--- resolves, and the Resolved message should name what the Fired one did.
+-- resolves, and the Resolved Notification should name what the Fired one did.
 alter table alerts
     add column room_name text,
     add column device_name text,

@@ -65,7 +65,7 @@ One occurrence of an **Alert Rule**'s condition holding (for its required durati
 _Avoid_: Alarm, incident, event
 
 **Notification**:
-One WhatsApp to one **Person** about an **Alert** firing or resolving (or, for **Admins**, a system event), with its delivery status. A test Notification, sent from the dashboard, checks a Person can be reached. Recipients of an Alert are fixed when it fires.
+One WhatsApp to one **Person** about an **Alert** firing, resolving or still Firing at its rule's reminder interval (or, for **Admins**, a system event), with its delivery status. A test Notification, sent from the dashboard, checks a Person can be reached. Recipients of an Alert are fixed when it fires.
 _Avoid_: Message, alert (for the message itself)
 
 **Offline Device**:

@@ -99,7 +99,7 @@ public sealed class AlertNotificationTests(Infrastructure infra)
         var ended = (await app.GetNotificationsAsync($"?alertId={alert.Id}")).Where(n => n.Subject == "alert-resolved").ToList();
         Assert.Equal(["Dad", "Mum"], ended.Select(n => n.PersonName).Order());
         Assert.All(ended, n => Assert.Equal(
-            "Homestat alert ended in Parents' room: Temperature on Bedside (rule: above 30 °C). The Device was moved out of the Room.", n.Text));
+            "Homestat alert ended in Parents' room: Temperature on Bedside (rule: above 30 °C). The Device is no longer in the Room.", n.Text));
     }
 
     [Fact]

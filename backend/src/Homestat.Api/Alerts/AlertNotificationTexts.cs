@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Homestat.Api.Alerts;
 
 /// <summary>The WhatsApp text of each Notification about an Alert.</summary>
-public static class AlertMessages
+public static class AlertNotificationTexts
 {
     /// <param name="Room">The Alert's Room.</param>
     /// <param name="Device">The Device's name.</param>
@@ -18,7 +18,7 @@ public static class AlertMessages
     public static string Cleared(Subject s, object value) =>
         $"Homestat resolved in {s.Room}: {s.Metric} on {s.Device} is no longer {Condition(s.Condition, s.Unit)} (now {Value(value, s.Unit)}).";
 
-    public static string Ended(Subject s, ResolveReason reason) =>
+    public static string ForceResolved(Subject s, ResolveReason reason) =>
         $"Homestat alert ended in {s.Room}: {s.Metric} on {s.Device} (rule: {Rule(s)}). {Why(reason)}";
 
     /// <param name="firing">How long the Alert has been Firing.</param>
@@ -27,7 +27,7 @@ public static class AlertMessages
 
     private static string Why(ResolveReason reason) => reason switch
     {
-        ResolveReason.DeviceMoved => "The Device was moved out of the Room.",
+        ResolveReason.DeviceMoved => "The Device is no longer in the Room.",
         ResolveReason.DeviceForgotten => "The Device was forgotten.",
         ResolveReason.RuleEdited => "Its rule was edited.",
         ResolveReason.RuleDeleted => "Its rule was deleted.",
