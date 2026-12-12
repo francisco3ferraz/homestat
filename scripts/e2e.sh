@@ -6,10 +6,15 @@
 set -eu
 root="$(cd "$(dirname "$0")/.." && pwd)"
 
+# Its own credentials, over any in .env, and the console Notifier, so no test ever sends a real WhatsApp.
+export ADMIN_PASSWORD=e2e-admin MQTT_DEVICE_PASSWORD=e2e-device MQTT_BACKEND_PASSWORD=e2e-backend NOTIFIER_CHANNEL=console
+export HOMESTAT_ADMIN_PASSWORD="$ADMIN_PASSWORD"
+
 compose() { docker compose -f "$root/compose.yaml" -p homestat-e2e --profile simulator "$@"; }
 
 if [ "${E2E_KEEP:-}" = 1 ]; then
-  trap 'echo "e2e: the stack is still up on localhost:8080; take it down with: docker compose -f $root/compose.yaml -p homestat-e2e --profile simulator down -v"' EXIT
+  trap 'echo "e2e: the stack is still up on localhost:8080; log in as admin, password $ADMIN_PASSWORD. Take it down with:
+ADMIN_PASSWORD=$ADMIN_PASSWORD MQTT_DEVICE_PASSWORD=$MQTT_DEVICE_PASSWORD MQTT_BACKEND_PASSWORD=$MQTT_BACKEND_PASSWORD docker compose -f $root/compose.yaml -p homestat-e2e --profile simulator down -v"' EXIT
 else
   trap 'compose down -v' EXIT
 fi

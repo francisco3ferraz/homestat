@@ -1,18 +1,23 @@
 # docker compose up -d --build                      the platform
 # docker compose --profile simulator up -d --build  the platform plus a simulated home
 #
-# The passwords below have development defaults; set them in the environment (or
-# an .env file next to this one) for a real home.
+# The credentials come from an .env file next to this one: copy .env.example and fill it in.
+# Compose refuses to start while any of them is missing, so no home runs on a password written in this repo.
 
 name: homestat
 
+x-restart: &restart
+  # Comes back after a crash or a reboot of the laptop, unless stopped on purpose.
+  restart: unless-stopped
+
 services:
   mosquitto:
+    <<: *restart
     image: eclipse-mosquitto:2
     entrypoint: ["/bin/sh", "/mosquitto/config/entrypoint.sh"]
     environment:
-      MQTT_DEVICE_PASSWORD: ${MQTT_DEVICE_PASSWORD:-homestat-device}
-      MQTT_BACKEND_PASSWORD: ${MQTT_BACKEND_PASSWORD:-homestat-backend}
+      MQTT_DEVICE_PASSWORD: ${MQTT_DEVICE_PASSWORD:?set MQTT_DEVICE_PASSWORD in .env (see .env.example)}
+      MQTT_BACKEND_PASSWORD: ${MQTT_BACKEND_PASSWORD:?set MQTT_BACKEND_PASSWORD in .env (see .env.example)}
     volumes:
       - ./deploy/mosquitto:/mosquitto/config:ro
       - mosquitto-data:/mosquitto/data
@@ -20,10 +25,12 @@ services:
       - "1883:1883"
 
   timescaledb:
+    <<: *restart
     image: timescale/timescaledb:latest-pg17
     environment:
       POSTGRES_DB: homestat
       POSTGRES_USER: homestat
+      # Only the backend reaches the database, over Compose's own network, so it may keep this default.
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-homestat}
     volumes:
       - timescaledb-data:/var/lib/postgresql/data
@@ -35,6 +42,7 @@ services:
       retries: 30
 
   backend:
+    <<: *restart
     build:
       context: .
       dockerfile: backend/Dockerfile
@@ -42,8 +50,8 @@ services:
       ConnectionStrings__homestat: Host=timescaledb;Database=homestat;Username=homestat;Password=${POSTGRES_PASSWORD:-homestat}
       Mqtt__Host: mosquitto
       Mqtt__Username: backend
-      Mqtt__Password: ${MQTT_BACKEND_PASSWORD:-homestat-backend}
-      Admin__Password: ${ADMIN_PASSWORD:-homestat-admin}
+      Mqtt__Password: ${MQTT_BACKEND_PASSWORD:?set MQTT_BACKEND_PASSWORD in .env (see .env.example)}
+      Admin__Password: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env (see .env.example)}
       # "callmebot" sends real WhatsApp; "console" only logs each message.
       Notifier__Channel: ${NOTIFIER_CHANNEL:-console}
     ports:
@@ -55,6 +63,7 @@ services:
         condition: service_healthy
 
   simulator:
+    <<: *restart
     profiles: [simulator]
     build:
       context: .
@@ -62,7 +71,7 @@ services:
     environment:
       SIM_BROKER_URL: tcp://mosquitto:1883
       SIM_DEVICE_USERNAME: device
-      SIM_DEVICE_PASSWORD: ${MQTT_DEVICE_PASSWORD:-homestat-device}
+      SIM_DEVICE_PASSWORD: ${MQTT_DEVICE_PASSWORD:?set MQTT_DEVICE_PASSWORD in .env (see .env.example)}
       SIM_CONTROL_ADDR: ":8081"
     ports:
       # The control API has no login, so it is published on this machine only.

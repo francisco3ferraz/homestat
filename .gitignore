@@ -3,3 +3,6 @@ obj/
 node_modules/
 *.user
 .vs/
+
+# Each home's own credentials; .env.example is the template
+.env
