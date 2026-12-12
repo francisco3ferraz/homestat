@@ -14,15 +14,14 @@ public record Session(string Username);
 
 public static class AdminLogin
 {
-    /// <summary>Puts the whole API behind one admin login, whose credential comes from Admin:Username (default "admin")
-    /// and Admin:Password. Endpoints are closed unless they opt out with AllowAnonymous.</summary>
+    /// <summary>Puts the whole API behind one admin login: username "admin", password from Admin:Password.
+    /// Endpoints are closed unless they opt out with AllowAnonymous.</summary>
     public static IHostApplicationBuilder AddAdminLogin(this IHostApplicationBuilder builder, bool requireCredential)
     {
-        var username = builder.Configuration["Admin:Username"] is { Length: > 0 } configured ? configured : "admin";
         var password = builder.Configuration["Admin:Password"];
         if (requireCredential && string.IsNullOrEmpty(password))
             throw new InvalidOperationException("Admin:Password is not set; the dashboard has no login without it.");
-        builder.Services.AddSingleton(new AdminCredential(username, password ?? ""));
+        builder.Services.AddSingleton(new AdminCredential(password ?? ""));
 
         builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
             .AddCookie(o =>
@@ -39,11 +38,6 @@ public static class AdminLogin
                 o.Events.OnRedirectToLogin = context =>
                 {
                     context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-                    return Task.CompletedTask;
-                };
-                o.Events.OnRedirectToAccessDenied = context =>
-                {
-                    context.Response.StatusCode = StatusCodes.Status403Forbidden;
                     return Task.CompletedTask;
                 };
             });
@@ -87,14 +81,14 @@ public static class AdminLogin
     }
 }
 
-public sealed class AdminCredential(string username, string password)
+public sealed class AdminCredential(string password)
 {
-    public string Username => username;
+    public string Username => "admin";
 
     // Compares hashes in fixed time, so the time taken says nothing about how much of a guess was right.
     public bool Matches(string? candidateUsername, string? candidatePassword) =>
         password.Length > 0
-        & Same(candidateUsername ?? "", username)
+        & Same(candidateUsername ?? "", Username)
         & Same(candidatePassword ?? "", password);
 
     private static bool Same(string a, string b) =>

@@ -36,7 +36,7 @@ public sealed class AdminLoginTests(SharedApp shared) : IClassFixture<SharedApp>
     {
         using var client = App.NewClient();
 
-        var login = await HomestatApp.LogInAsync(client, HomestatApp.AdminUsername, HomestatApp.AdminPassword);
+        var login = await HomestatApp.LogInAsync(client);
 
         Assert.Equal(HttpStatusCode.NoContent, login.StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/rooms", Cancel)).StatusCode);
@@ -50,7 +50,7 @@ public sealed class AdminLoginTests(SharedApp shared) : IClassFixture<SharedApp>
     {
         using var client = App.NewClient();
 
-        var login = await HomestatApp.LogInAsync(client, HomestatApp.AdminUsername, HomestatApp.AdminPassword);
+        var login = await HomestatApp.LogInAsync(client);
 
         var cookie = Assert.Single(login.Headers.GetValues("Set-Cookie"));
         Assert.Contains("; secure", cookie, StringComparison.OrdinalIgnoreCase);
@@ -76,7 +76,7 @@ public sealed class AdminLoginTests(SharedApp shared) : IClassFixture<SharedApp>
     public async Task Logging_out_closes_the_api_again()
     {
         using var client = App.NewClient();
-        await HomestatApp.LogInAsync(client, HomestatApp.AdminUsername, HomestatApp.AdminPassword);
+        await HomestatApp.LogInAsync(client);
 
         var logout = await client.PostAsync("/api/logout", null, Cancel);
 

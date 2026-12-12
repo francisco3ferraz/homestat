@@ -40,9 +40,7 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
     public static async Task<HomestatApp> StartAsync(Infrastructure infra, FakeCallMeBot? callMeBot = null)
     {
         var app = new HomestatApp(infra, await infra.CreateDatabaseAsync(), callMeBot);
-        app.Api = app.NewClient();
-        await app.WaitUntilHealthyAsync();
-        (await LogInAsync(app.Api, AdminUsername, AdminPassword)).EnsureSuccessStatusCode();
+        await app.ConnectAsync();
         return app;
     }
 
@@ -54,9 +52,7 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
         if (whileDown is not null)
             await whileDown();
         var app = new HomestatApp(_infra, _connectionString, _callMeBot);
-        app.Api = app.NewClient();
-        await app.WaitUntilHealthyAsync();
-        (await LogInAsync(app.Api, AdminUsername, AdminPassword)).EnsureSuccessStatusCode();
+        await app.ConnectAsync();
         return app;
     }
 
@@ -67,7 +63,6 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
         builder.UseSetting("Mqtt:Port", _infra.MqttPort.ToString());
         builder.UseSetting("Mqtt:Username", "backend");
         builder.UseSetting("Mqtt:Password", Infrastructure.BackendPassword);
-        builder.UseSetting("Admin:Username", AdminUsername);
         builder.UseSetting("Admin:Password", AdminPassword);
         builder.UseSetting("Mqtt:ClientId", "homestat-test-" + Guid.NewGuid().ToString("N"));
         if (_callMeBot is not null)
@@ -87,8 +82,15 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
     /// <summary>A client of its own, not logged in, that keeps the cookies it is given.</summary>
     public HttpClient NewClient() => CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
 
-    public static Task<HttpResponseMessage> LogInAsync(HttpClient client, string username, string password) =>
+    public static Task<HttpResponseMessage> LogInAsync(HttpClient client, string username = AdminUsername, string password = AdminPassword) =>
         client.PostAsJsonAsync("/api/login", new { username, password });
+
+    private async Task ConnectAsync()
+    {
+        Api = NewClient();
+        await WaitUntilHealthyAsync();
+        (await LogInAsync(Api)).EnsureSuccessStatusCode();
+    }
 
     // Pass an ID to reconnect as a Device seen before, as a rebooted Device does.
     public FakeDevice Device(string? id = null) => _infra.Device(id);

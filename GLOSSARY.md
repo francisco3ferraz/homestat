@@ -48,6 +48,9 @@ _Avoid_: Assignment, membership
 A **Person** who also receives system notifications (e.g. a **Device** going offline), regardless of their **Subscriptions**.
 _Avoid_: Owner, operator
 
+**Admin Login**:
+The single dashboard login, username "admin" and a password set in configuration. It belongs to no **Person**, **Admin** or not.
+
 ## Alerting
 
 **Alert Rule**:
