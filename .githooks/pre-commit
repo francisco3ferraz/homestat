@@ -4,6 +4,7 @@
 set -eu
 
 sections=""
+compose=""
 add() {
   for s in "$@"; do
     case " $sections " in *" $s "*) ;; *) sections="$sections $s" ;; esac
@@ -20,12 +21,21 @@ for f in $(git diff --cached --name-only); do
     backend/*) add backend dashboard ;;
     dashboard/*) add dashboard ;;
     docs/* | *.md) ;;
+    # Only the Compose stack uses these, and the backend tests start their own containers, so no section can fail
+    # because of them; CI's smoke job runs the stack itself.
+    compose.yaml | .env.example | .dockerignore | .gitignore | scripts/e2e.sh) compose=1 ;;
     *) add go backend dashboard ;;
   esac
 done
 
 if git diff --cached --name-only | grep -q '^backend/src/Homestat.Api/Storage/Migrations/'; then
   scripts/check-migrations.sh
+fi
+
+if [ -n "$compose" ]; then
+  # Compose refuses to parse without the credentials it requires, so it gets placeholders.
+  ADMIN_PASSWORD=x MQTT_DEVICE_PASSWORD=x MQTT_BACKEND_PASSWORD=x docker compose --profile simulator config -q
+  sh -n scripts/e2e.sh
 fi
 
 [ -n "$sections" ] || exit 0
