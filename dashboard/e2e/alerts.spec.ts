@@ -11,15 +11,20 @@ test('an anomaly injected through the simulator fires an Alert on the overview, 
   test.setTimeout(90_000)
   const roomName = `Alert room ${Date.now()}`
   page.on('dialog', (dialog) => dialog.accept())
-  await page.goto('/')
-
-  const unassigned = page.getByRole('region', { name: 'Unassigned Devices' })
-  await expect(unassigned.getByRole('listitem', { name: 'Kitchen' })).toBeVisible({ timeout: 30_000 })
+  await page.goto('/settings/rooms')
   await page.getByLabel('New Room').fill(roomName)
   await page.getByRole('button', { name: 'Add Room' }).click()
-  await unassigned.getByRole('listitem', { name: 'Kitchen' }).getByLabel('Room').selectOption({ label: roomName })
+  await expect(page.getByRole('region', { name: roomName })).toBeVisible()
+
+  await page.goto('/devices?filter=unassigned')
+  const unassigned = page.getByRole('region', { name: 'Unassigned Devices' })
+  await unassigned.getByRole('listitem', { name: 'Kitchen' }).getByRole('combobox', { name: 'Room' }).selectOption({ label: roomName })
+  await expect(unassigned.getByRole('listitem', { name: 'Kitchen' })).toHaveCount(0)
+
+  await page.goto('/')
   const room = page.getByRole('region', { name: roomName })
-  const kitchen = room.getByRole('listitem', { name: 'Kitchen' })
+  const kitchen = room.getByRole('link', { name: /Kitchen/ })
+  const gas = room.locator('dt:text-is("Gas detected") + dd')
   await expect(kitchen).toBeVisible()
 
   // The console Notifier logs each WhatsApp instead of sending it, so a made-up key still shows as sent.
@@ -62,8 +67,8 @@ test('an anomaly injected through the simulator fires an Alert on the overview, 
   })
   expect(injected.ok()).toBe(true)
 
-  await expect(kitchen.getByRole('list', { name: 'Alerts' })).toContainText('Firing: Gas detected is yes (Yes)', { timeout: 30_000 })
-  await expect(room).toContainText('1 Firing Alert')
+  await expect(room).toContainText('Firing', { timeout: 30_000 })
+  await expect(gas).toHaveText('Yes')
   const log = page.getByRole('region', { name: 'Alert log' })
   const row = log.getByRole('row').filter({ hasText: roomName })
   await expect(row).toContainText('Firing')
@@ -78,19 +83,21 @@ test('an anomaly injected through the simulator fires an Alert on the overview, 
   // A Device that dies mid-Alert leaves it Firing, but shown as stale.
   expect((await request.post(`${simulator}/devices/02a0c1000002/kill`)).ok()).toBe(true)
   await expect(kitchen).toContainText('Offline', { timeout: 30_000 })
-  await expect(kitchen.getByRole('list', { name: 'Alerts' })).toContainText('Firing (stale): Gas detected is yes')
-  await expect(room).toContainText('1 Firing Alert (1 stale)')
+  await expect(kitchen).toContainText('last seen')
+  await expect(room).toContainText('Firing · stale')
   await expect(row).toContainText('Firing (stale)')
   expect((await request.post(`${simulator}/devices/02a0c1000002/revive`)).ok()).toBe(true)
   await expect(kitchen).toContainText('Online', { timeout: 30_000 })
   await expect(row).not.toContainText('stale')
+  await expect(room).not.toContainText('stale')
 
   await rules.getByRole('listitem', { name: 'Gas detected is yes' }).getByRole('button', { name: 'Delete' }).click()
   await expect(row).toContainText('rule deleted')
-  await expect(kitchen.getByRole('list', { name: 'Alerts' })).toHaveCount(0)
+  await expect(room).not.toContainText('Firing')
   await rules.getByRole('listitem', { name: 'Temperature above 100 °C' }).getByRole('button', { name: 'Delete' }).click()
   await person.getByRole('button', { name: 'Delete' }).click()
   await expect(person).toHaveCount(0)
+  await page.goto('/settings/rooms')
   await room.getByRole('button', { name: 'Delete Room' }).click()
   await expect(room).toHaveCount(0)
 })

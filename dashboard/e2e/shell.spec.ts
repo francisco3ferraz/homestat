@@ -4,7 +4,7 @@ import { expectLoginPage, logIn } from './admin.ts'
 test('the sidebar moves between views, each with its own URL, and back and forward retrace them', async ({ page }) => {
   await page.goto('/')
   const sidebar = page.getByRole('navigation', { name: 'Main' })
-  await expect(page.getByRole('region', { name: 'Unassigned Devices' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Overview', level: 1 })).toBeVisible()
 
   await sidebar.getByRole('link', { name: /^Devices/ }).click()
   await expect(page).toHaveURL(/\/devices$/)
@@ -26,7 +26,7 @@ test('the sidebar moves between views, each with its own URL, and back and forwa
 
   await sidebar.getByRole('link', { name: /^Overview/ }).click()
   await expect(page).toHaveURL(/\/$/)
-  await expect(page.getByRole('region', { name: 'Unassigned Devices' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Overview', level: 1 })).toBeVisible()
 })
 
 test('on a phone the sidebar narrows to icons and still reaches every Settings page', async ({ page }) => {

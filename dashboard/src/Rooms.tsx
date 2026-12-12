@@ -1,24 +1,22 @@
 import { useId, useState, type FormEvent } from 'react'
-import type { Device, Room } from './api/client'
-import DeviceCard from './DeviceCard'
-import { isStale, openAlerts } from './homeState'
-import type { Home } from './useHome'
+import type { Room } from './api/client'
+import { useHomeData } from './shell/homeContext'
 
-type Props = {
-  devices: Device[]
-  rooms: Room[]
-  home: Home
-}
+// Adding, renaming and deleting Rooms, with the old page's look.
+export default function Rooms() {
+  const home = useHomeData()
+  const { rooms, devices, error } = home
 
-export default function Rooms({ devices, rooms, home }: Props) {
   async function addRoom(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = event.currentTarget
     if (await home.createRoom(new FormData(form).get('name') as string)) form.reset()
   }
 
+  if (rooms === undefined || devices === undefined) return !error && <p className="text-sm text-muted">Loading…</p>
+
   return (
-    <section aria-labelledby="rooms-heading">
+    <section aria-labelledby="rooms-heading" className="legacy">
       <h1 id="rooms-heading">Rooms</h1>
       <form className="inline-form" onSubmit={addRoom}>
         <input name="name" aria-label="New Room" placeholder="e.g. Kitchen" required />
@@ -26,18 +24,16 @@ export default function Rooms({ devices, rooms, home }: Props) {
       </form>
       {rooms.length === 0 && <p className="hint">No Rooms yet. Add one, then place Devices in it.</p>}
       {rooms.map((room) => (
-        <RoomSection key={room.id} room={room} devices={devices.filter((d) => d.roomId === room.id)} rooms={rooms} home={home} />
+        <RoomSection key={room.id} room={room} deviceCount={devices.filter((d) => d.roomId === room.id).length} />
       ))}
     </section>
   )
 }
 
-function RoomSection({ room, devices, rooms, home }: { room: Room } & Props) {
+function RoomSection({ room, deviceCount }: { room: Room; deviceCount: number }) {
+  const home = useHomeData()
   const headingId = useId()
   const [renaming, setRenaming] = useState(false)
-  const firingAlerts = devices.flatMap((d) => openAlerts(home.alerts, d.id)).filter((a) => a.status === 'firing')
-  const firing = firingAlerts.length
-  const stale = firingAlerts.filter((a) => isStale(a, devices)).length
 
   async function rename(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -46,14 +42,14 @@ function RoomSection({ room, devices, rooms, home }: { room: Room } & Props) {
 
   function remove() {
     const warning =
-      devices.length === 0
+      deviceCount === 0
         ? `Delete ${room.name}?`
-        : `Delete ${room.name}? Its ${devices.length === 1 ? 'Device becomes an Unassigned Device' : `${devices.length} Devices become Unassigned Devices`}.`
+        : `Delete ${room.name}? Its ${deviceCount === 1 ? 'Device becomes an Unassigned Device' : `${deviceCount} Devices become Unassigned Devices`}.`
     if (confirm(warning)) home.deleteRoom(room.id)
   }
 
   return (
-    <section className={firing > 0 ? 'room alerting' : 'room'} aria-labelledby={headingId}>
+    <section className="room" aria-labelledby={headingId}>
       <div className="room-head">
         {renaming ? (
           <form className="inline-form" onSubmit={rename}>
@@ -66,12 +62,6 @@ function RoomSection({ room, devices, rooms, home }: { room: Room } & Props) {
         ) : (
           <>
             <h2 id={headingId}>{room.name}</h2>
-            {firing > 0 && (
-              <span className="badge alerting">
-                {firing === 1 ? '1 Firing Alert' : `${firing} Firing Alerts`}
-                {stale > 0 && ` (${stale} stale)`}
-              </span>
-            )}
             <button type="button" onClick={() => setRenaming(true)}>
               Rename Room
             </button>
@@ -81,15 +71,7 @@ function RoomSection({ room, devices, rooms, home }: { room: Room } & Props) {
           </>
         )}
       </div>
-      {devices.length === 0 ? (
-        <p className="hint">No Devices here yet.</p>
-      ) : (
-        <ul className="devices">
-          {devices.map((device) => (
-            <DeviceCard key={device.id} device={device} rooms={rooms} home={home} />
-          ))}
-        </ul>
-      )}
+      <p className="hint">{deviceCount === 0 ? 'No Devices' : deviceCount === 1 ? '1 Device' : `${deviceCount} Devices`}</p>
     </section>
   )
 }

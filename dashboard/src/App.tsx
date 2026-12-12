@@ -5,7 +5,8 @@ import Login from './Login.tsx'
 import DeviceCard from './DeviceCard.tsx'
 import Devices from './devices/Devices'
 import { deviceName } from './homeState'
-import OldOverview from './OldOverview.tsx'
+import Overview from './overview/Overview'
+import Rooms from './Rooms.tsx'
 import { useHomeData } from './shell/homeContext'
 import NotFound from './shell/NotFound'
 import PageHeading from './shell/PageHeading'
@@ -70,14 +71,14 @@ export default function App() {
         <Route path="/login" element={<LoginPage session={session} onLoggedIn={markLoggedIn} />} />
         <Route element={<RequireLogin session={session} />}>
           <Route element={<Shell onLoggedOut={markLoggedOut} />}>
-            <Route index element={<OldOverview />} />
+            <Route index element={<Overview />} />
             <Route path="devices" element={<Devices />} />
             <Route path="devices/:id" element={<DevicePage />} />
             <Route path="alerts" element={<Placeholder title="Alerts" />} />
             <Route path="alerts/:id" element={<Placeholder title="Alert" />} />
             <Route path="settings" element={<Navigate to={settingsHome} replace />} />
             {settingsPages.map(({ path, title }) => (
-              <Route key={path} path={`settings/${path}`} element={<Placeholder title={title} />} />
+              <Route key={path} path={`settings/${path}`} element={path === 'rooms' ? <Rooms /> : <Placeholder title={title} />} />
             ))}
             <Route path="*" element={<NotFound />} />
           </Route>

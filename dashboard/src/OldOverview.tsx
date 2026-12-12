@@ -6,16 +6,15 @@ import NotificationLog from './NotificationLog.tsx'
 import Persons from './Persons.tsx'
 import Metrics from './Metrics.tsx'
 import History from './History.tsx'
-import Rooms from './Rooms.tsx'
-import UnassignedDevices from './UnassignedDevices.tsx'
 import { useHomeData } from './shell/homeContext'
 
-// The single page from before the shell, shown whole as the Overview.
+// The sections of the single page from before the shell that no new view holds yet, shown under the Overview.
 export default function OldOverview() {
   const home = useHomeData()
-  const { devices, rooms, metrics, conflicts, rules, alerts, persons, notifications, error } = home
+  const { devices, rooms, metrics, conflicts, rules, alerts, persons, notifications } = home
   const [alertFilter, setAlertFilter] = useState<string>()
 
+  // Shows nothing while the home loads: the Overview above says it is loading.
   return (
     <div className="legacy">
       {devices === undefined ||
@@ -25,13 +24,9 @@ export default function OldOverview() {
       rules === undefined ||
       alerts === undefined ||
       persons === undefined ||
-      notifications === undefined ? (
-        !error && <p>Loading…</p>
-      ) : (
+      notifications === undefined ? null : (
         <>
           <MetricConflicts conflicts={conflicts} devices={devices} metrics={metrics} home={home} />
-          <Rooms devices={devices} rooms={rooms} home={home} />
-          <UnassignedDevices devices={devices.filter((d) => d.roomId === null)} rooms={rooms} home={home} />
           <AlertLog
             alerts={alerts}
             devices={devices}

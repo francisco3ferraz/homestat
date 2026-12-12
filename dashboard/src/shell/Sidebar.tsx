@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
+import { attentionItems } from '../attention'
 import Glyph from './Glyph'
 import { useHomeData } from './homeContext'
 import { Highlight } from './Highlight'
@@ -87,7 +88,9 @@ function within(path: string, section: string) {
 
 export default function Sidebar({ onLogOut }: { onLogOut: () => void }) {
   const { pathname } = useLocation()
-  const { devices, alerts } = useHomeData()
+  const home = useHomeData()
+  const { devices, alerts } = home
+  const attention = attentionItems(home).length
   const unassigned = devices?.filter((d) => d.roomId === null).length ?? 0
   const firing = alerts?.filter((a) => a.status === 'firing').length ?? 0
   const inSettings = within(pathname, '/settings')
@@ -99,7 +102,9 @@ export default function Sidebar({ onLogOut }: { onLogOut: () => void }) {
         <span className="sr-only lg:not-sr-only">Homestat</span>
       </div>
       <nav aria-label="Main" data-highlight-root className="relative flex flex-1 flex-col gap-0.5 px-3 py-2">
-        <NavItem to="/" icon="overview" label="Overview" active={pathname === '/'} />
+        <NavItem to="/" icon="overview" label="Overview" active={pathname === '/'}>
+          <Badge count={attention} what="need your attention" />
+        </NavItem>
         <NavItem to="/devices" icon="devices" label="Devices" active={within(pathname, '/devices')}>
           <Badge count={unassigned} what="Unassigned" />
         </NavItem>
