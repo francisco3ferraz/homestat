@@ -9,6 +9,7 @@ import Metrics from './Metrics.tsx'
 import History from './History.tsx'
 import Rooms from './Rooms.tsx'
 import UnassignedDevices from './UnassignedDevices.tsx'
+import ThemeSwitch from './shell/ThemeSwitch'
 import { useHome } from './useHome'
 
 export default function Dashboard({ onLoggedOut }: { onLoggedOut: () => void }) {
@@ -18,12 +19,20 @@ export default function Dashboard({ onLoggedOut }: { onLoggedOut: () => void }) 
 
   return (
     <>
-      <header className="topbar">
-        <span className="brand">Homestat</span>
-        <span className="topbar-end">
-          <span className={live ? 'badge online' : 'badge offline'}>{live ? 'Live' : 'Reconnecting…'}</span>
+      <header className="flex h-14 items-center justify-between gap-4 border-b border-line bg-card px-4 sm:px-8">
+        <span className="flex items-center gap-2 text-[15px] font-semibold tracking-tight">
+          <span aria-hidden className="size-2.5 rounded-full bg-ink" />
+          Homestat
+        </span>
+        <span className="flex items-center gap-4">
+          <span className={`inline-flex items-center gap-1.5 text-xs ${live ? 'text-muted' : 'text-pend'}`}>
+            <span aria-hidden className={`size-1.5 rounded-full ${live ? 'bg-ok' : 'animate-pulse bg-pend'}`} />
+            <span>{live ? 'Live' : 'Reconnecting…'}</span>
+          </span>
+          <ThemeSwitch />
           <button
             type="button"
+            className="text-xs text-muted hover:text-ink"
             onClick={() =>
               api
                 .POST('/api/logout')
@@ -35,7 +44,7 @@ export default function Dashboard({ onLoggedOut }: { onLoggedOut: () => void }) 
           </button>
         </span>
       </header>
-      <main>
+      <main className="legacy px-4 py-6 sm:px-8">
         {error && (
           <p role="alert" className="error">
             {error}

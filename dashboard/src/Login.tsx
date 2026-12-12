@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { api } from './api/client'
 
+const inputClass = 'h-9 rounded-lg border border-line bg-card px-3 text-sm text-ink outline-none focus:border-ink/40'
+
 export default function Login({ onLoggedIn }: { onLoggedIn: () => void }) {
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
@@ -19,31 +21,38 @@ export default function Login({ onLoggedIn }: { onLoggedIn: () => void }) {
   }
 
   return (
-    <>
-      <header className="topbar">
-        <span className="brand">Homestat</span>
-      </header>
-      <main className="login">
-        <h1>Log in</h1>
-        <form className="login-form" onSubmit={logIn}>
-          <label>
-            Username
-            <input name="username" autoComplete="username" defaultValue="admin" required />
-          </label>
-          <label>
-            Password
-            <input name="password" type="password" autoComplete="current-password" required autoFocus />
-          </label>
-          <button type="submit" disabled={busy}>
-            Log in
-          </button>
-        </form>
-        {error && (
-          <p role="alert" className="error">
-            {error}
-          </p>
-        )}
-      </main>
-    </>
+    <main className="flex min-h-screen items-center justify-center px-4">
+      <div className="w-full max-w-sm">
+        <div className="mb-8 flex items-center justify-center gap-2 text-[15px] font-semibold tracking-tight">
+          <span aria-hidden className="size-2.5 rounded-full bg-ink" />
+          Homestat
+        </div>
+        <div className="rounded-2xl border border-line bg-card p-8">
+          <h1 className="text-xl font-semibold tracking-tight">Log in</h1>
+          <form className="mt-6 grid gap-4" onSubmit={logIn}>
+            <label className="grid gap-1.5 text-sm">
+              Username
+              <input name="username" autoComplete="username" defaultValue="admin" required className={inputClass} />
+            </label>
+            <label className="grid gap-1.5 text-sm">
+              Password
+              <input name="password" type="password" autoComplete="current-password" required autoFocus className={inputClass} />
+            </label>
+            <button
+              type="submit"
+              disabled={busy}
+              className="mt-2 h-9 rounded-lg bg-accent text-sm font-medium text-on-accent transition-opacity duration-150 hover:opacity-85 active:scale-[.98] disabled:opacity-50"
+            >
+              Log in
+            </button>
+          </form>
+          {error && (
+            <p role="alert" className="mt-4 text-sm text-fire">
+              {error}
+            </p>
+          )}
+        </div>
+      </div>
+    </main>
   )
 }

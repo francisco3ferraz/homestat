@@ -1,0 +1,469 @@
+/* The hand-written styles of the dashboard's first single page. Its old colour names point at the new tokens, and it
+   sits in the components layer so Tailwind's utilities still win. */
+@layer components {
+  .legacy {
+    --text: var(--ink);
+    --text-muted: var(--muted);
+    --border: var(--line);
+    --online: var(--ok);
+    --offline: var(--off);
+    --error: var(--fire);
+    --series: var(--chart);
+    --alert: var(--fire);
+
+    max-width: 64rem;
+    margin: 0 auto;
+  }
+
+  .legacy h1 {
+    font-size: 1.5rem;
+    font-weight: 600;
+    margin: 0 0 0.25rem;
+  }
+
+  .legacy h2 {
+    font-size: 1.1rem;
+    font-weight: 600;
+    margin: 0;
+  }
+
+  .legacy p {
+    margin: 0.5rem 0;
+  }
+
+  /* Tailwind's reset strips form controls bare; the old page expects them drawn. */
+  .legacy :is(button, input:not([type='checkbox'], [type='radio']), select) {
+    border: 1px solid var(--line);
+    border-radius: 0.375rem;
+    padding: 0.125rem 0.5rem;
+    background: var(--card);
+  }
+
+  .legacy button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  .legacy button:disabled {
+    opacity: 0.5;
+  }
+
+  .hint,
+  .meta {
+    color: var(--text-muted);
+    margin: 0.25rem 0;
+  }
+
+  .error {
+    color: var(--error);
+  }
+
+  .devices {
+    list-style: none;
+    padding: 0;
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+  }
+
+  .device {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    padding: 1rem;
+  }
+
+  .device-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .badge {
+    font-size: 0.8rem;
+    font-weight: 600;
+  }
+
+  .badge.online {
+    color: var(--online);
+  }
+
+  .badge.offline {
+    color: var(--offline);
+  }
+
+  .sensors {
+    list-style: none;
+    padding: 0;
+    margin: 0.75rem 0 0;
+  }
+
+  .sensors li {
+    display: flex;
+    gap: 0.5rem;
+    padding: 0.25rem 0;
+    border-top: 1px solid var(--border);
+  }
+
+  .sensor-key {
+    font-family: ui-monospace, Consolas, monospace;
+    min-width: 5rem;
+  }
+
+  .readings {
+    flex: 1;
+    margin: 0;
+  }
+
+  .readings div {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .readings dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .legacy h3 {
+    font-size: 1.05rem;
+    margin: 0;
+  }
+
+  .legacy section + section {
+    margin-top: 2rem;
+  }
+
+  .room {
+    margin-top: 1.25rem;
+  }
+
+  .room-head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .room-head h2 {
+    margin-right: auto;
+  }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--border);
+  }
+
+  .controls label {
+    margin-right: auto;
+  }
+
+  .inline-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 0.5rem 0;
+  }
+
+  .legacy button,
+  .legacy input,
+  .legacy select {
+    font: inherit;
+    font-size: 0.9rem;
+  }
+
+  .conflicts {
+    border: 1px solid var(--error);
+    border-radius: 0.5rem;
+    padding: 1rem;
+  }
+
+  .conflict-list,
+  .metric-list {
+    list-style: none;
+    padding: 0;
+    margin: 0.75rem 0 0;
+  }
+
+  .conflict + .conflict {
+    border-top: 1px solid var(--border);
+  }
+
+  .conflict p {
+    margin: 0.5rem 0 0;
+  }
+
+  .metric {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.4rem 0;
+    border-top: 1px solid var(--border);
+  }
+
+  .metric-name {
+    font-weight: 600;
+  }
+
+  .metric .meta {
+    margin-right: auto;
+  }
+
+  .readings dd.held {
+    color: var(--error);
+    font-weight: 600;
+  }
+
+  .range {
+    display: inline-flex;
+    gap: 0.25rem;
+  }
+
+  .range button[aria-pressed='true'] {
+    font-weight: 600;
+    outline: 2px solid var(--series);
+  }
+
+  .chart {
+    margin: 1rem 0 0;
+  }
+
+  .chart-plot {
+    position: relative;
+  }
+
+  .chart svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+  }
+
+  .chart .grid {
+    stroke: var(--border);
+    stroke-width: 1;
+  }
+
+  .chart .axis {
+    fill: var(--text-muted);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .chart .line {
+    fill: none;
+    stroke: var(--series);
+    stroke-width: 2;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+
+  .chart .band {
+    fill: var(--series);
+    opacity: 0.18;
+  }
+
+  .chart .dot {
+    fill: var(--series);
+  }
+
+  .chart .dot.hovered {
+    stroke: var(--card);
+    stroke-width: 2;
+  }
+
+  .chart .crosshair {
+    stroke: var(--text-muted);
+    stroke-width: 1;
+  }
+
+  .chart .tooltip {
+    position: absolute;
+    top: 0.5rem;
+    display: flex;
+    flex-direction: column;
+    padding: 0.25rem 0.5rem;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 0.25rem;
+    font-size: 0.85rem;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  .chart table {
+    border-collapse: collapse;
+    font-size: 0.9rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .chart th,
+  .chart td {
+    text-align: left;
+    padding: 0.125rem 1rem 0.125rem 0;
+  }
+
+  .badge.alerting,
+  .alerts .firing strong {
+    color: var(--alert);
+  }
+
+  .device.alerting {
+    border-color: var(--alert);
+    box-shadow: inset 4px 0 0 var(--alert);
+  }
+
+  .room.alerting > .room-head h2 {
+    color: var(--alert);
+  }
+
+  .alerts {
+    list-style: none;
+    padding: 0.25rem 0.5rem;
+    margin: 0.5rem 0 0;
+    border-radius: 0.25rem;
+    background: color-mix(in srgb, var(--alert) 10%, transparent);
+    font-size: 0.9rem;
+  }
+
+  .alerts .pending {
+    color: var(--text-muted);
+  }
+
+  /* A stale Alert is still Firing, but its Device is offline: it stays visible without claiming to be current. */
+  .alerts .stale,
+  .log tr.stale td {
+    opacity: 0.7;
+    font-style: italic;
+  }
+
+  .rule-list,
+  .person-list {
+    list-style: none;
+    padding: 0;
+    margin: 0.75rem 0 0;
+  }
+
+  .rule,
+  .person {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.4rem 0;
+    border-top: 1px solid var(--border);
+  }
+
+  .rule.disabled .rule-name {
+    color: var(--text-muted);
+    text-decoration: line-through;
+  }
+
+  .rule-name,
+  .person-name {
+    font-weight: 600;
+  }
+
+  .rule .meta,
+  .person .meta {
+    margin-right: auto;
+  }
+
+  .rule-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0.5rem 0;
+    padding: 0.75rem;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+  }
+
+  .rule-form fieldset {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    flex-basis: 100%;
+    margin: 0;
+    border: 1px solid var(--border);
+    border-radius: 0.25rem;
+  }
+
+  .rule-form input[type='number'] {
+    width: 6rem;
+  }
+
+  .table-scroll {
+    overflow-x: auto;
+  }
+
+  .log {
+    border-collapse: collapse;
+    font-size: 0.9rem;
+    font-variant-numeric: tabular-nums;
+    width: 100%;
+  }
+
+  .log th,
+  .log td {
+    text-align: left;
+    padding: 0.25rem 1rem 0.25rem 0;
+    border-top: 1px solid var(--border);
+    vertical-align: top;
+  }
+
+  .log tr.failed td {
+    color: var(--error);
+  }
+
+  .log tr.failed td:first-child {
+    font-weight: 600;
+  }
+
+  .log .notified {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .log .notified .failed {
+    color: var(--error);
+    font-weight: 600;
+  }
+
+  button.link {
+    background: none;
+    border: none;
+    padding: 0;
+    color: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+
+  .log tr.firing td:first-child {
+    color: var(--alert);
+    font-weight: 600;
+  }
+
+  .chart .threshold line {
+    stroke: var(--alert);
+    stroke-width: 1.5;
+    stroke-dasharray: 6 4;
+  }
+
+  .chart .threshold text {
+    fill: var(--alert);
+    font-size: 11px;
+  }
+}
