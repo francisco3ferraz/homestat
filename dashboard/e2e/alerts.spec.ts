@@ -53,6 +53,16 @@ test('an anomaly injected through the simulator fires an Alert on the overview a
   await expect(row).toContainText('Firing')
   await expect(row).toContainText('Gas detected is yes')
 
+  // A Device that dies mid-Alert leaves it Firing, but shown as stale.
+  expect((await request.post(`${simulator}/devices/02a0c1000002/kill`)).ok()).toBe(true)
+  await expect(kitchen).toContainText('Offline', { timeout: 30_000 })
+  await expect(kitchen.getByRole('list', { name: 'Alerts' })).toContainText('Firing (stale): Gas detected is yes')
+  await expect(room).toContainText('1 Firing Alert (1 stale)')
+  await expect(row).toContainText('Firing (stale)')
+  expect((await request.post(`${simulator}/devices/02a0c1000002/revive`)).ok()).toBe(true)
+  await expect(kitchen).toContainText('Online', { timeout: 30_000 })
+  await expect(row).not.toContainText('stale')
+
   await rules.getByRole('listitem', { name: 'Gas detected is yes' }).getByRole('button', { name: 'Delete' }).click()
   await expect(row).toContainText('rule deleted')
   await expect(kitchen.getByRole('list', { name: 'Alerts' })).toHaveCount(0)

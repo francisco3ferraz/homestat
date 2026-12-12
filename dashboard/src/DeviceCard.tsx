@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import type { Device, Metric, Reading, Room, SensorMetric } from './api/client'
-import { isHeld, openAlerts } from './homeState'
+import { isHeld, isStale, openAlerts, staleHint } from './homeState'
 import { describeRule, formatAlertValue } from './rules'
 import { describeUnit } from './units'
 import type { Home } from './useHome'
@@ -41,12 +41,15 @@ export default function DeviceCard({ device, rooms, home }: Props) {
       </p>
       {alerts.length > 0 && (
         <ul className="alerts" aria-label="Alerts">
-          {alerts.map((alert) => (
-            <li key={alert.id} className={alert.status}>
-              <strong>{alert.status === 'firing' ? 'Firing' : 'Pending'}:</strong> {describeRule(alert, home.metrics)} (
-              {formatAlertValue(alert, home.metrics)})
-            </li>
-          ))}
+          {alerts.map((alert) => {
+            const stale = isStale(alert, [device])
+            return (
+              <li key={alert.id} className={stale ? `${alert.status} stale` : alert.status} title={stale ? staleHint : undefined}>
+                <strong>{alert.status === 'pending' ? 'Pending' : stale ? 'Firing (stale)' : 'Firing'}:</strong>{' '}
+                {describeRule(alert, home.metrics)} ({formatAlertValue(alert, home.metrics)})
+              </li>
+            )
+          })}
         </ul>
       )}
       {device.sensors.length === 0 ? (

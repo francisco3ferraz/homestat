@@ -354,6 +354,13 @@ select {
   color: var(--text-muted);
 }
 
+/* A stale Alert is still Firing, but its Device is offline: it stays visible without claiming to be current. */
+.alerts .stale,
+.log tr.stale td {
+  opacity: 0.7;
+  font-style: italic;
+}
+
 .rule-list,
 .person-list {
   list-style: none;

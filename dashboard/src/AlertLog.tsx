@@ -1,4 +1,5 @@
 import type { Alert, Device, Metric, Notification, NotificationSubject, Room } from './api/client'
+import { isStale, staleHint } from './homeState'
 import { describeRule, formatAlertValue } from './rules'
 
 type Props = {
@@ -58,9 +59,12 @@ export default function AlertLog({ alerts, devices, rooms, metrics, notification
               {logged.map((alert) => {
                 const device = devices.find((d) => d.id === alert.deviceId)
                 const reason = alert.resolveReason ? endings[alert.resolveReason] : ''
+                const stale = isStale(alert, devices)
                 return (
-                  <tr key={alert.id} className={alert.status}>
-                    <td>{alert.status === 'firing' ? 'Firing' : 'Resolved'}</td>
+                  <tr key={alert.id} className={stale ? `${alert.status} stale` : alert.status}>
+                    <td title={stale ? staleHint : undefined}>
+                      {alert.status === 'firing' ? (stale ? 'Firing (stale)' : 'Firing') : 'Resolved'}
+                    </td>
                     <td>{formatTime(alert.firedAt)}</td>
                     <td>
                       {formatTime(alert.resolvedAt)}

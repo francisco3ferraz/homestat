@@ -1,7 +1,7 @@
 import { useId, useState, type FormEvent } from 'react'
 import type { Device, Room } from './api/client'
 import DeviceCard from './DeviceCard'
-import { openAlerts } from './homeState'
+import { isStale, openAlerts } from './homeState'
 import type { Home } from './useHome'
 
 type Props = {
@@ -41,7 +41,9 @@ export default function Rooms({ devices, rooms, home }: Props) {
 function RoomSection({ room, devices, rooms, home }: { room: Room } & Props) {
   const headingId = useId()
   const [renaming, setRenaming] = useState(false)
-  const firing = devices.flatMap((d) => openAlerts(home.alerts, d.id)).filter((a) => a.status === 'firing').length
+  const firingAlerts = devices.flatMap((d) => openAlerts(home.alerts, d.id)).filter((a) => a.status === 'firing')
+  const firing = firingAlerts.length
+  const stale = firingAlerts.filter((a) => isStale(a, devices)).length
 
   async function rename(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -71,7 +73,10 @@ function RoomSection({ room, devices, rooms, home }: { room: Room } & Props) {
           <>
             <h2 id={headingId}>{room.name}</h2>
             {firing > 0 && (
-              <span className="badge alerting">{firing === 1 ? '1 Firing Alert' : `${firing} Firing Alerts`}</span>
+              <span className="badge alerting">
+                {firing === 1 ? '1 Firing Alert' : `${firing} Firing Alerts`}
+                {stale > 0 && ` (${stale} stale)`}
+              </span>
             )}
             <button type="button" onClick={() => setRenaming(true)}>
               Rename Room
