@@ -23,7 +23,11 @@ if want go; then
 fi
 
 if want backend; then
-  # The backend tests start Mosquitto and TimescaleDB containers, so Docker must be running.
+  # The backend tests start Mosquitto and TimescaleDB containers, so Docker must be running; checked before the slow steps.
+  if ! docker info >/dev/null 2>&1; then
+    echo "check: start Docker; the backend tests run Mosquitto and TimescaleDB in containers." >&2
+    exit 1
+  fi
   (
     cd backend
     dotnet format Homestat.slnx --verify-no-changes
