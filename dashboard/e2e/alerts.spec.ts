@@ -2,9 +2,12 @@ import { expect, test } from '@playwright/test'
 
 const simulator = process.env.SIMULATOR_URL ?? 'http://localhost:8081'
 
-// Runs against the shared Compose stack, so it uses its own Room, and deletes its rules and the Room afterwards,
-// leaving the simulated Kitchen an Unassigned Device again.
-test('an anomaly injected through the simulator fires an Alert on the overview and in the Alert log', async ({ page, request }) => {
+// Runs against the shared Compose stack, so it uses its own Room and Person, and deletes them and its rules
+// afterwards, leaving the simulated Kitchen an Unassigned Device again.
+test('an anomaly injected through the simulator fires an Alert on the overview, in the Alert log and to its Room’s subscribers', async ({
+  page,
+  request,
+}) => {
   test.setTimeout(90_000)
   const roomName = `Alert room ${Date.now()}`
   page.on('dialog', (dialog) => dialog.accept())
@@ -18,6 +21,19 @@ test('an anomaly injected through the simulator fires an Alert on the overview a
   const room = page.getByRole('region', { name: roomName })
   const kitchen = room.getByRole('listitem', { name: 'Kitchen' })
   await expect(kitchen).toBeVisible()
+
+  // The console Notifier logs each WhatsApp instead of sending it, so a made-up key still shows as sent.
+  const personName = `Alert person ${Date.now()}`
+  const persons = page.getByRole('region', { name: 'Persons' })
+  await persons.getByRole('button', { name: 'New Person' }).click()
+  const personForm = persons.getByRole('form', { name: 'New Person' })
+  await personForm.getByLabel('Name').fill(personName)
+  await personForm.getByLabel('WhatsApp number').fill('+34 612 345 678')
+  await personForm.getByLabel('CallMeBot API key').fill('9081726')
+  await personForm.getByLabel(roomName).check()
+  await personForm.getByRole('button', { name: 'Add Person' }).click()
+  const person = persons.getByRole('listitem', { name: personName })
+  await expect(person).toContainText(`subscribed to ${roomName}`)
 
   const rules = page.getByRole('region', { name: 'Alert Rules' })
   async function addRule(metric: string, condition: string, threshold?: string) {
@@ -52,6 +68,12 @@ test('an anomaly injected through the simulator fires an Alert on the overview a
   const row = log.getByRole('row').filter({ hasText: roomName })
   await expect(row).toContainText('Firing')
   await expect(row).toContainText('Gas detected is yes')
+  await expect(row.getByRole('list', { name: 'Notifications' })).toContainText(`${personName}: fired, sent`)
+  const notifications = page.getByRole('region', { name: 'Notification log' })
+  await notifications.getByRole('combobox', { name: /^Person/ }).selectOption({ label: personName })
+  const notification = notifications.getByRole('row').filter({ hasText: personName })
+  await expect(notification).toContainText('Sent')
+  await expect(notification).toContainText('Gas detected')
 
   // A Device that dies mid-Alert leaves it Firing, but shown as stale.
   expect((await request.post(`${simulator}/devices/02a0c1000002/kill`)).ok()).toBe(true)
@@ -67,6 +89,8 @@ test('an anomaly injected through the simulator fires an Alert on the overview a
   await expect(row).toContainText('rule deleted')
   await expect(kitchen.getByRole('list', { name: 'Alerts' })).toHaveCount(0)
   await rules.getByRole('listitem', { name: 'Temperature above 100 °C' }).getByRole('button', { name: 'Delete' }).click()
+  await person.getByRole('button', { name: 'Delete' }).click()
+  await expect(person).toHaveCount(0)
   await room.getByRole('button', { name: 'Delete Room' }).click()
   await expect(room).toHaveCount(0)
 })
