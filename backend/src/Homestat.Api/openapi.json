@@ -10,7 +10,7 @@
         "tags": [
           "Notifications"
         ],
-        "summary": "The Notification log, newest first: 'limit' of them (200 by default), only one Person's, only one Alert's, or only those with one status (queued, retrying, sent or failed), if asked.",
+        "summary": "The Notification log, newest first: 'limit' of them (200 by default), only one Person's, only one Alert's, only the\nnotices that one Device went offline or came back, or only those with one status (queued, retrying, sent or failed), if asked.",
         "operationId": "ListNotifications",
         "parameters": [
           {
@@ -34,6 +34,13 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "deviceId",
+            "in": "query",
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -1502,7 +1509,8 @@
           "queuedAt",
           "nextAttemptAt",
           "sentAt",
-          "alertId"
+          "alertId",
+          "deviceId"
         ],
         "type": "object",
         "properties": {
@@ -1563,6 +1571,12 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "deviceId": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -1579,7 +1593,9 @@
           "test",
           "alert-fired",
           "alert-resolved",
-          "alert-reminder"
+          "alert-reminder",
+          "device-offline",
+          "device-online"
         ]
       },
       "Person": {

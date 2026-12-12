@@ -3,11 +3,12 @@ using Dapper;
 using Homestat.Api.Alerts;
 using Homestat.Api.Contract;
 using Homestat.Api.Live;
+using Homestat.Api.Notifications;
 using Npgsql;
 
 namespace Homestat.Api.Devices;
 
-public sealed class DeviceRegistry(NpgsqlDataSource db, LiveEvents events, AlertService alerts)
+public sealed class DeviceRegistry(NpgsqlDataSource db, LiveEvents events, AlertService alerts, NotificationQueue notifications, TimeProvider clock)
 {
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _changing = new();
 
@@ -17,6 +18,7 @@ public sealed class DeviceRegistry(NpgsqlDataSource db, LiveEvents events, Alert
         await using var tx = await conn.BeginTransactionAsync();
         var wasDiscovered = await conn.ExecuteScalarAsync<bool>(
             "select exists (select 1 from devices where id = @id and discovered_at is not null for update)", new { id }, tx);
+        // An announce leaves the online state alone: a Device publishes "online" in the same connection, which marks it.
         await conn.ExecuteAsync("""
             insert into devices (id, announced_name, discovered_at, last_seen_at) values (@id, @name, @now, @seenAt)
             on conflict (id) do update set
@@ -52,13 +54,16 @@ public sealed class DeviceRegistry(NpgsqlDataSource db, LiveEvents events, Alert
         await using var conn = await db.OpenConnectionAsync();
         await using var tx = await conn.BeginTransactionAsync();
         var wasOnline = await conn.ExecuteScalarAsync<bool?>("select online from devices where id = @id for update", new { id }, tx);
+        IReadOnlyList<Notification> queued = online ? await ComeBackAsync(conn, tx, id) : [];
         await conn.ExecuteAsync("""
-            insert into devices (id, online, last_seen_at) values (@id, @online, @seenAt)
+            insert into devices (id, online, last_seen_at, offline_since) values (@id, @online, @seenAt, @offlineSince)
             on conflict (id) do update set
                 online = excluded.online,
-                last_seen_at = coalesce(excluded.last_seen_at, devices.last_seen_at)
-            """, new { id, online, seenAt }, tx);
+                last_seen_at = coalesce(excluded.last_seen_at, devices.last_seen_at),
+                offline_since = case when excluded.online then null else coalesce(devices.offline_since, excluded.offline_since) end
+            """, new { id, online, seenAt, offlineSince = online ? (DateTimeOffset?)null : clock.GetUtcNow() }, tx);
         await tx.CommitAsync();
+        notifications.Announce(queued);
         // The broker replays the retained status whenever the backend subscribes, and a Device may repeat it;
         // only a real switch is online or offline, and a repeat changes at most when it was last seen.
         if (wasOnline != online)
@@ -67,13 +72,107 @@ public sealed class DeviceRegistry(NpgsqlDataSource db, LiveEvents events, Alert
             await PublishAsync(LiveEventTypes.DeviceChanged, id);
     });
 
-    public async Task RecordSeenAsync(string id, DateTimeOffset seenAt)
+    /// <summary>Records a message from the Device, which shows it is online.</summary>
+    public Task RecordSeenAsync(string id, DateTimeOffset seenAt) => OneChangeAtATimeAsync(id, async () =>
     {
         await using var conn = await db.OpenConnectionAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        var wasOnline = await conn.ExecuteScalarAsync<bool?>("select online from devices where id = @id for update", new { id }, tx);
+        var queued = await ComeBackAsync(conn, tx, id);
         await conn.ExecuteAsync("""
-            insert into devices (id, last_seen_at) values (@id, @seenAt)
-            on conflict (id) do update set last_seen_at = excluded.last_seen_at
-            """, new { id, seenAt });
+            insert into devices (id, online, last_seen_at) values (@id, true, @seenAt)
+            on conflict (id) do update set online = true, last_seen_at = excluded.last_seen_at
+            """, new { id, seenAt }, tx);
+        await tx.CommitAsync();
+        notifications.Announce(queued);
+        // The dashboard learns when it was last seen from the Readings themselves, so only coming back is announced.
+        if (wasOnline != true)
+            await PublishAsync(LiveEventTypes.DeviceOnline, id);
+    });
+
+    /// <summary>Marks offline every online Device not heard from since <paramref name="quietSince"/>.</summary>
+    public async Task MarkSilentOfflineAsync(DateTimeOffset quietSince)
+    {
+        IEnumerable<string> quiet;
+        await using (var conn = await db.OpenConnectionAsync())
+            quiet = await conn.QueryAsync<string>(
+                "select id from devices where online and (last_seen_at is null or last_seen_at <= @quietSince)", new { quietSince });
+        foreach (var id in quiet)
+        {
+            await OneChangeAtATimeAsync(id, async () =>
+            {
+                await using var conn = await db.OpenConnectionAsync();
+                // It may have spoken since the list was taken.
+                if (await conn.ExecuteAsync("""
+                        update devices set online = false, offline_since = @now
+                        where id = @id and online and (last_seen_at is null or last_seen_at <= @quietSince)
+                        """, new { id, quietSince, now = clock.GetUtcNow() }) == 1)
+                    await PublishAsync(LiveEventTypes.DeviceOffline, id);
+            });
+        }
+    }
+
+    /// <summary>Tells the Admins about each Device that has been offline since <paramref name="offlineSince"/> or earlier, once.</summary>
+    public async Task NotifyLongOfflineAsync(DateTimeOffset offlineSince)
+    {
+        const string LongOffline = "not online and not offline_notified and discovered_at is not null and offline_since <= @offlineSince";
+        IEnumerable<string> offline;
+        await using (var conn = await db.OpenConnectionAsync())
+            offline = await conn.QueryAsync<string>($"select id from devices where {LongOffline}", new { offlineSince });
+        foreach (var id in offline)
+        {
+            await OneChangeAtATimeAsync(id, async () =>
+            {
+                await using var conn = await db.OpenConnectionAsync();
+                await using var tx = await conn.BeginTransactionAsync();
+                // It may have come back since the list was taken.
+                var since = await conn.ExecuteScalarAsync<DateTime?>(
+                    $"select offline_since from devices where id = @id and {LongOffline} for update", new { id, offlineSince }, tx);
+                if (since is null)
+                    return;
+                await conn.ExecuteAsync("update devices set offline_notified = true where id = @id", new { id }, tx);
+                var text = OfflineNotificationTexts.Offline(await OfflineSubjectAsync(conn, tx, id), clock.GetUtcNow() - AsUtc(since)!.Value);
+                var queued = await NotifyAdminsAsync(conn, tx, id, NotificationSubject.DeviceOffline, text);
+                await tx.CommitAsync();
+                notifications.Announce(queued);
+            });
+        }
+    }
+
+    /// <summary>
+    /// Ends a Device's time offline, in the transaction of the change that marks it online, and queues a Notification
+    /// to each Admin if they were told it went offline. Announce them once that commits.
+    /// </summary>
+    private async Task<IReadOnlyList<Notification>> ComeBackAsync(NpgsqlConnection conn, NpgsqlTransaction tx, string id)
+    {
+        var was = await conn.QuerySingleOrDefaultAsync<(DateTime? OfflineSince, bool Notified)>(
+            "select offline_since, offline_notified from devices where id = @id for update", new { id }, tx);
+        if (was.OfflineSince is null)
+            return [];
+        await conn.ExecuteAsync("update devices set offline_since = null, offline_notified = false where id = @id", new { id }, tx);
+        if (!was.Notified)
+            return [];
+        var text = OfflineNotificationTexts.BackOnline(await OfflineSubjectAsync(conn, tx, id), clock.GetUtcNow() - AsUtc(was.OfflineSince)!.Value);
+        return await NotifyAdminsAsync(conn, tx, id, NotificationSubject.DeviceOnline, text);
+    }
+
+    private static Task<OfflineNotificationTexts.Subject> OfflineSubjectAsync(NpgsqlConnection conn, NpgsqlTransaction tx, string id) =>
+        conn.QuerySingleAsync<OfflineNotificationTexts.Subject>("""
+            select coalesce(d.friendly_name, d.announced_name, d.id) as Device, r.name as Room
+            from devices d left join rooms r on r.id = d.room_id
+            where d.id = @id
+            """, new { id }, tx);
+
+    // System notices go to whoever is an Admin when they are sent.
+    private async Task<IReadOnlyList<Notification>> NotifyAdminsAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, string id, NotificationSubject subject, string text)
+    {
+        var admins = await conn.QueryAsync<(Guid Id, string Name)>(
+            "select id, name from persons where is_admin order by lower(name), id", transaction: tx);
+        var queued = new List<Notification>();
+        foreach (var (personId, name) in admins)
+            queued.Add(await notifications.EnqueueAsync(conn, tx, personId, name, subject, text, deviceId: id));
+        return queued;
     }
 
     public Task<PlaceResult> PlaceAsync(string id, Guid roomId) => OneChangeAtATimeAsync(id, async () =>
@@ -142,8 +241,9 @@ public sealed class DeviceRegistry(NpgsqlDataSource db, LiveEvents events, Alert
             await using var conn = await db.OpenConnectionAsync();
             await using var tx = await conn.BeginTransactionAsync();
             // The row and its online state stay: a Device that is still connected won't say "online" again when it next announces.
+            // The Admins forgot it on purpose, so they aren't told when it comes back.
             if (await conn.ExecuteAsync("""
-                    update devices set discovered_at = null, announced_name = null, friendly_name = null, room_id = null
+                    update devices set discovered_at = null, announced_name = null, friendly_name = null, room_id = null, offline_notified = false
                     where id = @id and discovered_at is not null
                     """, new { id }, tx) == 0)
                 return false;

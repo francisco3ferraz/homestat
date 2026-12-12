@@ -8,7 +8,8 @@ namespace Homestat.Api.Tests.Harness;
 // device credential, its Device ID as client ID, and an offline last-will.
 public sealed class FakeDevice(string id, string host, int port, string password) : IAsyncDisposable
 {
-    private readonly IMqttClient _client = new MqttClientFactory().CreateMqttClient();
+    private IMqttClient _client = new MqttClientFactory().CreateMqttClient();
+    private bool _dropped;
 
     public string Id { get; } = id;
 
@@ -28,6 +29,14 @@ public sealed class FakeDevice(string id, string host, int port, string password
             .WithWillQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce)
             .Build();
         await _client.ConnectAsync(options);
+    }
+
+    /// <summary>Loses the connection without saying goodbye, as a Device does when it loses power, so the broker publishes its last-will.</summary>
+    public void Drop()
+    {
+        _client.Dispose();
+        _client = new MqttClientFactory().CreateMqttClient();
+        _dropped = true;
     }
 
     public Task AnnounceAsync(string json) => PublishAsync("announce", json);
@@ -58,9 +67,12 @@ public sealed class FakeDevice(string id, string host, int port, string password
     private string Topic(string kind) => $"homestat/devices/{Id}/{kind}";
 
     // Deletes its retained announce and status first, so the broker doesn't replay this Device to the backends of
-    // tests that start later. A test that disposes a Device to reboot it announces again anyway.
+    // tests that start later. A test that disposes a Device to reboot it announces again anyway. A dropped Device
+    // reconnects to do so.
     public async ValueTask DisposeAsync()
     {
+        if (_dropped)
+            await ConnectAsync();
         if (_client.IsConnected)
         {
             await PublishAsync("announce", "");

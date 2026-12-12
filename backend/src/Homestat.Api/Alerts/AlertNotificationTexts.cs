@@ -1,4 +1,5 @@
 using System.Globalization;
+using Homestat.Api.Notifications;
 
 namespace Homestat.Api.Alerts;
 
@@ -23,7 +24,7 @@ public static class AlertNotificationTexts
 
     /// <param name="firing">How long the Alert has been Firing.</param>
     public static string Reminder(Subject s, TimeSpan firing) =>
-        $"Homestat reminder in {s.Room}: {s.Metric} on {s.Device} is still {Condition(s.Condition, s.Unit)}, for {Duration(firing)} now.";
+        $"Homestat reminder in {s.Room}: {s.Metric} on {s.Device} is still {Condition(s.Condition, s.Unit)}, for {Durations.Describe(firing)} now.";
 
     private static string Why(ResolveReason reason) => reason switch
     {
@@ -65,10 +66,4 @@ public static class AlertNotificationTexts
 
     private static string Number(double value, string? unit) =>
         value.ToString("0.##", CultureInfo.InvariantCulture) + (unit is null ? "" : $" {unit}");
-
-    private static string Duration(TimeSpan span)
-    {
-        var minutes = (int)Math.Max(1, Math.Round(span.TotalMinutes));
-        return minutes < 60 ? $"{minutes} min" : minutes % 60 == 0 ? $"{minutes / 60} h" : $"{minutes / 60} h {minutes % 60} min";
-    }
 }

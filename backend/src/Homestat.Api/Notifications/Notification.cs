@@ -8,7 +8,8 @@ namespace Homestat.Api.Notifications;
 /// <param name="Attempts">How many times sending it has been tried.</param>
 /// <param name="LastError">Why the last try failed, while retrying or once failed.</param>
 /// <param name="NextAttemptAt">When it will next be tried, while queued or retrying.</param>
-/// <param name="AlertId">The Alert it is about; null for a test Notification.</param>
+/// <param name="AlertId">The Alert it is about, if any.</param>
+/// <param name="DeviceId">The Device it tells an Admin went offline or came back, if any.</param>
 public sealed record Notification(
     Guid Id,
     Guid? PersonId,
@@ -21,7 +22,8 @@ public sealed record Notification(
     DateTimeOffset QueuedAt,
     DateTimeOffset? NextAttemptAt,
     DateTimeOffset? SentAt,
-    Guid? AlertId);
+    Guid? AlertId,
+    string? DeviceId);
 
 [JsonConverter(typeof(JsonStringEnumConverter<NotificationSubject>))]
 public enum NotificationSubject
@@ -33,6 +35,10 @@ public enum NotificationSubject
     [JsonStringEnumMemberName("alert-resolved")] AlertResolved,
     /// <summary>The Alert is still Firing, and its rule asks to remind.</summary>
     [JsonStringEnumMemberName("alert-reminder")] AlertReminder,
+    /// <summary>Tells an Admin a Device has been offline long enough to need looking at.</summary>
+    [JsonStringEnumMemberName("device-offline")] DeviceOffline,
+    /// <summary>Tells an Admin a Device they were told was offline is back.</summary>
+    [JsonStringEnumMemberName("device-online")] DeviceOnline,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<NotificationStatus>))]

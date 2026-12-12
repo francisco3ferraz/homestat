@@ -51,6 +51,7 @@ if (!generatingOpenApi)
     builder.Services.AddHostedService<DatabaseMigrator>();
     builder.Services.AddHostedService<ReadingRetention>();
     builder.Services.AddHostedService<AlertTicker>();
+    builder.Services.AddHostedService<PresenceMonitor>();
     builder.Services.AddHostedService<NotificationDispatcher>();
     builder.AddMqttIngestion();
 }

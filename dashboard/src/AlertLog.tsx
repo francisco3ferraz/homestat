@@ -17,6 +17,8 @@ const subjects: Record<NotificationSubject, string> = {
   'alert-fired': 'fired',
   'alert-resolved': 'resolved',
   'alert-reminder': 'reminder',
+  'device-offline': 'Device offline',
+  'device-online': 'Device back online',
 }
 
 const endings: Record<NonNullable<Alert['resolveReason']>, string> = {

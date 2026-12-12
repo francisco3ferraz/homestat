@@ -17,7 +17,7 @@ public sealed class NotificationQueue(NpgsqlDataSource db, LiveEvents events, Ti
     {
         await using var conn = await db.OpenConnectionAsync();
         await using var tx = await conn.BeginTransactionAsync();
-        var notification = await EnqueueAsync(conn, tx, personId, personName, subject, text, alertId: null);
+        var notification = await EnqueueAsync(conn, tx, personId, personName, subject, text);
         await tx.CommitAsync();
         Announce([notification]);
         return notification;
@@ -28,15 +28,17 @@ public sealed class NotificationQueue(NpgsqlDataSource db, LiveEvents events, Ti
     /// until then nobody else can see it.
     /// </summary>
     /// <param name="alertId">The Alert it is about, if any.</param>
+    /// <param name="deviceId">The Device it tells an Admin went offline or came back, if any.</param>
     public async Task<Notification> EnqueueAsync(
-        NpgsqlConnection conn, NpgsqlTransaction tx, Guid personId, string personName, NotificationSubject subject, string text, Guid? alertId)
+        NpgsqlConnection conn, NpgsqlTransaction tx, Guid personId, string personName, NotificationSubject subject, string text,
+        Guid? alertId = null, string? deviceId = null)
     {
         var now = clock.GetUtcNow();
         var row = await conn.QuerySingleAsync<NotificationRow>($"""
-            insert into notifications (person_id, person_name, subject, text, status, queued_at, next_attempt_at, alert_id)
-            values (@personId, @personName, @subject, @text, 'queued', @now, @now, @alertId)
+            insert into notifications (person_id, person_name, subject, text, status, queued_at, next_attempt_at, alert_id, device_id)
+            values (@personId, @personName, @subject, @text, 'queued', @now, @now, @alertId, @deviceId)
             returning {Columns}
-            """, new { personId, personName, subject = ToDb(subject), text, now, alertId }, tx);
+            """, new { personId, personName, subject = ToDb(subject), text, now, alertId, deviceId }, tx);
         return row.ToNotification();
     }
 
@@ -86,22 +88,23 @@ public sealed class NotificationQueue(NpgsqlDataSource db, LiveEvents events, Ti
     /// <param name="personId">Only this Person's, if given.</param>
     /// <param name="status">Only those with this status, if given.</param>
     /// <param name="alertId">Only those about this Alert, if given.</param>
-    public async Task<IReadOnlyList<Notification>> ListAsync(Guid? personId, NotificationStatus? status, Guid? alertId, int limit)
+    /// <param name="deviceId">Only the notices that this Device went offline or came back, if given.</param>
+    public async Task<IReadOnlyList<Notification>> ListAsync(Guid? personId, NotificationStatus? status, Guid? alertId, string? deviceId, int limit)
     {
         await using var conn = await db.OpenConnectionAsync();
         var rows = await conn.QueryAsync<NotificationRow>($"""
             {SelectNotifications}
             where (@personId::uuid is null or person_id = @personId) and (@status::text is null or status = @status)
-                and (@alertId::uuid is null or alert_id = @alertId)
+                and (@alertId::uuid is null or alert_id = @alertId) and (@deviceId::text is null or device_id = @deviceId)
             order by queued_at desc, id
             limit @limit
-            """, new { personId, status = status is { } s ? ToDb(s) : null, alertId, limit });
+            """, new { personId, status = status is { } s ? ToDb(s) : null, alertId, deviceId, limit });
         return rows.Select(r => r.ToNotification()).ToList();
     }
 
     private const string Columns = """
         id, person_id as PersonId, person_name as PersonName, subject, text, status, attempts, last_error as LastError,
-        queued_at as QueuedAt, next_attempt_at as NextAttemptAt, sent_at as SentAt, alert_id as AlertId
+        queued_at as QueuedAt, next_attempt_at as NextAttemptAt, sent_at as SentAt, alert_id as AlertId, device_id as DeviceId
         """;
 
     private static string ToDb(NotificationSubject subject) => subject switch
@@ -110,6 +113,8 @@ public sealed class NotificationQueue(NpgsqlDataSource db, LiveEvents events, Ti
         NotificationSubject.AlertFired => "alert-fired",
         NotificationSubject.AlertResolved => "alert-resolved",
         NotificationSubject.AlertReminder => "alert-reminder",
+        NotificationSubject.DeviceOffline => "device-offline",
+        NotificationSubject.DeviceOnline => "device-online",
         _ => throw new ArgumentOutOfRangeException(nameof(subject)),
     };
 
@@ -126,7 +131,7 @@ public sealed class NotificationQueue(NpgsqlDataSource db, LiveEvents events, Ti
 
     private sealed record NotificationRow(
         Guid Id, Guid? PersonId, string PersonName, string Subject, string Text, string Status, int Attempts, string? LastError,
-        DateTime QueuedAt, DateTime? NextAttemptAt, DateTime? SentAt, Guid? AlertId)
+        DateTime QueuedAt, DateTime? NextAttemptAt, DateTime? SentAt, Guid? AlertId, string? DeviceId)
     {
         public Notification ToNotification() => new(
             Id, PersonId, PersonName,
@@ -136,6 +141,6 @@ public sealed class NotificationQueue(NpgsqlDataSource db, LiveEvents events, Ti
             Attempts, LastError, AsUtc(QueuedAt),
             NextAttemptAt is { } next ? AsUtc(next) : null,
             SentAt is { } sent ? AsUtc(sent) : null,
-            AlertId);
+            AlertId, DeviceId);
     }
 }

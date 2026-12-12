@@ -268,7 +268,7 @@ public record PersonView(Guid Id, string Name, string Phone, string ApiKeyHint, 
 
 public record NotificationView(
     Guid Id, Guid? PersonId, string PersonName, string Subject, string Text, string Status, int Attempts, string? LastError,
-    DateTimeOffset QueuedAt, DateTimeOffset? NextAttemptAt, DateTimeOffset? SentAt, Guid? AlertId);
+    DateTimeOffset QueuedAt, DateTimeOffset? NextAttemptAt, DateTimeOffset? SentAt, Guid? AlertId, string? DeviceId);
 
 public record ConditionView(string Operator, double? Threshold, double? Min, double? Max);
 

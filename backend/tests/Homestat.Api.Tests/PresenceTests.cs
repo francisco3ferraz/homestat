@@ -71,6 +71,32 @@ public sealed class PresenceTests(Infrastructure infra)
     }
 
     [Fact]
+    public async Task A_device_silent_for_two_minutes_goes_offline_and_comes_back_on_its_next_message()
+    {
+        await using var app = await HomestatApp.StartAsync(infra);
+        await using var device = app.Device();
+        await device.AnnounceAsync(Announce);
+        await device.StatusAsync("online");
+        await app.WaitForDeviceAsync(device.Id, d => d.Online);
+        await using var events = await app.OpenEventsAsync();
+
+        app.Clock.SetUtcNow(HomestatApp.Start.AddSeconds(100));
+        await device.ReadingsAsync(HomestatApp.Start, """{"motion":true}""");
+        await app.WaitForDeviceAsync(device.Id, d => d.LastSeenAt == HomestatApp.Start.AddSeconds(100));
+        app.Clock.SetUtcNow(HomestatApp.Start.AddSeconds(200));
+        Assert.True((await app.GetDeviceAsync(device.Id))!.Online);
+
+        app.Clock.SetUtcNow(HomestatApp.Start.AddSeconds(230));
+        var offline = await events.WaitForAsync("device-offline", device.Id);
+        Assert.False(offline.As<DeviceView>().Online);
+        Assert.False((await app.GetDeviceAsync(device.Id))!.Online);
+
+        await device.ReadingsAsync(HomestatApp.Start, """{"motion":false}""");
+        var online = await events.WaitForAsync("device-online", device.Id);
+        Assert.Equal((true, HomestatApp.Start.AddSeconds(230)), (online.As<DeviceView>().Online, online.As<DeviceView>().LastSeenAt));
+    }
+
+    [Fact]
     public async Task A_status_that_arrives_before_the_announce_still_counts()
     {
         await using var app = await HomestatApp.StartAsync(infra);
