@@ -2,9 +2,13 @@ import { useCallback, useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useParams, type Location } from 'react-router'
 import { api } from './api/client'
 import Login from './Login.tsx'
+import DeviceCard from './DeviceCard.tsx'
+import Devices from './devices/Devices'
+import { deviceName } from './homeState'
 import OldOverview from './OldOverview.tsx'
 import { useHomeData } from './shell/homeContext'
 import NotFound from './shell/NotFound'
+import PageHeading from './shell/PageHeading'
 import Placeholder from './shell/Placeholder'
 import { settingsHome, settingsPages } from './shell/settingsPages'
 import Shell from './shell/Shell'
@@ -29,10 +33,21 @@ function LoginPage({ session, onLoggedIn }: { session: SessionState; onLoggedIn:
   return <Login onLoggedIn={onLoggedIn} />
 }
 
+// The old page's card for one Device: its Readings and Alerts, Room, Rename and Forget.
 function DevicePage() {
   const { id } = useParams()
-  const device = useHomeData().devices?.find((d) => d.id === id)
-  return <Placeholder title={device?.name ?? id ?? 'Device'} />
+  const home = useHomeData()
+  if (home.devices === undefined) return null
+  const device = home.devices.find((d) => d.id === id)
+  if (!device) return <PageHeading title="Device not found" />
+  return (
+    <>
+      <PageHeading title={deviceName(device)} />
+      <ul className="legacy devices">
+        <DeviceCard device={device} rooms={home.rooms ?? []} home={home} />
+      </ul>
+    </>
+  )
 }
 
 // Nothing about the home loads until the Admin has logged in.
@@ -56,7 +71,7 @@ export default function App() {
         <Route element={<RequireLogin session={session} />}>
           <Route element={<Shell onLoggedOut={markLoggedOut} />}>
             <Route index element={<OldOverview />} />
-            <Route path="devices" element={<Placeholder title="Devices" />} />
+            <Route path="devices" element={<Devices />} />
             <Route path="devices/:id" element={<DevicePage />} />
             <Route path="alerts" element={<Placeholder title="Alerts" />} />
             <Route path="alerts/:id" element={<Placeholder title="Alert" />} />

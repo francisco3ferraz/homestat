@@ -144,6 +144,16 @@ export function applyChange(state: HomeState, change: HomeChange): HomeState {
   }
 }
 
+/** What a Device is called on screen: an unnamed Device goes by its ID, so Devices can still be told apart. */
+export function deviceName(device: Device) {
+  return device.name ?? device.id
+}
+
+/** The address of a Device's own page. */
+export function devicePath(id: string) {
+  return `/devices/${encodeURIComponent(id)}`
+}
+
 /** Whether the Device's Readings for the Metric are held, because of an open Metric Conflict. */
 export function isHeld(conflicts: MetricConflict[] | undefined, deviceId: string, metric: string) {
   return conflicts?.some((c) => c.deviceId === deviceId && c.metric === metric) ?? false
