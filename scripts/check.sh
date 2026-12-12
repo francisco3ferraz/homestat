@@ -51,6 +51,6 @@ if want dashboard; then
       exit 1
     fi
     npm run --silent typecheck
-    npx oxlint
+    npx oxlint --deny-warnings
   )
 fi

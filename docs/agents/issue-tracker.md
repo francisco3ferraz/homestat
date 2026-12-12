@@ -10,6 +10,10 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
 - Triage state is recorded as a `Status:` line near the top of each issue file (see `triage-labels.md` for the role strings)
 - Comments and conversation history append to the bottom of the file under a `## Comments` heading
 
+## Branches
+
+A feature's tickets are committed on a branch named after its folder (`.scratch/dashboard-redesign/` → `dashboard-redesign`), which the first ticket creates from `main`. Changes made while working a feature, tooling and docs included, go on its branch too.
+
 ## When a ticket is finished
 
 Tick its checklist and set `Status: done`.
