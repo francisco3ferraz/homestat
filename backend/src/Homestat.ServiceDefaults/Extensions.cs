@@ -56,11 +56,11 @@ public static class Extensions
     }
 
     // /health is ready (every check passes); /alive only says the process responds.
-    // They report status words only, so they stay on outside Development too.
+    // They report status words only, so they stay on outside Development too, and need no login.
     public static WebApplication MapDefaultEndpoints(this WebApplication app)
     {
-        app.MapHealthChecks(HealthEndpointPath);
-        app.MapHealthChecks(AlivenessEndpointPath, new HealthCheckOptions { Predicate = r => r.Tags.Contains("live") });
+        app.MapHealthChecks(HealthEndpointPath).AllowAnonymous();
+        app.MapHealthChecks(AlivenessEndpointPath, new HealthCheckOptions { Predicate = r => r.Tags.Contains("live") }).AllowAnonymous();
         return app;
     }
 }

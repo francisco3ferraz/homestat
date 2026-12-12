@@ -43,6 +43,9 @@ services:
       Mqtt__Host: mosquitto
       Mqtt__Username: backend
       Mqtt__Password: ${MQTT_BACKEND_PASSWORD:-homestat-backend}
+      # The dashboard login: username "admin" unless ADMIN_USERNAME says otherwise.
+      Admin__Username: ${ADMIN_USERNAME:-admin}
+      Admin__Password: ${ADMIN_PASSWORD:-homestat-admin}
       # "callmebot" sends real WhatsApp; "console" only logs each message.
       Notifier__Channel: ${NOTIFIER_CHANNEL:-console}
     ports:

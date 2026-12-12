@@ -2,6 +2,7 @@ var builder = DistributedApplication.CreateBuilder(args);
 
 var devicePassword = builder.AddParameter("mqtt-device-password", "homestat-device", secret: true);
 var backendPassword = builder.AddParameter("mqtt-backend-password", "homestat-backend", secret: true);
+var adminPassword = builder.AddParameter("admin-password", "homestat-admin", secret: true);
 
 var mosquitto = builder.AddContainer("mosquitto", "eclipse-mosquitto", "2")
     .WithBindMount("../../../deploy/mosquitto", "/mosquitto/config", isReadOnly: true)
@@ -25,6 +26,7 @@ var api = builder.AddDotnetProject("api", "../Homestat.Api/Homestat.Api.csproj")
     .WithEnvironment("Mqtt__Port", mqtt.Property(EndpointProperty.Port))
     .WithEnvironment("Mqtt__Username", "backend")
     .WithEnvironment("Mqtt__Password", backendPassword)
+    .WithEnvironment("Admin__Password", adminPassword)
     .WithHttpHealthCheck("/health")
     .WithEndpoint("http", endpoint => endpoint.Port = 5296);
 

@@ -260,6 +260,71 @@
         }
       }
     },
+    "/api/login": {
+      "post": {
+        "tags": [
+          "Access"
+        ],
+        "summary": "Logs in as the admin. The session is an HTTP-only cookie, sent only over HTTPS (or to localhost).",
+        "operationId": "LogIn",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/logout": {
+      "post": {
+        "tags": [
+          "Access"
+        ],
+        "summary": "Ends the session.",
+        "operationId": "LogOut",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/session": {
+      "get": {
+        "tags": [
+          "Access"
+        ],
+        "summary": "Says who is logged in; 401 when nobody is. Every other API call, and the event stream, also answer 401 then.",
+        "operationId": "GetSession",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        }
+      }
+    },
     "/api/devices": {
       "get": {
         "tags": [
@@ -1423,6 +1488,27 @@
           }
         }
       },
+      "LoginRequest": {
+        "required": [
+          "username",
+          "password"
+        ],
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "password": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "Metric": {
         "required": [
           "key",
@@ -1940,6 +2026,17 @@
             "format": "int32"
           }
         }
+      },
+      "Session": {
+        "required": [
+          "username"
+        ],
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string"
+          }
+        }
       }
     }
   },
@@ -1958,6 +2055,9 @@
     },
     {
       "name": "Events"
+    },
+    {
+      "name": "Access"
     },
     {
       "name": "Devices"

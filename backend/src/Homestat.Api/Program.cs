@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text.Json.Serialization;
+using Homestat.Api.Access;
 using Homestat.Api.Alerts;
 using Homestat.Api.Devices;
 using Homestat.Api.Ingestion;
@@ -46,6 +47,7 @@ builder.AddNotifier();
 
 // The build starts the app to write openapi.json, with no database or broker to talk to.
 var generatingOpenApi = Assembly.GetEntryAssembly()?.GetName().Name == "GetDocument.Insider";
+builder.AddAdminLogin(requireCredential: !generatingOpenApi);
 if (!generatingOpenApi)
 {
     builder.Services.AddHostedService<DatabaseMigrator>();
@@ -58,8 +60,15 @@ if (!generatingOpenApi)
 
 var app = builder.Build();
 
+// The built dashboard is copied into wwwroot. Its files come before the login, which would otherwise refuse them to a
+// browser that has yet to log in.
+app.UseStaticFiles();
+app.UseAuthentication();
+app.UseAuthorization();
+
 app.MapOpenApi();
 app.MapDefaultEndpoints();
+app.MapAdminLoginEndpoints();
 app.MapDeviceEndpoints();
 app.MapRoomEndpoints();
 app.MapPersonEndpoints();
@@ -70,9 +79,8 @@ app.MapAlertRuleEndpoints();
 app.MapAlertEndpoints();
 app.MapLiveEventEndpoints();
 
-// The built dashboard is copied into wwwroot; every other path is one of its client-side routes.
-app.UseStaticFiles();
+// Every other path is one of the dashboard's client-side routes.
 app.MapFallback("/api/{**rest}", () => Results.NotFound());
-app.MapFallbackToFile("index.html");
+app.MapFallbackToFile("index.html").AllowAnonymous();
 
 app.Run();

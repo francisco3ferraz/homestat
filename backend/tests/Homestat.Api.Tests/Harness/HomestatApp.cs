@@ -16,6 +16,8 @@ namespace Homestat.Api.Tests.Harness;
 public sealed class HomestatApp : WebApplicationFactory<Program>
 {
     public static readonly DateTimeOffset Start = new(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
+    public const string AdminUsername = "admin";
+    public const string AdminPassword = "test-admin-password";
 
     private readonly Infrastructure _infra;
     private readonly string _connectionString;
@@ -24,6 +26,7 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
     public FakeTimeProvider Clock { get; } = new(Start);
     public LogRecorder Logs { get; } = new();
     public FakeNotifier Notifier { get; } = new();
+    /// <summary>A client logged in as the admin.</summary>
     public HttpClient Api { get; private set; } = null!;
 
     private HomestatApp(Infrastructure infra, string connectionString, FakeCallMeBot? callMeBot = null)
@@ -37,8 +40,9 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
     public static async Task<HomestatApp> StartAsync(Infrastructure infra, FakeCallMeBot? callMeBot = null)
     {
         var app = new HomestatApp(infra, await infra.CreateDatabaseAsync(), callMeBot);
-        app.Api = app.CreateClient();
+        app.Api = app.NewClient();
         await app.WaitUntilHealthyAsync();
+        (await LogInAsync(app.Api, AdminUsername, AdminPassword)).EnsureSuccessStatusCode();
         return app;
     }
 
@@ -50,8 +54,9 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
         if (whileDown is not null)
             await whileDown();
         var app = new HomestatApp(_infra, _connectionString, _callMeBot);
-        app.Api = app.CreateClient();
+        app.Api = app.NewClient();
         await app.WaitUntilHealthyAsync();
+        (await LogInAsync(app.Api, AdminUsername, AdminPassword)).EnsureSuccessStatusCode();
         return app;
     }
 
@@ -62,6 +67,8 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
         builder.UseSetting("Mqtt:Port", _infra.MqttPort.ToString());
         builder.UseSetting("Mqtt:Username", "backend");
         builder.UseSetting("Mqtt:Password", Infrastructure.BackendPassword);
+        builder.UseSetting("Admin:Username", AdminUsername);
+        builder.UseSetting("Admin:Password", AdminPassword);
         builder.UseSetting("Mqtt:ClientId", "homestat-test-" + Guid.NewGuid().ToString("N"));
         if (_callMeBot is not null)
             builder.UseSetting("Notifier:Channel", "callmebot");
@@ -75,6 +82,13 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
                 services.AddSingleton<INotifier>(Notifier);
         });
     }
+
+    // Over HTTPS, as the dashboard is reached: the session cookie is only ever sent over HTTPS.
+    /// <summary>A client of its own, not logged in, that keeps the cookies it is given.</summary>
+    public HttpClient NewClient() => CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+
+    public static Task<HttpResponseMessage> LogInAsync(HttpClient client, string username, string password) =>
+        client.PostAsJsonAsync("/api/login", new { username, password });
 
     // Pass an ID to reconnect as a Device seen before, as a rebooted Device does.
     public FakeDevice Device(string? id = null) => _infra.Device(id);
@@ -245,6 +259,8 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
         await base.DisposeAsync();
     }
 }
+
+public record SessionView(string Username);
 
 public record DeviceView(string Id, string? Name, Guid? RoomId, bool Online, DateTimeOffset? LastSeenAt, List<SensorView> Sensors);
 
