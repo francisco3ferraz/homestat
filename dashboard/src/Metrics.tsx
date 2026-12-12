@@ -13,8 +13,7 @@ export default function Metrics({ metrics, home }: Props) {
     <section aria-labelledby="metrics-heading">
       <h1 id="metrics-heading">Metrics</h1>
       <p className="hint">
-        Each Metric means the same everywhere in the home. The first Device to announce it sets its unit; you can rename
-        it.
+        Each Metric means the same everywhere in the home. The first Device to announce it sets its unit; you can rename it.
       </p>
       {metrics.length === 0 ? (
         <p>No Metrics yet. They appear when Devices announce them.</p>
@@ -41,13 +40,7 @@ function MetricItem({ metric, home }: { metric: Metric; home: Home }) {
     <li className="metric" aria-label={metric.name}>
       {renaming ? (
         <form className="inline-form" onSubmit={rename}>
-          <input
-            name="name"
-            aria-label="Metric name"
-            defaultValue={metric.name}
-            placeholder={metric.defaultName}
-            autoFocus
-          />
+          <input name="name" aria-label="Metric name" defaultValue={metric.name} placeholder={metric.defaultName} autoFocus />
           <button type="submit">Save</button>
           <button type="button" onClick={() => setRenaming(false)}>
             Cancel

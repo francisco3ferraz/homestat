@@ -83,7 +83,9 @@ export default function NotificationLog({ notifications, persons, alertId, onCle
         </p>
       )}
       {filtering && current?.error ? (
-        <p role="alert" className="error">Couldn't load the matching Notifications.</p>
+        <p role="alert" className="error">
+          Couldn't load the matching Notifications.
+        </p>
       ) : shown === undefined ? (
         <p>Loading…</p>
       ) : shown.length === 0 ? (

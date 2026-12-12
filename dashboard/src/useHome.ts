@@ -62,7 +62,17 @@ export function useHome(onLoggedOut: () => void) {
       if (stopped || current !== loads) return
       if ([devices, rooms, metrics, conflicts, readings, rules, alerts, persons, notifications].some((r) => r?.response.status === 401))
         return onLoggedOut()
-      if (devices?.data && rooms?.data && metrics?.data && conflicts?.data && readings?.data && rules?.data && alerts?.data && persons?.data && notifications?.data) {
+      if (
+        devices?.data &&
+        rooms?.data &&
+        metrics?.data &&
+        conflicts?.data &&
+        readings?.data &&
+        rules?.data &&
+        alerts?.data &&
+        persons?.data &&
+        notifications?.data
+      ) {
         dispatch({
           type: 'loaded',
           devices: devices.data,

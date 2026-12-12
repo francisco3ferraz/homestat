@@ -22,7 +22,15 @@ export default function Dashboard({ onLoggedOut }: { onLoggedOut: () => void }) 
         <span className="brand">Homestat</span>
         <span className="topbar-end">
           <span className={live ? 'badge online' : 'badge offline'}>{live ? 'Live' : 'Reconnecting…'}</span>
-          <button type="button" onClick={() => api.POST('/api/logout').catch(() => undefined).then(onLoggedOut)}>
+          <button
+            type="button"
+            onClick={() =>
+              api
+                .POST('/api/logout')
+                .catch(() => undefined)
+                .then(onLoggedOut)
+            }
+          >
             Log out
           </button>
         </span>

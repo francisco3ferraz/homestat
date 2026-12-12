@@ -120,9 +120,7 @@ export function applyChange(state: HomeState, change: HomeChange): HomeState {
     case 'metric':
       return {
         ...state,
-        metrics: upsert(state.metrics, change.metric, (m) => m.key === change.metric.key).sort((a, b) =>
-          a.key < b.key ? -1 : 1,
-        ),
+        metrics: upsert(state.metrics, change.metric, (m) => m.key === change.metric.key).sort((a, b) => (a.key < b.key ? -1 : 1)),
       }
     case 'conflict-raised':
       return { ...state, conflicts: upsert(state.conflicts, change.conflict, (c) => sameConflict(c, change.conflict)) }

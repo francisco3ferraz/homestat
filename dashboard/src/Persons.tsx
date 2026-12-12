@@ -15,8 +15,8 @@ export default function Persons({ persons, rooms, home }: Props) {
     <section aria-labelledby="persons-heading">
       <h1 id="persons-heading">Persons</h1>
       <p className="hint">
-        People told on WhatsApp about the Rooms they are subscribed to. Each must first message CallMeBot to get their own
-        API key; send them a test Notification to check it works.
+        People told on WhatsApp about the Rooms they are subscribed to. Each must first message CallMeBot to get their own API key; send
+        them a test Notification to check it works.
       </p>
       {adding ? (
         <PersonForm
@@ -66,8 +66,7 @@ function PersonItem({ person, rooms, home }: { person: Person; rooms: Room[]; ho
       <span className="person-name">{person.name}</span>
       {person.isAdmin && <span className="badge">Admin</span>}
       <span className="meta">
-        {person.phone} · key {person.apiKeyHint} ·{' '}
-        {subscribed.length === 0 ? 'no Subscriptions' : `subscribed to ${subscribed.join(', ')}`}
+        {person.phone} · key {person.apiKeyHint} · {subscribed.length === 0 ? 'no Subscriptions' : `subscribed to ${subscribed.join(', ')}`}
       </span>
       <button type="button" onClick={() => home.sendTestNotification(person.id)}>
         Send test Notification
@@ -75,7 +74,10 @@ function PersonItem({ person, rooms, home }: { person: Person; rooms: Room[]; ho
       <button type="button" onClick={() => setEditing(true)}>
         Edit
       </button>
-      <button type="button" onClick={() => confirm(`Delete ${person.name}? Their Notifications stay in the log.`) && home.deletePerson(person.id)}>
+      <button
+        type="button"
+        onClick={() => confirm(`Delete ${person.name}? Their Notifications stay in the log.`) && home.deletePerson(person.id)}
+      >
         Delete
       </button>
     </li>
@@ -116,12 +118,7 @@ function PersonForm({ person, rooms, submitLabel, onSubmit, onCancel }: FormProp
       </label>
       <label>
         CallMeBot API key{' '}
-        <input
-          name="apiKey"
-          autoComplete="off"
-          placeholder={person ? `keep ${person.apiKeyHint}` : ''}
-          required={!person}
-        />
+        <input name="apiKey" autoComplete="off" placeholder={person ? `keep ${person.apiKeyHint}` : ''} required={!person} />
       </label>
       <label>
         <input name="isAdmin" type="checkbox" defaultChecked={person?.isAdmin} /> Admin (also told about offline Devices)

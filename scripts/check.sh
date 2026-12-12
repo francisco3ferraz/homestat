@@ -45,6 +45,11 @@ if want dashboard; then
   (
     cd dashboard
     [ -d node_modules ] || npm ci
+    if ! npx prettier --check . >/dev/null 2>&1; then
+      echo "check: run npm run format in dashboard; Prettier would change:" >&2
+      npx prettier --list-different . >&2 || true
+      exit 1
+    fi
     npm run --silent typecheck
     npx oxlint
   )

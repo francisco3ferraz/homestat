@@ -16,8 +16,8 @@ export default function MetricConflicts({ conflicts, devices, metrics, home }: P
     <section aria-labelledby="conflicts-heading" className="conflicts">
       <h1 id="conflicts-heading">Metric Conflicts</h1>
       <p className="hint">
-        These Devices announce a Metric with a different unit or kind than the rest of the home. Their Readings for it are
-        held, not shown, until you decide which is right.
+        These Devices announce a Metric with a different unit or kind than the rest of the home. Their Readings for it are held, not shown,
+        until you decide which is right.
       </p>
       <ul className="conflict-list">
         {conflicts.map((conflict) => {
@@ -52,11 +52,7 @@ function ConflictItem({ conflict, deviceName, metric, home }: ItemProps) {
   const sameKind = conflict.kind === metric.kind
 
   function adopt() {
-    if (
-      confirm(
-        `Change ${metric.name} to ${announced} for the whole home? Devices that announce it in ${defined} will be held instead.`,
-      )
-    ) {
+    if (confirm(`Change ${metric.name} to ${announced} for the whole home? Devices that announce it in ${defined} will be held instead.`)) {
       home.resolveConflict(conflict.deviceId, conflict.metric, 'adopt')
     }
   }
@@ -64,8 +60,8 @@ function ConflictItem({ conflict, deviceName, metric, home }: ItemProps) {
   return (
     <li className="conflict" aria-label={`${deviceName}: ${metric.name}`}>
       <p>
-        <strong>{deviceName}</strong> announces <strong>{metric.name}</strong> in <strong>{announced}</strong>, but the
-        Metric is in <strong>{defined}</strong>.
+        <strong>{deviceName}</strong> announces <strong>{metric.name}</strong> in <strong>{announced}</strong>, but the Metric is in{' '}
+        <strong>{defined}</strong>.
       </p>
       {sameKind ? (
         <div className="controls">
@@ -78,8 +74,8 @@ function ConflictItem({ conflict, deviceName, metric, home }: ItemProps) {
         </div>
       ) : (
         <p className="hint">
-          A Metric never changes between a number and yes/no. This stays held until the Device announces {metric.name} as{' '}
-          {defined} again, or reports it under a new Metric key.
+          A Metric never changes between a number and yes/no. This stays held until the Device announces {metric.name} as {defined} again,
+          or reports it under a new Metric key.
         </p>
       )}
     </li>

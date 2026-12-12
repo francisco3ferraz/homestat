@@ -18,8 +18,8 @@ export default function AlertRules({ rules, devices, rooms, metrics, home }: Pro
     <section aria-labelledby="alert-rules-heading">
       <h1 id="alert-rules-heading">Alert Rules</h1>
       <p className="hint">
-        A Room Rule covers every Device in its Rooms. A Device Rule covers one Device, and replaces the Room Rules on the
-        same Metric for it.
+        A Room Rule covers every Device in its Rooms. A Device Rule covers one Device, and replaces the Room Rules on the same Metric for
+        it.
       </p>
       {metrics.length === 0 ? (
         <p>No Metrics yet. Rules can be added once Devices announce some.</p>
@@ -186,14 +186,7 @@ function RuleForm({ rule, devices, rooms, metrics, submitLabel, onSubmit, onCanc
         </>
       ) : (
         metric?.kind !== 'boolean' && (
-          <input
-            name="threshold"
-            type="number"
-            step="any"
-            aria-label="Threshold"
-            defaultValue={rule?.condition.threshold ?? ''}
-            required
-          />
+          <input name="threshold" type="number" step="any" aria-label="Threshold" defaultValue={rule?.condition.threshold ?? ''} required />
         )
       )}
       {metric?.kind === 'numeric' && metric.unit && <span>{metric.unit}</span>}
@@ -234,8 +227,7 @@ function RuleForm({ rule, devices, rooms, metrics, submitLabel, onSubmit, onCanc
         )}
       </fieldset>
       <label>
-        Sustained for (s){' '}
-        <input name="sustain" type="number" min={0} step={1} defaultValue={rule?.sustainSeconds ?? 0} />
+        Sustained for (s) <input name="sustain" type="number" min={0} step={1} defaultValue={rule?.sustainSeconds ?? 0} />
       </label>
       <label>
         Remind every (min){' '}

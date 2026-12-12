@@ -26,13 +26,7 @@ export default function Rooms({ devices, rooms, home }: Props) {
       </form>
       {rooms.length === 0 && <p className="hint">No Rooms yet. Add one, then place Devices in it.</p>}
       {rooms.map((room) => (
-        <RoomSection
-          key={room.id}
-          room={room}
-          devices={devices.filter((d) => d.roomId === room.id)}
-          rooms={rooms}
-          home={home}
-        />
+        <RoomSection key={room.id} room={room} devices={devices.filter((d) => d.roomId === room.id)} rooms={rooms} home={home} />
       ))}
     </section>
   )

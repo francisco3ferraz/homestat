@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "gen:api": "openapi-typescript ../backend/src/Homestat.Api/openapi.json -o src/api/schema.d.ts",
     "typecheck": "npm run gen:api && tsc -b",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "format": "prettier --write ."
   },
   "dependencies": {
     "openapi-fetch": "^0.17.0",
@@ -25,6 +26,7 @@
     "@vitejs/plugin-react": "^6.3.0",
     "openapi-typescript": "^7.13.0",
     "oxlint": "^1.94.0",
+    "prettier": "^3.10.2",
     "typescript": "~5.9.0",
     "vite": "^8.4.0"
   }

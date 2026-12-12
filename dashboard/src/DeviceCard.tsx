@@ -64,10 +64,7 @@ export default function DeviceCard({ device, rooms, home }: Props) {
                   const held = isHeld(home.conflicts, device.id, metric.key)
                   const definition = home.metrics?.find((m) => m.key === metric.key)
                   return (
-                    <div
-                      key={metric.key}
-                      title={held ? 'Held until its Metric Conflict is resolved' : describeTime(readings[metric.key])}
-                    >
+                    <div key={metric.key} title={held ? 'Held until its Metric Conflict is resolved' : describeTime(readings[metric.key])}>
                       <dt>{describeMetric(metric, definition, held)}</dt>
                       <dd className={held ? 'held' : undefined}>{held ? 'Held' : formatValue(readings[metric.key])}</dd>
                     </div>
