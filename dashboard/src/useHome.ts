@@ -24,8 +24,9 @@ const deviceEvents = ['device-discovered', 'device-changed', 'device-online', 'd
 
 // Loads the home once, then keeps it up to date from the backend's event stream. The stream
 // says "resync" when this tab may have missed events (on first connecting, or after a
-// disconnect too long to replay), and the home is loaded again.
-export function useHome() {
+// disconnect too long to replay), and the home is loaded again. Any answer saying the session has ended calls
+// onLoggedOut, which must keep its identity: a new one reopens the stream.
+export function useHome(onLoggedOut: () => void) {
   const [home, dispatch] = useReducer(applyChange, emptyHome)
   const [loadError, setLoadError] = useState<string>()
   const [live, setLive] = useState(false)
@@ -59,6 +60,8 @@ export function useHome() {
         api.GET('/api/notifications'),
       ]).catch(() => [])
       if (stopped || current !== loads) return
+      if ([devices, rooms, metrics, conflicts, readings, rules, alerts, persons, notifications].some((r) => r?.response.status === 401))
+        return onLoggedOut()
       if (devices?.data && rooms?.data && metrics?.data && conflicts?.data && readings?.data && rules?.data && alerts?.data && persons?.data && notifications?.data) {
         dispatch({
           type: 'loaded',
@@ -152,8 +155,18 @@ export function useHome() {
     source.onopen = () => setLive(true)
     source.onerror = () => {
       setLive(false)
-      // The browser reconnects by itself unless the server refused the stream outright.
-      if (source.readyState === EventSource.CLOSED) reconnect = setTimeout(() => setReconnects((n) => n + 1), retryEveryMs)
+      // The browser reconnects by itself unless the server refused the stream outright, as it does once the session
+      // has ended; an EventSource can't see why, so ask.
+      if (source.readyState !== EventSource.CLOSED) return
+      api
+        .GET('/api/session')
+        .then(({ response }) => response.status === 401)
+        .catch(() => false)
+        .then((ended) => {
+          if (stopped) return
+          if (ended) onLoggedOut()
+          else reconnect = setTimeout(() => setReconnects((n) => n + 1), retryEveryMs)
+        })
     }
     reload.current = load
 
@@ -163,11 +176,15 @@ export function useHome() {
       clearTimeout(reconnect)
       source.close()
     }
-  }, [reconnects])
+  }, [reconnects, onLoggedOut])
 
   // A failed change reloads too, so the page shows what the server holds.
   async function act(request: Promise<{ error?: Problem; response: Response }>, what: string) {
     const result = await request.catch(() => undefined)
+    if (result?.response.status === 401) {
+      onLoggedOut()
+      return false
+    }
     reload.current()
     if (result?.response.ok) {
       setActionError(undefined)

@@ -1,6 +1,8 @@
 import { defineConfig } from '@playwright/test'
+import { adminSession } from './e2e/admin.ts'
 
 // Runs against an already running stack: docker compose --profile simulator up -d --build
+// The "log in" project logs in once and saves the session; every other test starts with it, unless it says otherwise.
 // A <select> inside its <label> takes its selected option into its accessible name ("Device Living room"), and
 // getByLabel also matches any aria-label containing the text (a chart about "the Device's clock"), so pick a labelled
 // select by role and name prefix: getByRole('combobox', { name: /^Device/ }).
@@ -11,4 +13,8 @@ export default defineConfig({
   use: {
     baseURL: process.env.HOMESTAT_URL ?? 'http://localhost:8080',
   },
+  projects: [
+    { name: 'log in', testMatch: /\.setup\.ts$/ },
+    { name: 'dashboard', dependencies: ['log in'], use: { storageState: adminSession } },
+  ],
 })

@@ -29,3 +29,6 @@ src/api/schema.d.ts
 # Playwright
 test-results/
 playwright-report/
+
+# The admin session the Playwright tests save after logging in
+e2e/.auth
