@@ -1,4 +1,4 @@
-import type { Alert, Device, Metric, Room } from './api/client'
+import type { Alert, Device, Metric, Notification, NotificationSubject, Room } from './api/client'
 import { describeRule, formatAlertValue } from './rules'
 
 type Props = {
@@ -6,6 +6,17 @@ type Props = {
   devices: Device[]
   rooms: Room[]
   metrics: Metric[]
+  /** The latest Notifications, kept live by the event stream. */
+  notifications: Notification[]
+  /** Lists every Notification about the Alert in the Notification log, older ones included. */
+  onShowNotifications: (alertId: string) => void
+}
+
+const subjects: Record<NotificationSubject, string> = {
+  test: 'test',
+  'alert-fired': 'fired',
+  'alert-resolved': 'resolved',
+  'alert-reminder': 'reminder',
 }
 
 const endings: Record<NonNullable<Alert['resolveReason']>, string> = {
@@ -18,7 +29,7 @@ const endings: Record<NonNullable<Alert['resolveReason']>, string> = {
   'no-longer-applies': 'rule no longer applies',
 }
 
-export default function AlertLog({ alerts, devices, rooms, metrics }: Props) {
+export default function AlertLog({ alerts, devices, rooms, metrics, notifications, onShowNotifications }: Props) {
   const logged = alerts.filter((a) => a.status !== 'pending')
 
   return (
@@ -38,6 +49,7 @@ export default function AlertLog({ alerts, devices, rooms, metrics }: Props) {
                 <th>Device</th>
                 <th>Rule</th>
                 <th>Value</th>
+                <th>Notified</th>
               </tr>
             </thead>
             <tbody>
@@ -56,6 +68,27 @@ export default function AlertLog({ alerts, devices, rooms, metrics }: Props) {
                     <td>{device?.name ?? alert.deviceId}</td>
                     <td>{describeRule(alert, metrics)}</td>
                     <td>{formatAlertValue(alert, metrics)}</td>
+                    <td>
+                      {alert.roomId === null ? (
+                        <span className="meta">Nobody: an Unassigned Device</span>
+                      ) : (
+                        <>
+                          <ul className="notified" aria-label="Notifications">
+                            {notifications
+                              .filter((n) => n.alertId === alert.id)
+                              .reverse()
+                              .map((n) => (
+                                <li key={n.id} className={n.status}>
+                                  {n.personName}: {subjects[n.subject]}, {n.status}
+                                </li>
+                              ))}
+                          </ul>
+                          <button type="button" className="link" onClick={() => onShowNotifications(alert.id)}>
+                            All Notifications
+                          </button>
+                        </>
+                      )}
+                    </td>
                   </tr>
                 )
               })}

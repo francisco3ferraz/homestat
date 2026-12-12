@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import AlertLog from './AlertLog.tsx'
 import AlertRules from './AlertRules.tsx'
 import MetricConflicts from './MetricConflicts.tsx'
@@ -12,6 +13,7 @@ import { useHome } from './useHome'
 export default function App() {
   const home = useHome()
   const { devices, rooms, metrics, conflicts, rules, alerts, persons, notifications, live, error } = home
+  const [alertFilter, setAlertFilter] = useState<string>()
 
   return (
     <>
@@ -39,8 +41,23 @@ export default function App() {
             <MetricConflicts conflicts={conflicts} devices={devices} metrics={metrics} home={home} />
             <Rooms devices={devices} rooms={rooms} home={home} />
             <UnassignedDevices devices={devices.filter((d) => d.roomId === null)} rooms={rooms} home={home} />
-            <AlertLog alerts={alerts} devices={devices} rooms={rooms} metrics={metrics} />
-            <NotificationLog notifications={notifications} persons={persons} />
+            <AlertLog
+              alerts={alerts}
+              devices={devices}
+              rooms={rooms}
+              metrics={metrics}
+              notifications={notifications}
+              onShowNotifications={(id) => {
+                setAlertFilter(id)
+                document.getElementById('notification-log-heading')?.scrollIntoView()
+              }}
+            />
+            <NotificationLog
+              notifications={notifications}
+              persons={persons}
+              alertId={alertFilter}
+              onClearAlert={() => setAlertFilter(undefined)}
+            />
             <History devices={devices} metrics={metrics} home={home} />
             <Persons persons={persons} rooms={rooms} home={home} />
             <AlertRules rules={rules} devices={devices} rooms={rooms} metrics={metrics} home={home} />

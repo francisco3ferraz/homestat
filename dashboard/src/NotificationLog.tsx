@@ -5,6 +5,9 @@ type Props = {
   /** The latest Notifications, kept live by the event stream. */
   notifications: Notification[]
   persons: Person[]
+  /** Only the Notifications about this Alert, when the Alert log asked for them. */
+  alertId?: string
+  onClearAlert: () => void
 }
 
 const statuses: { value: NotificationStatus; label: string }[] = [
@@ -14,26 +17,26 @@ const statuses: { value: NotificationStatus; label: string }[] = [
   { value: 'failed', label: 'Failed' },
 ]
 
-export default function NotificationLog({ notifications, persons }: Props) {
+export default function NotificationLog({ notifications, persons, alertId, onClearAlert }: Props) {
   const [personId, setPersonId] = useState('')
   const [status, setStatus] = useState<NotificationStatus | ''>('')
   // The backend's answer for the filter it was asked about, so a change of filter never shows the last one's rows.
   const [filtered, setFiltered] = useState<{ key: string; notifications?: Notification[]; error?: boolean }>()
-  const filtering = personId !== '' || status !== ''
-  const key = `${personId}|${status}`
+  const filtering = personId !== '' || status !== '' || alertId !== undefined
+  const key = `${personId}|${status}|${alertId ?? ''}`
 
   // A filter asks the backend, so it finds older Notifications too; any change to the latest asks again.
   useEffect(() => {
     if (!filtering) return
     let stale = false
     api
-      .GET('/api/notifications', { params: { query: { personId: personId || undefined, status: status || undefined } } })
+      .GET('/api/notifications', { params: { query: { personId: personId || undefined, status: status || undefined, alertId } } })
       .then(({ data }) => !stale && setFiltered(data ? { key, notifications: data } : { key, error: true }))
       .catch(() => !stale && setFiltered({ key, error: true }))
     return () => {
       stale = true
     }
-  }, [filtering, key, personId, status, notifications])
+  }, [filtering, key, personId, status, alertId, notifications])
 
   const current = filtered?.key === key ? filtered : undefined
   const shown = filtering ? current?.notifications : notifications
@@ -71,6 +74,14 @@ export default function NotificationLog({ notifications, persons }: Props) {
           </select>
         </label>
       </div>
+      {alertId !== undefined && (
+        <p className="hint">
+          Showing the Notifications about one Alert.{' '}
+          <button type="button" className="link" onClick={onClearAlert}>
+            Show every Alert's
+          </button>
+        </p>
+      )}
       {filtering && current?.error ? (
         <p role="alert" className="error">Couldn't load the matching Notifications.</p>
       ) : shown === undefined ? (
