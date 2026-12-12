@@ -1,14 +1,44 @@
 import { useCallback, useEffect, useState } from 'react'
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useParams, type Location } from 'react-router'
 import { api } from './api/client'
-import Dashboard from './Dashboard.tsx'
 import Login from './Login.tsx'
+import OldOverview from './OldOverview.tsx'
+import { useHomeData } from './shell/homeContext'
+import NotFound from './shell/NotFound'
+import Placeholder from './shell/Placeholder'
+import { settingsHome, settingsPages } from './shell/settingsPages'
+import Shell from './shell/Shell'
 
 type SessionState = 'checking' | 'logged-in' | 'logged-out'
 
-// Nothing about the home loads until the admin has logged in. The dashboard mounts only then, so it opens its event
-// stream afresh after every login.
+// The page asked for before login sends the Admin there, carried in history state so the login page's own URL stays
+// /login.
+type LoginState = { from?: Location } | null
+
+function RequireLogin({ session }: { session: SessionState }) {
+  const location = useLocation()
+  if (session === 'checking') return null
+  if (session === 'logged-out') return <Navigate to="/login" replace state={{ from: location } satisfies LoginState} />
+  return <Outlet />
+}
+
+function LoginPage({ session, onLoggedIn }: { session: SessionState; onLoggedIn: () => void }) {
+  const from = (useLocation().state as LoginState)?.from
+  if (session === 'checking') return null
+  if (session === 'logged-in') return <Navigate to={from ?? '/'} replace />
+  return <Login onLoggedIn={onLoggedIn} />
+}
+
+function DevicePage() {
+  const { id } = useParams()
+  const device = useHomeData().devices?.find((d) => d.id === id)
+  return <Placeholder title={device?.name ?? id ?? 'Device'} />
+}
+
+// Nothing about the home loads until the Admin has logged in.
 export default function App() {
   const [session, setSession] = useState<SessionState>('checking')
+  const markLoggedIn = useCallback(() => setSession('logged-in'), [])
   const markLoggedOut = useCallback(() => setSession('logged-out'), [])
 
   useEffect(() => {
@@ -19,12 +49,25 @@ export default function App() {
       .catch(() => setSession('logged-in'))
   }, [])
 
-  useEffect(() => {
-    const path = session === 'logged-out' ? '/login' : session === 'logged-in' ? '/' : undefined
-    if (path && window.location.pathname !== path) window.history.replaceState(null, '', path)
-  }, [session])
-
-  if (session === 'checking') return null
-  if (session === 'logged-out') return <Login onLoggedIn={() => setSession('logged-in')} />
-  return <Dashboard onLoggedOut={markLoggedOut} />
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/login" element={<LoginPage session={session} onLoggedIn={markLoggedIn} />} />
+        <Route element={<RequireLogin session={session} />}>
+          <Route element={<Shell onLoggedOut={markLoggedOut} />}>
+            <Route index element={<OldOverview />} />
+            <Route path="devices" element={<Placeholder title="Devices" />} />
+            <Route path="devices/:id" element={<DevicePage />} />
+            <Route path="alerts" element={<Placeholder title="Alerts" />} />
+            <Route path="alerts/:id" element={<Placeholder title="Alert" />} />
+            <Route path="settings" element={<Navigate to={settingsHome} replace />} />
+            {settingsPages.map(({ path, title }) => (
+              <Route key={path} path={`settings/${path}`} element={<Placeholder title={title} />} />
+            ))}
+            <Route path="*" element={<NotFound />} />
+          </Route>
+        </Route>
+      </Routes>
+    </BrowserRouter>
+  )
 }
