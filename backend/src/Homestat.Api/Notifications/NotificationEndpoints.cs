@@ -27,8 +27,8 @@ public static class NotificationEndpoints
             .WithTags("Notifications")
             .WithName("ListNotifications")
             .WithSummary("""
-                The Notification log, newest first: 'limit' of them (200 by default), only one Person's, only one Alert's, only the
-                notices that one Device went offline or came back, or only those with one status (queued, retrying, sent or failed), if asked.
+                The Notification log, newest first: 'limit' of them (200 by default), only one Person's, only one Alert's, only those telling
+                the Admins that one Device went offline or came back, or only those with one status (queued, retrying, sent or failed), if asked.
                 """);
 
         app.MapPost("/api/persons/{id:guid}/test-notification", async Task<Results<Accepted<Notification>, NotFound>> (

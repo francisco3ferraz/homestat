@@ -88,7 +88,7 @@ public sealed class NotificationQueue(NpgsqlDataSource db, LiveEvents events, Ti
     /// <param name="personId">Only this Person's, if given.</param>
     /// <param name="status">Only those with this status, if given.</param>
     /// <param name="alertId">Only those about this Alert, if given.</param>
-    /// <param name="deviceId">Only the notices that this Device went offline or came back, if given.</param>
+    /// <param name="deviceId">Only those telling the Admins that this Device went offline or came back, if given.</param>
     public async Task<IReadOnlyList<Notification>> ListAsync(Guid? personId, NotificationStatus? status, Guid? alertId, string? deviceId, int limit)
     {
         await using var conn = await db.OpenConnectionAsync();

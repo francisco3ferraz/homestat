@@ -10,7 +10,7 @@
         "tags": [
           "Notifications"
         ],
-        "summary": "The Notification log, newest first: 'limit' of them (200 by default), only one Person's, only one Alert's, only the\nnotices that one Device went offline or came back, or only those with one status (queued, retrying, sent or failed), if asked.",
+        "summary": "The Notification log, newest first: 'limit' of them (200 by default), only one Person's, only one Alert's, only those telling\nthe Admins that one Device went offline or came back, or only those with one status (queued, retrying, sent or failed), if asked.",
         "operationId": "ListNotifications",
         "parameters": [
           {

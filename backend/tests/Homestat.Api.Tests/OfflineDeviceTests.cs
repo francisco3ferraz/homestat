@@ -22,7 +22,7 @@ public sealed class OfflineDeviceTests(Infrastructure infra)
         await events.WaitForAsync("device-offline", device.Id);
         app.Clock.SetUtcNow(Start.AddMinutes(5));
 
-        var offline = await NoticesAsync(app, device.Id, 1);
+        var offline = await AdminNotificationsAsync(app, device.Id, 1);
         Assert.Equal([("Me", household.Admin.Id, "device-offline", "Homestat: Bedside in Parents' room has been offline for 5 min.")],
             offline.Select(n => (n.PersonName, n.PersonId!.Value, n.Subject, n.Text)));
         Assert.Null(offline[0].AlertId);
@@ -30,9 +30,9 @@ public sealed class OfflineDeviceTests(Infrastructure infra)
         app.Clock.SetUtcNow(Start.AddMinutes(12));
         await device.StatusAsync("online");
 
-        var notices = await NoticesAsync(app, device.Id, 2);
+        var told = await AdminNotificationsAsync(app, device.Id, 2);
         Assert.Equal([("Me", "device-online", "Homestat: Bedside in Parents' room is back online after 12 min offline."), ("Me", "device-offline", offline[0].Text)],
-            notices.Select(n => (n.PersonName, n.Subject, n.Text)));
+            told.Select(n => (n.PersonName, n.Subject, n.Text)));
     }
 
     [Fact]
@@ -49,8 +49,39 @@ public sealed class OfflineDeviceTests(Infrastructure infra)
         await app.WaitForDeviceAsync(device.Id, d => !d.Online);
 
         app.Clock.SetUtcNow(Start.AddMinutes(8));
-        var notice = Assert.Single(await NoticesAsync(app, device.Id, 1));
-        Assert.Equal("Homestat: the Unassigned Device Bedside has been offline for 5 min.", notice.Text);
+        var offlineFor5 = Assert.Single(await AdminNotificationsAsync(app, device.Id, 1));
+        Assert.Equal("Homestat: the Unassigned Device Bedside has been offline for 5 min.", offlineFor5.Text);
+    }
+
+    [Fact]
+    public async Task A_restart_does_not_take_the_brokers_old_online_status_for_the_device_coming_back()
+    {
+        var app = await HomestatApp.StartAsync(infra);
+        await HouseholdAsync(app);
+        await using var device = await OnlineDeviceAsync(app, roomId: null);
+        app.Clock.SetUtcNow(Start.AddMinutes(3));
+        await app.WaitForDeviceAsync(device.Id, d => !d.Online);
+        app.Clock.SetUtcNow(Start.AddMinutes(8));
+        await AdminNotificationsAsync(app, device.Id, 1);
+
+        // The broker still holds the "online" the Device published, and replays it to the new backend. It replays
+        // retained topics in the order they first appeared, so once a Device that first connected while the backend
+        // was down shows online, the replay of this one has been handled.
+        var sentinel = app.Device();
+        await using var restarted = await app.RestartAsync(async () =>
+        {
+            await sentinel.AnnounceAsync(Thermometer);
+            await sentinel.StatusAsync("online");
+        });
+        await using var _ = sentinel;
+        await restarted.WaitForDeviceAsync(sentinel.Id, d => d.Online);
+        Assert.False((await restarted.GetDeviceAsync(device.Id))!.Online);
+        restarted.Clock.SetUtcNow(Start.AddMinutes(20));
+        await device.ReadingsAsync(Start.AddMinutes(20), """{"temperature":21}""");
+
+        var told = await AdminNotificationsAsync(restarted, device.Id, 2);
+        Assert.Equal("Homestat: the Unassigned Device Bedside is back online after 17 min offline.", told[0].Text);
+        Assert.Single(told, n => n.Subject == "device-online");
     }
 
     [Fact]
@@ -69,7 +100,7 @@ public sealed class OfflineDeviceTests(Infrastructure infra)
         await app.WaitForDeviceAsync(blip.Id, d => d.Online);
         app.Clock.SetUtcNow(Start.AddMinutes(10));
 
-        await NoticesAsync(app, dead.Id, 1);
+        await AdminNotificationsAsync(app, dead.Id, 1);
         Assert.Empty(await app.GetNotificationsAsync($"?deviceId={blip.Id}"));
     }
 
@@ -86,7 +117,7 @@ public sealed class OfflineDeviceTests(Infrastructure infra)
         device.Drop();
         await app.WaitForDeviceAsync(device.Id, d => !d.Online);
         app.Clock.SetUtcNow(Start.AddHours(1));
-        await NoticesAsync(app, device.Id, 1);
+        await AdminNotificationsAsync(app, device.Id, 1);
 
         var alert = Assert.Single(await app.GetAlertsAsync(), a => a.DeviceId == device.Id);
         Assert.Equal(("firing", (DateTimeOffset?)null), (alert.Status, alert.ResolvedAt));
@@ -103,14 +134,17 @@ public sealed class OfflineDeviceTests(Infrastructure infra)
         return device;
     }
 
-    // Every backend under test shares one broker, so other tests' Devices go offline here too.
-    /// <summary>Waits for at least <paramref name="count"/> notices about the Device, and returns them newest first.</summary>
-    private static Task<List<NotificationView>> NoticesAsync(HomestatApp app, string deviceId, int count) =>
+    /// <summary>
+    /// Waits for at least <paramref name="count"/> Notifications telling the Admins the Device went offline or came
+    /// back, and returns them newest first.
+    /// </summary>
+    private static Task<List<NotificationView>> AdminNotificationsAsync(HomestatApp app, string deviceId, int count) =>
         Eventually.Get(async () =>
         {
+            // Every backend under test shares one broker, so other tests' Devices go offline here too.
             var found = await app.GetNotificationsAsync($"?deviceId={deviceId}");
             return found.Count >= count ? found : null;
-        }, $"{count} notices about device {deviceId}");
+        }, $"{count} Notifications about device {deviceId}");
 
     // Mum is subscribed to the Device's Room; only I am an Admin.
     private static async Task<Household> HouseholdAsync(HomestatApp app)

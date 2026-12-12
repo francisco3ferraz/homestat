@@ -164,7 +164,6 @@ export function isStale(alert: Alert, devices: Device[] | undefined) {
   return alert.status === 'firing' && devices?.find((d) => d.id === alert.deviceId)?.online === false
 }
 
-/** Tells the Admin what a stale Alert means. */
 export const staleHint = 'Still Firing, but its Device is offline, so its latest value is unknown'
 
 function sameConflict(a: MetricConflict, b: MetricConflict) {

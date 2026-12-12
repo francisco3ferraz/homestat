@@ -7,7 +7,7 @@ alter table devices
 -- A Device already offline counts from now, so the Admins hear about it if it stays that way.
 update devices set offline_since = now() where not online;
 
--- The Device a Notification is about, for a notice to the Admins that it went offline or came back.
+-- The Device a Notification is about, for one telling the Admins that it went offline or came back.
 -- A Device's row is never deleted, even when it is forgotten.
 alter table notifications add column device_id text references devices (id);
 

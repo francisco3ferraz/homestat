@@ -53,7 +53,13 @@ public sealed class DeviceRegistry(NpgsqlDataSource db, LiveEvents events, Alert
     {
         await using var conn = await db.OpenConnectionAsync();
         await using var tx = await conn.BeginTransactionAsync();
-        var wasOnline = await conn.ExecuteScalarAsync<bool?>("select online from devices where id = @id for update", new { id }, tx);
+        var was = await conn.QuerySingleOrDefaultAsync<(bool Online, DateTime? OfflineSince)?>(
+            "select online, offline_since from devices where id = @id for update", new { id }, tx);
+        var wasOnline = was?.Online;
+        // A replayed "online" for a Device already known to be offline is older than what the backend knows: the
+        // Device may have gone quiet without the broker noticing. It is back once it says something now.
+        if (online && seenAt is null && was?.OfflineSince is not null)
+            return;
         IReadOnlyList<Notification> queued = online ? await ComeBackAsync(conn, tx, id) : [];
         await conn.ExecuteAsync("""
             insert into devices (id, online, last_seen_at, offline_since) values (@id, @online, @seenAt, @offlineSince)
@@ -93,20 +99,19 @@ public sealed class DeviceRegistry(NpgsqlDataSource db, LiveEvents events, Alert
     /// <summary>Marks offline every online Device not heard from since <paramref name="quietSince"/>.</summary>
     public async Task MarkSilentOfflineAsync(DateTimeOffset quietSince)
     {
+        const string Quiet = "online and (last_seen_at is null or last_seen_at <= @quietSince)";
         IEnumerable<string> quiet;
         await using (var conn = await db.OpenConnectionAsync())
-            quiet = await conn.QueryAsync<string>(
-                "select id from devices where online and (last_seen_at is null or last_seen_at <= @quietSince)", new { quietSince });
+            quiet = await conn.QueryAsync<string>($"select id from devices where {Quiet}", new { quietSince });
         foreach (var id in quiet)
         {
             await OneChangeAtATimeAsync(id, async () =>
             {
                 await using var conn = await db.OpenConnectionAsync();
                 // It may have spoken since the list was taken.
-                if (await conn.ExecuteAsync("""
-                        update devices set online = false, offline_since = @now
-                        where id = @id and online and (last_seen_at is null or last_seen_at <= @quietSince)
-                        """, new { id, quietSince, now = clock.GetUtcNow() }) == 1)
+                if (await conn.ExecuteAsync(
+                        $"update devices set online = false, offline_since = @now where id = @id and {Quiet}",
+                        new { id, quietSince, now = clock.GetUtcNow() }) == 1)
                     await PublishAsync(LiveEventTypes.DeviceOffline, id);
             });
         }
@@ -163,7 +168,7 @@ public sealed class DeviceRegistry(NpgsqlDataSource db, LiveEvents events, Alert
             where d.id = @id
             """, new { id }, tx);
 
-    // System notices go to whoever is an Admin when they are sent.
+    // A Notification about a Device going offline or coming back goes to whoever is an Admin when it is sent.
     private async Task<IReadOnlyList<Notification>> NotifyAdminsAsync(
         NpgsqlConnection conn, NpgsqlTransaction tx, string id, NotificationSubject subject, string text)
     {
