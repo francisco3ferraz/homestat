@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { flushSync } from 'react-dom'
 import Glyph from './Glyph'
+import { Highlight } from './Highlight'
 import { reducedMotion } from './motion'
 
 type Theme = 'light' | 'dark' | 'system'
@@ -42,7 +43,7 @@ export default function ThemeSwitch() {
     <div
       role="radiogroup"
       aria-label="Theme"
-
+      data-highlight-root
       className="relative flex flex-col gap-0.5 rounded-lg bg-sunk p-0.5 text-xs text-muted lg:flex-row"
     >
       {themes.map(({ value, label, icon }) => (
@@ -52,7 +53,7 @@ export default function ThemeSwitch() {
             theme === value ? 'text-ink' : 'hover:text-ink'
           }`}
         >
-          {theme === value && <span aria-hidden className="absolute inset-0 rounded-md bg-raised shadow-sm" />}
+          {theme === value && <Highlight group="theme" className="rounded-md bg-raised shadow-sm" />}
           {/* Covers the whole option, so a click anywhere on it lands on the radio itself. */}
           <input
             type="radio"

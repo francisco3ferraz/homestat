@@ -1,8 +1,10 @@
+import { useRef } from 'react'
 import { Outlet, useLocation } from 'react-router'
 import { api } from '../api/client'
 import { useHome } from '../useHome'
 import Header from './Header'
 import { HomeContext } from './homeContext'
+import { useLiftIn } from './motion'
 import SettingsTabs from './SettingsTabs'
 import Sidebar from './Sidebar'
 
@@ -12,6 +14,8 @@ import Sidebar from './Sidebar'
 export default function Shell({ onLoggedOut }: { onLoggedOut: () => void }) {
   const home = useHome(onLoggedOut)
   const { pathname } = useLocation()
+  const page = useRef<HTMLElement>(null)
+  useLiftIn(page)
 
   function logOut() {
     api
@@ -27,7 +31,7 @@ export default function Shell({ onLoggedOut }: { onLoggedOut: () => void }) {
         <div className="min-w-0 flex-1 lg:py-2 lg:pr-2">
           <div className="min-h-full bg-card lg:rounded-2xl lg:border lg:border-line">
             <Header />
-            <main className="mx-auto max-w-6xl px-4 pt-4 pb-28 sm:px-8">
+            <main ref={page} className="mx-auto max-w-6xl px-4 pt-4 pb-28 sm:px-8">
               {home.error && (
                 <p role="alert" className="mb-6 rounded-lg border border-fire/40 px-4 py-2 text-sm text-fire">
                   {home.error}

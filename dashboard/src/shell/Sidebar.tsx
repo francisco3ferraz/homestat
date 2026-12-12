@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import Glyph from './Glyph'
 import { useHomeData } from './homeContext'
+import { Highlight } from './Highlight'
 import { settingsHome, settingsPages } from './settingsPages'
 import ThemeSwitch from './ThemeSwitch'
 
@@ -70,7 +71,7 @@ function NavItem({
       aria-current={active ? 'page' : undefined}
       className={`relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${active ? 'font-medium text-ink' : 'text-muted hover:text-ink'}`}
     >
-      {active && <span aria-hidden className="absolute inset-0 rounded-lg bg-raised shadow-sm ring-1 ring-line" />}
+      {active && <Highlight group="sidebar" className="rounded-lg bg-raised shadow-sm ring-1 ring-line" />}
       <span className="relative flex w-full items-center gap-3">
         <Icon name={icon} />
         <span className="sr-only flex-1 lg:not-sr-only">{label}</span>
@@ -97,7 +98,7 @@ export default function Sidebar({ onLogOut }: { onLogOut: () => void }) {
         <span aria-hidden className="size-2.5 shrink-0 rounded-full bg-ink" />
         <span className="sr-only lg:not-sr-only">Homestat</span>
       </div>
-      <nav aria-label="Main" className="relative flex flex-1 flex-col gap-0.5 px-3 py-2">
+      <nav aria-label="Main" data-highlight-root className="relative flex flex-1 flex-col gap-0.5 px-3 py-2">
         <NavItem to="/" icon="overview" label="Overview" active={pathname === '/'} />
         <NavItem to="/devices" icon="devices" label="Devices" active={within(pathname, '/devices')}>
           <Badge count={unassigned} what="Unassigned" />
