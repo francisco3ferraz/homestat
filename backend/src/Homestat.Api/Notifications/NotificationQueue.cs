@@ -16,16 +16,37 @@ public sealed class NotificationQueue(NpgsqlDataSource db, LiveEvents events, Ti
     public async Task<Notification> EnqueueAsync(Guid personId, string personName, NotificationSubject subject, string text)
     {
         await using var conn = await db.OpenConnectionAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        var notification = await EnqueueAsync(conn, tx, personId, personName, subject, text, alertId: null);
+        await tx.CommitAsync();
+        Announce([notification]);
+        return notification;
+    }
+
+    /// <summary>
+    /// Queues a Notification as part of the caller's transaction. Pass it to <see cref="Announce"/> once that commits:
+    /// until then nobody else can see it.
+    /// </summary>
+    /// <param name="alertId">The Alert it is about, if any.</param>
+    public async Task<Notification> EnqueueAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, Guid personId, string personName, NotificationSubject subject, string text, Guid? alertId)
+    {
         var now = clock.GetUtcNow();
         var row = await conn.QuerySingleAsync<NotificationRow>($"""
-            insert into notifications (person_id, person_name, subject, text, status, queued_at, next_attempt_at)
-            values (@personId, @personName, @subject, @text, 'queued', @now, @now)
+            insert into notifications (person_id, person_name, subject, text, status, queued_at, next_attempt_at, alert_id)
+            values (@personId, @personName, @subject, @text, 'queued', @now, @now, @alertId)
             returning {Columns}
-            """, new { personId, personName, subject = ToDb(subject), text, now });
-        var notification = row.ToNotification();
-        events.Publish(LiveEventTypes.NotificationQueued, notification);
-        Wake();
-        return notification;
+            """, new { personId, personName, subject = ToDb(subject), text, now, alertId }, tx);
+        return row.ToNotification();
+    }
+
+    /// <summary>Announces Notifications queued in a transaction that has committed, and has them sent.</summary>
+    public void Announce(IReadOnlyCollection<Notification> queued)
+    {
+        foreach (var notification in queued)
+            events.Publish(LiveEventTypes.NotificationQueued, notification);
+        if (queued.Count > 0)
+            Wake();
     }
 
     /// <summary>Tells the dispatcher there may be Notifications due.</summary>
@@ -64,26 +85,31 @@ public sealed class NotificationQueue(NpgsqlDataSource db, LiveEvents events, Ti
     /// <summary>The newest Notifications first.</summary>
     /// <param name="personId">Only this Person's, if given.</param>
     /// <param name="status">Only those with this status, if given.</param>
-    public async Task<IReadOnlyList<Notification>> ListAsync(Guid? personId, NotificationStatus? status, int limit)
+    /// <param name="alertId">Only those about this Alert, if given.</param>
+    public async Task<IReadOnlyList<Notification>> ListAsync(Guid? personId, NotificationStatus? status, Guid? alertId, int limit)
     {
         await using var conn = await db.OpenConnectionAsync();
         var rows = await conn.QueryAsync<NotificationRow>($"""
             {SelectNotifications}
             where (@personId::uuid is null or person_id = @personId) and (@status::text is null or status = @status)
+                and (@alertId::uuid is null or alert_id = @alertId)
             order by queued_at desc, id
             limit @limit
-            """, new { personId, status = status is { } s ? ToDb(s) : null, limit });
+            """, new { personId, status = status is { } s ? ToDb(s) : null, alertId, limit });
         return rows.Select(r => r.ToNotification()).ToList();
     }
 
     private const string Columns = """
         id, person_id as PersonId, person_name as PersonName, subject, text, status, attempts, last_error as LastError,
-        queued_at as QueuedAt, next_attempt_at as NextAttemptAt, sent_at as SentAt
+        queued_at as QueuedAt, next_attempt_at as NextAttemptAt, sent_at as SentAt, alert_id as AlertId
         """;
 
     private static string ToDb(NotificationSubject subject) => subject switch
     {
         NotificationSubject.Test => "test",
+        NotificationSubject.AlertFired => "alert-fired",
+        NotificationSubject.AlertResolved => "alert-resolved",
+        NotificationSubject.AlertReminder => "alert-reminder",
         _ => throw new ArgumentOutOfRangeException(nameof(subject)),
     };
 
@@ -100,7 +126,7 @@ public sealed class NotificationQueue(NpgsqlDataSource db, LiveEvents events, Ti
 
     private sealed record NotificationRow(
         Guid Id, Guid? PersonId, string PersonName, string Subject, string Text, string Status, int Attempts, string? LastError,
-        DateTime QueuedAt, DateTime? NextAttemptAt, DateTime? SentAt)
+        DateTime QueuedAt, DateTime? NextAttemptAt, DateTime? SentAt, Guid? AlertId)
     {
         public Notification ToNotification() => new(
             Id, PersonId, PersonName,
@@ -109,6 +135,7 @@ public sealed class NotificationQueue(NpgsqlDataSource db, LiveEvents events, Ti
             Enum.Parse<NotificationStatus>(Status, ignoreCase: true),
             Attempts, LastError, AsUtc(QueuedAt),
             NextAttemptAt is { } next ? AsUtc(next) : null,
-            SentAt is { } sent ? AsUtc(sent) : null);
+            SentAt is { } sent ? AsUtc(sent) : null,
+            AlertId);
     }
 }

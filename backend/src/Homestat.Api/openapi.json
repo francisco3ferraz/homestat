@@ -10,7 +10,7 @@
         "tags": [
           "Notifications"
         ],
-        "summary": "The Notification log, newest first: 'limit' of them (200 by default), only one Person's, or only those with one status (queued, retrying, sent or failed), if asked.",
+        "summary": "The Notification log, newest first: 'limit' of them (200 by default), only one Person's, only one Alert's, or only those with one status (queued, retrying, sent or failed), if asked.",
         "operationId": "ListNotifications",
         "parameters": [
           {
@@ -26,6 +26,14 @@
             "in": "query",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "alertId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           },
           {
@@ -1493,7 +1501,8 @@
           "lastError",
           "queuedAt",
           "nextAttemptAt",
-          "sentAt"
+          "sentAt",
+          "alertId"
         ],
         "type": "object",
         "properties": {
@@ -1547,6 +1556,13 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "alertId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -1560,7 +1576,10 @@
       },
       "NotificationSubject": {
         "enum": [
-          "test"
+          "test",
+          "alert-fired",
+          "alert-resolved",
+          "alert-reminder"
         ]
       },
       "Person": {

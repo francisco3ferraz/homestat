@@ -1,5 +1,6 @@
 using Dapper;
 using Homestat.Api.Live;
+using Homestat.Api.Notifications;
 using Homestat.Api.Readings;
 using Npgsql;
 using Rules = Homestat.RuleEngine;
@@ -10,12 +11,13 @@ namespace Homestat.Api.Alerts;
 /// Feeds Readings, the passing of time, and changes to Devices and Alert Rules into the Rule Engine, and keeps the
 /// Alerts it decides on. Rule changes go through here too, so no Reading is ever judged against a half-made change.
 /// </summary>
-public sealed class AlertService(NpgsqlDataSource db, AlertRuleStore rules, LiveEvents events, TimeProvider clock)
+public sealed class AlertService(NpgsqlDataSource db, AlertRuleStore rules, NotificationQueue notifications, LiveEvents events, TimeProvider clock)
 {
     private const string SelectAlerts = """
         select id, rule_id as RuleId, device_id as DeviceId, room_id as RoomId, metric, operator, threshold, min, max, status,
             numeric_value as NumericValue, boolean_value as BooleanValue, started_at as StartedAt, fired_at as FiredAt,
-            resolved_at as ResolvedAt, resolve_reason as ResolveReason, clear_since as ClearSince, reminded_at as RemindedAt
+            resolved_at as ResolvedAt, resolve_reason as ResolveReason, clear_since as ClearSince, reminded_at as RemindedAt,
+            room_name as RoomName, device_name as DeviceName, metric_name as MetricName, unit
         from alerts
         """;
 
@@ -153,6 +155,7 @@ public sealed class AlertService(NpgsqlDataSource db, AlertRuleStore rules, Live
             .ToDictionary(r => (r.RuleId, r.DeviceId));
 
         var announced = new List<(string Type, Alert Alert)>();
+        var queued = new List<Notification>();
         IReadOnlyList<Rules.Alert> alerts = open.Values.Select(r => r.ToEngine()).ToList();
         foreach (var input in inputs)
         {
@@ -171,13 +174,15 @@ public sealed class AlertService(NpgsqlDataSource db, AlertRuleStore rules, Live
                             Guid.NewGuid(), rule.Id, transition.Alert.DeviceId, rooms.GetValueOrDefault(transition.Alert.DeviceId), rule.Metric,
                             AlertRuleStore.OperatorToDb(rule.Condition.Operator), rule.Condition.Threshold, rule.Condition.Min, rule.Condition.Max,
                             firing ? "firing" : "pending", transition.Value as double?, transition.Value as bool?,
-                            transition.Time.UtcDateTime, firing ? transition.Time.UtcDateTime : null, null, null, null, null);
+                            transition.Time.UtcDateTime, firing ? transition.Time.UtcDateTime : null, null, null, null, null, null, null, null, null);
                         await conn.ExecuteAsync("""
                             insert into alerts (id, rule_id, device_id, room_id, metric, operator, threshold, min, max, status,
                                 numeric_value, boolean_value, started_at, fired_at)
                             values (@Id, @RuleId, @DeviceId, @RoomId, @Metric, @Operator, @Threshold, @Min, @Max, @Status,
                                 @NumericValue, @BooleanValue, @StartedAt, @FiredAt)
                             """, row, tx);
+                        if (firing)
+                            row = await FireAsync(conn, tx, row, queued);
                         open[key] = row;
                         announced.Add((firing ? LiveEventTypes.AlertFired : LiveEventTypes.AlertPending, row.ToAlert()));
                         break;
@@ -193,6 +198,7 @@ public sealed class AlertService(NpgsqlDataSource db, AlertRuleStore rules, Live
                             update alerts set status = @Status, fired_at = @FiredAt, numeric_value = @NumericValue, boolean_value = @BooleanValue
                             where id = @Id
                             """, row, tx);
+                        row = await FireAsync(conn, tx, row, queued);
                         open[key] = row;
                         announced.Add((LiveEventTypes.AlertFired, row.ToAlert()));
                         break;
@@ -203,19 +209,34 @@ public sealed class AlertService(NpgsqlDataSource db, AlertRuleStore rules, Live
                         break;
                     case Rules.TransitionKind.Resolved:
                     case Rules.TransitionKind.ForceResolved:
+                        var ending = transition.Reason is { } reason ? FromEngine(reason) : ResolveReason.Cleared;
                         row = row! with
                         {
                             Status = "resolved",
                             ResolvedAt = transition.Time.UtcDateTime,
-                            ResolveReason = ReasonToDb(transition.Reason is { } reason ? FromEngine(reason) : ResolveReason.Cleared),
+                            ResolveReason = ReasonToDb(ending),
                             ClearSince = null,
                         };
                         await conn.ExecuteAsync("""
                             update alerts set status = @Status, resolved_at = @ResolvedAt, resolve_reason = @ResolveReason, clear_since = null
                             where id = @Id
                             """, row, tx);
+                        if (row.Subject() is { } ended)
+                        {
+                            var text = ending == ResolveReason.Cleared
+                                ? AlertMessages.Cleared(ended, transition.Value!)
+                                : AlertMessages.Ended(ended, ending);
+                            await NotifyAsync(conn, tx, row, NotificationSubject.AlertResolved, text, queued);
+                        }
                         open.Remove(key);
                         announced.Add((LiveEventTypes.AlertResolved, row.ToAlert()));
+                        break;
+                    case Rules.TransitionKind.Reminder:
+                        if (row!.Subject() is { } firingFor)
+                        {
+                            var text = AlertMessages.Reminder(firingFor, transition.Time - AsUtc(row.FiredAt!.Value));
+                            await NotifyAsync(conn, tx, row, NotificationSubject.AlertReminder, text, queued);
+                        }
                         break;
                 }
             }
@@ -238,6 +259,45 @@ public sealed class AlertService(NpgsqlDataSource db, AlertRuleStore rules, Live
 
         foreach (var (type, alert) in announced)
             events.Publish(type, alert);
+        notifications.Announce(queued);
+    }
+
+    /// <summary>
+    /// Fixes who hears about an Alert that just fired, the subscribers of its Room now, and queues their Fired
+    /// Notifications. An Alert on an Unassigned Device notifies nobody.
+    /// </summary>
+    /// <returns>The row with the names its Notifications use.</returns>
+    private async Task<AlertRow> FireAsync(NpgsqlConnection conn, NpgsqlTransaction tx, AlertRow row, List<Notification> queued)
+    {
+        if (row.RoomId is null)
+            return row;
+        var names = await conn.QuerySingleAsync<(string RoomName, string DeviceName, string MetricName, string? Unit)>("""
+            select r.name, coalesce(d.friendly_name, d.announced_name, d.id), coalesce(m.display_name, m.announced_name),
+                case when m.kind = 'numeric' then m.unit end
+            from rooms r, devices d, metrics m
+            where r.id = @RoomId and d.id = @DeviceId and m.key = @Metric
+            """, row, tx);
+        row = row with { RoomName = names.RoomName, DeviceName = names.DeviceName, MetricName = names.MetricName, Unit = names.Unit };
+        await conn.ExecuteAsync("""
+            update alerts set room_name = @RoomName, device_name = @DeviceName, metric_name = @MetricName, unit = @Unit where id = @Id;
+            insert into alert_recipients (alert_id, person_id) select @Id, person_id from subscriptions where room_id = @RoomId;
+            """, row, tx);
+        var text = AlertMessages.Fired(row.Subject()!, row.ToAlert().Value);
+        await NotifyAsync(conn, tx, row, NotificationSubject.AlertFired, text, queued);
+        return row;
+    }
+
+    /// <summary>Queues a Notification to each of the Alert's recipients who still exists.</summary>
+    private async Task NotifyAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, AlertRow alert, NotificationSubject subject, string text, List<Notification> queued)
+    {
+        var recipients = await conn.QueryAsync<(Guid Id, string Name)>("""
+            select p.id, p.name from alert_recipients r join persons p on p.id = r.person_id
+            where r.alert_id = @Id
+            order by lower(p.name), p.id
+            """, alert, tx);
+        foreach (var (id, name) in recipients)
+            queued.Add(await notifications.EnqueueAsync(conn, tx, id, name, subject, text, alert.Id));
     }
 
     private async Task PublishRuleAsync(string type, Guid id)
@@ -342,7 +402,7 @@ public sealed class AlertService(NpgsqlDataSource db, AlertRuleStore rules, Live
     private sealed record AlertRow(
         Guid Id, Guid RuleId, string DeviceId, Guid? RoomId, string Metric, string Operator, double? Threshold, double? Min, double? Max,
         string Status, double? NumericValue, bool? BooleanValue, DateTime StartedAt, DateTime? FiredAt, DateTime? ResolvedAt,
-        string? ResolveReason, DateTime? ClearSince, DateTime? RemindedAt)
+        string? ResolveReason, DateTime? ClearSince, DateTime? RemindedAt, string? RoomName, string? DeviceName, string? MetricName, string? Unit)
     {
         public Alert ToAlert() => new(
             Id, RuleId, DeviceId, RoomId, Metric,
@@ -353,6 +413,11 @@ public sealed class AlertService(NpgsqlDataSource db, AlertRuleStore rules, Live
             FiredAt is { } fired ? AsUtc(fired) : null,
             ResolvedAt is { } resolved ? AsUtc(resolved) : null,
             ResolveReason is { } reason ? ReasonFromDb(reason) : null);
+
+        /// <summary>What its Notifications say it is about; null when it has no recipients, being on an Unassigned Device or not yet fired.</summary>
+        public AlertMessages.Subject? Subject() => RoomName is null
+            ? null
+            : new(RoomName, DeviceName!, MetricName!, Unit, new RuleCondition(AlertRuleStore.OperatorFromDb(Operator), Threshold, Min, Max));
 
         public Rules.Alert ToEngine() => Status == "pending"
             ? new Rules.Alert(RuleId, DeviceId, Rules.AlertPhase.Pending, AsUtc(StartedAt))
