@@ -3,6 +3,9 @@
 msg=$(grep -v '^#' "$1" | sed -e '/^[[:space:]]*$/d')
 lines=$(printf '%s\n' "$msg" | wc -l | tr -d ' ')
 
+# fixup!/squash!/amend! commits are squashed away by rebase --autosquash before anything is pushed.
+printf '%s\n' "$msg" | head -n 1 | grep -Eq '^(fixup|squash|amend)! ' && exit 0
+
 if [ "$lines" -ne 1 ]; then
   echo "commit-msg: message must be exactly one line (got $lines)." >&2
   exit 1
