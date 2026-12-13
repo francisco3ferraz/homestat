@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 
-/** The current time, moving on every half minute, for text such as "5 min ago" that goes stale as it sits. */
-export function useNow() {
+/** The current time, moving on every half minute or as often as asked, for text such as "5 min ago" that goes stale as it sits. */
+export function useNow(everyMs = 30_000) {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 30_000)
+    const timer = setInterval(() => setNow(Date.now()), everyMs)
     return () => clearInterval(timer)
-  }, [])
+  }, [everyMs])
   return now
 }
 

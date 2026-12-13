@@ -13,7 +13,9 @@ import {
   type PersonRequest,
   type Reading,
   type Room,
+  type SystemStatus,
 } from '../api/client'
+import { ReadingRate } from './readingRate'
 import { applyChange, emptyHome, type HomeChange } from './state'
 
 const retryEveryMs = 5000
@@ -33,6 +35,7 @@ export function useHome(onLoggedOut: () => void) {
   const [actionError, setActionError] = useState<string>()
   const [reconnects, setReconnects] = useState(0)
   const reload = useRef(() => {})
+  const [readingRate] = useState(() => new ReadingRate())
 
   useEffect(() => {
     // The only stream this tab opens: browsers allow few connections per server over HTTP/1.1.
@@ -48,7 +51,7 @@ export function useHome(onLoggedOut: () => void) {
       const current = ++loads
       waiting ??= []
       clearTimeout(retry)
-      const [devices, rooms, metrics, conflicts, readings, rules, alerts, persons, notifications] = await Promise.all([
+      const [devices, rooms, metrics, conflicts, readings, rules, alerts, persons, notifications, status] = await Promise.all([
         api.GET('/api/devices'),
         api.GET('/api/rooms'),
         api.GET('/api/metrics'),
@@ -58,9 +61,14 @@ export function useHome(onLoggedOut: () => void) {
         api.GET('/api/alerts'),
         api.GET('/api/persons'),
         api.GET('/api/notifications'),
+        api.GET('/api/status'),
       ]).catch(() => [])
       if (stopped || current !== loads) return
-      if ([devices, rooms, metrics, conflicts, readings, rules, alerts, persons, notifications].some((r) => r?.response.status === 401))
+      if (
+        [devices, rooms, metrics, conflicts, readings, rules, alerts, persons, notifications, status].some(
+          (r) => r?.response.status === 401,
+        )
+      )
         return onLoggedOut()
       if (
         devices?.data &&
@@ -71,7 +79,8 @@ export function useHome(onLoggedOut: () => void) {
         rules?.data &&
         alerts?.data &&
         persons?.data &&
-        notifications?.data
+        notifications?.data &&
+        status?.data
       ) {
         dispatch({
           type: 'loaded',
@@ -84,6 +93,7 @@ export function useHome(onLoggedOut: () => void) {
           alerts: alerts.data,
           persons: persons.data,
           notifications: notifications.data,
+          status: status.data,
         })
         waiting.forEach(dispatch)
         waiting = undefined
@@ -129,6 +139,7 @@ export function useHome(onLoggedOut: () => void) {
     source.addEventListener('device-forgotten', (event) => receive({ type: 'forgotten', id: JSON.parse(event.data).id }))
     source.addEventListener('readings-received', (event) => {
       const readings: Reading[] = JSON.parse(event.data)
+      readingRate.record(readings.length)
       receive({ type: 'readings', readings })
     })
     for (const type of ['metric-defined', 'metric-changed']) {
@@ -161,8 +172,17 @@ export function useHome(onLoggedOut: () => void) {
         receive({ type: 'rule', rule })
       })
     }
+    source.addEventListener('system-status-changed', (event) => {
+      const status: SystemStatus = JSON.parse(event.data)
+      receive({ type: 'status', status })
+    })
     source.addEventListener('alert-rule-deleted', (event) => receive({ type: 'rule-deleted', id: JSON.parse(event.data).id }))
-    source.onopen = () => setLive(true)
+    source.onopen = () => {
+      setLive(true)
+      // Readings missed while reconnecting are replayed all at once; counting afresh lets them age out of the minute
+      // before a figure is shown.
+      readingRate.restart()
+    }
     source.onerror = () => {
       setLive(false)
       // The browser reconnects by itself unless the server refused the stream outright, as it does once the session
@@ -186,7 +206,7 @@ export function useHome(onLoggedOut: () => void) {
       clearTimeout(reconnect)
       source.close()
     }
-  }, [reconnects, onLoggedOut])
+  }, [reconnects, onLoggedOut, readingRate])
 
   // A failed change reloads too, so the page shows what the server holds.
   async function act(request: Promise<{ error?: Problem; response: Response }>, what: string) {
@@ -218,6 +238,8 @@ export function useHome(onLoggedOut: () => void) {
     alerts: home.alerts,
     persons: home.persons,
     notifications: home.notifications,
+    status: home.status,
+    readingRate,
     live,
     error: loadError ?? actionError,
     createRoom: (name: string) => act(api.POST('/api/rooms', { body: { name } }), 'add the Room'),

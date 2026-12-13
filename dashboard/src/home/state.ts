@@ -1,7 +1,15 @@
-import type { Alert, AlertRule, Device, Metric, MetricConflict, Notification, Person, Reading, Room } from '../api/client'
+import type { Alert, AlertRule, Device, Metric, MetricConflict, Notification, Person, Reading, Room, SystemStatus } from '../api/client'
 
 /** The latest Reading of each Metric, by Device ID and then Metric key. */
 export type LatestReadings = Record<string, Record<string, Reading>>
+
+/** When the newest of the latest Readings was received, if any has been. */
+export function lastReceivedAt(latest: LatestReadings): string | undefined {
+  let last: string | undefined
+  for (const byMetric of Object.values(latest))
+    for (const reading of Object.values(byMetric)) if (last === undefined || isLater(reading.receivedAt, last)) last = reading.receivedAt
+  return last
+}
 
 export type HomeState = {
   devices?: Device[]
@@ -14,6 +22,7 @@ export type HomeState = {
   persons?: Person[]
   /** The latest Notifications, newest first. */
   notifications?: Notification[]
+  status?: SystemStatus
   readings: LatestReadings
 }
 
@@ -28,6 +37,7 @@ export type HomeChange =
       alerts: Alert[]
       persons: Person[]
       notifications: Notification[]
+      status: SystemStatus
       readings: Reading[]
     }
   | { type: 'room'; room: Room }
@@ -45,6 +55,7 @@ export type HomeChange =
   | { type: 'alert-cancelled'; alert: Alert }
   | { type: 'rule'; rule: AlertRule }
   | { type: 'rule-deleted'; id: string }
+  | { type: 'status'; status: SystemStatus }
 
 export const emptyHome: HomeState = { readings: {} }
 
@@ -60,6 +71,7 @@ export function applyChange(state: HomeState, change: HomeChange): HomeState {
         alerts: change.alerts,
         persons: change.persons,
         notifications: change.notifications,
+        status: change.status,
         readings: addReadings({}, change.readings),
       }
     case 'room':
@@ -141,6 +153,8 @@ export function applyChange(state: HomeState, change: HomeChange): HomeState {
       return { ...state, rules: upsert(state.rules, change.rule, (r) => r.id === change.rule.id) }
     case 'rule-deleted':
       return { ...state, rules: state.rules?.filter((r) => r.id !== change.id) }
+    case 'status':
+      return { ...state, status: change.status }
   }
 }
 

@@ -2,6 +2,7 @@ import { Link, useLocation } from 'react-router'
 import type { Home } from '../../home/useHome'
 import { useHomeData } from '../../home/context'
 import { describeRule } from '../../features/alerts/rules'
+import { connectionLost } from '../../features/status/status'
 import { settingsHome, settingsPages } from './settingsPages'
 
 type Crumb = { label: string; to?: string }
@@ -57,13 +58,21 @@ function Breadcrumbs() {
   )
 }
 
-// Whether the event stream is open, and so whether what the page shows is current.
+// Whether the event stream is open, and so whether what the page shows is current. An open stream from a backend that
+// lost the broker or the database still brings no Readings.
+const liveStates = {
+  live: { label: 'Live', text: 'text-muted', dot: 'bg-ok' },
+  starved: { label: 'Live · no Readings arriving', text: 'text-pend', dot: 'bg-pend' },
+  reconnecting: { label: 'Reconnecting…', text: 'text-pend', dot: 'animate-pulse bg-pend' },
+}
+
 function LiveIndicator() {
-  const { live } = useHomeData()
+  const { live, status } = useHomeData()
+  const state = liveStates[!live ? 'reconnecting' : connectionLost(status) ? 'starved' : 'live']
   return (
-    <span className={`inline-flex shrink-0 items-center gap-1.5 text-xs ${live ? 'text-muted' : 'text-pend'}`}>
-      <span aria-hidden className={`size-1.5 rounded-full ${live ? 'bg-ok' : 'animate-pulse bg-pend'}`} />
-      <span>{live ? 'Live' : 'Reconnecting…'}</span>
+    <span className={`inline-flex shrink-0 items-center gap-1.5 text-xs ${state.text}`}>
+      <span aria-hidden className={`size-1.5 rounded-full ${state.dot}`} />
+      <span>{state.label}</span>
     </span>
   )
 }

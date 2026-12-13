@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import { attentionItems } from '../../features/overview/attention'
+import { connectionLost } from '../../features/status/status'
 import Glyph from '../../components/Glyph'
 import { useHomeData } from '../../home/context'
 import { Highlight } from '../../components/Highlight'
@@ -53,6 +54,16 @@ function Badge({ count, what, firing = false }: { count: number; what: string; f
   )
 }
 
+function ConnectionLostMark() {
+  return (
+    <>
+      <span aria-hidden className="absolute -top-0.5 left-4 size-1.5 rounded-full bg-fire lg:hidden" />
+      <span aria-hidden className="hidden size-1.5 rounded-full bg-fire lg:inline-block" />
+      <span className="sr-only">, the backend lost a connection</span>
+    </>
+  )
+}
+
 function NavItem({
   to,
   icon,
@@ -89,7 +100,7 @@ function within(path: string, section: string) {
 export default function Sidebar({ onLogOut }: { onLogOut: () => void }) {
   const { pathname } = useLocation()
   const home = useHomeData()
-  const { devices, alerts } = home
+  const { devices, alerts, status } = home
   const attention = attentionItems(home).length
   const unassigned = devices?.filter((d) => d.roomId === null).length ?? 0
   const firing = alerts?.filter((a) => a.status === 'firing').length ?? 0
@@ -111,7 +122,9 @@ export default function Sidebar({ onLogOut }: { onLogOut: () => void }) {
         <NavItem to="/alerts" icon="alerts" label="Alerts" active={within(pathname, '/alerts')}>
           <Badge count={firing} what="Firing" firing />
         </NavItem>
-        <NavItem to={settingsHome} icon="settings" label="Settings" active={inSettings} />
+        <NavItem to={settingsHome} icon="settings" label="Settings" active={inSettings}>
+          {connectionLost(status) && <ConnectionLostMark />}
+        </NavItem>
         {inSettings && (
           <ul className="hidden lg:block">
             {settingsPages.map(({ path: page, title: label }) => {

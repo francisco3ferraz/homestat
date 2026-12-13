@@ -22,5 +22,6 @@ export type PersonRequest = components['schemas']['PersonRequest']
 export type Notification = components['schemas']['Notification']
 export type NotificationStatus = components['schemas']['NotificationStatus']
 export type NotificationSubject = components['schemas']['NotificationSubject']
+export type SystemStatus = components['schemas']['SystemStatus']
 
 export const api = createClient<paths>()

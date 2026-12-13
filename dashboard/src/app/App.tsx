@@ -10,15 +10,16 @@ import Metrics from '../features/metrics/Metrics'
 import Overview from '../features/overview/Overview'
 import Persons from '../features/persons/Persons'
 import Rooms from '../features/rooms/Rooms'
+import SystemStatus from '../features/status/SystemStatus'
 import NotFound from './shell/NotFound'
-import Placeholder from './shell/Placeholder'
 import { settingsHome, settingsPages } from './shell/settingsPages'
 import Shell from './shell/Shell'
 
-const settingsViews: Partial<Record<(typeof settingsPages)[number]['path'], ReactNode>> = {
+const settingsViews: Record<(typeof settingsPages)[number]['path'], ReactNode> = {
   rooms: <Rooms />,
   persons: <Persons />,
   metrics: <Metrics />,
+  status: <SystemStatus />,
 }
 
 type SessionState = 'checking' | 'logged-in' | 'logged-out'
@@ -67,8 +68,8 @@ export default function App() {
             <Route path="alerts" element={<Alerts />} />
             <Route path="alerts/:id" element={<AlertDetail />} />
             <Route path="settings" element={<Navigate to={settingsHome} replace />} />
-            {settingsPages.map(({ path, title }) => (
-              <Route key={path} path={`settings/${path}`} element={settingsViews[path] ?? <Placeholder title={title} />} />
+            {settingsPages.map(({ path }) => (
+              <Route key={path} path={`settings/${path}`} element={settingsViews[path]} />
             ))}
             <Route path="*" element={<NotFound />} />
           </Route>
