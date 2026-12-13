@@ -31,10 +31,13 @@ if want backend; then
   (
     cd backend
     dotnet format Homestat.slnx --verify-no-changes
+    # The build regenerates the OpenAPI document the dashboard's types come from; checked before the slow tests. The
+    # document as it was before the build counts, not as committed, so uncommitted work that already regenerated it
+    # passes. The pre-commit hook runs this on the staged snapshot, so a commit still can't leave it stale.
+    openapi_before=$(git hash-object src/Homestat.Api/openapi.json)
     dotnet build Homestat.slnx --nologo -v quiet
-    # The build regenerates the OpenAPI document the dashboard's types come from; checked before the slow tests.
-    if ! git diff --quiet -- src/Homestat.Api/openapi.json; then
-      echo "check: backend/src/Homestat.Api/openapi.json changed in the build; stage it with git add and commit it." >&2
+    if [ "$openapi_before" != "$(git hash-object src/Homestat.Api/openapi.json)" ]; then
+      echo "check: backend/src/Homestat.Api/openapi.json changed in the build; commit it with the change that caused it." >&2
       exit 1
     fi
     # The full output is kept, so a failure that a rerun doesn't repeat can still be named afterwards.
