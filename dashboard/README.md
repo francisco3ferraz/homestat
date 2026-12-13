@@ -2,6 +2,8 @@
 
 The Admin's web app: React, React Router, Tailwind, built by Vite and served by the backend.
 
+Its tests are the Playwright specs in `e2e/`, run against the whole stack; it has no unit tests, so test-first work on the dashboard starts with a spec.
+
 ## Where code goes
 
 `src/` is organised by feature: each domain area has one folder, and shared code sits beneath them.
