@@ -41,15 +41,8 @@ fi
 
 [ -n "$sections" ] || exit 0
 
-# The files each section reads.
-paths=""
-for s in $sections; do
-  case "$s" in
-    go) paths="$paths contract simulator" ;;
-    backend) paths="$paths backend contract deploy" ;;
-    dashboard) paths="$paths dashboard backend/src/Homestat.Api/openapi.json" ;;
-  esac
-done
+# shellcheck disable=SC2086
+paths=$(scripts/check.sh --inputs $sections)
 
 # shellcheck disable=SC2086
 if git diff --quiet -- $paths && [ -z "$(git ls-files --others --exclude-standard -- $paths)" ]; then

@@ -1,8 +1,29 @@
 #!/bin/sh
 # Usage: scripts/check.sh [go] [backend] [dashboard]
-# With no arguments it runs all three sections.
+#        scripts/check.sh --inputs <section>...   prints the paths those sections read
+# With no arguments it runs all three sections. A section that already passed on exactly the files it reads is skipped,
+# so the pre-commit hook doesn't repeat a run that just passed; CHECK_FRESH=1 runs it anyway.
 set -eu
 cd "$(dirname "$0")/.."
+
+# The files each section reads, besides this script.
+inputs() {
+  for s in "$@"; do
+    case "$s" in
+      go) echo contract simulator go.work go.work.sum ;;
+      # The backend tests run the contract's golden examples and the Mosquitto config.
+      backend) echo backend contract deploy ;;
+      # The dashboard's types come from the OpenAPI document the backend build writes.
+      dashboard) echo dashboard backend/src/Homestat.Api/openapi.json ;;
+    esac
+  done
+}
+
+if [ "${1:-}" = --inputs ]; then
+  shift
+  inputs "$@"
+  exit 0
+fi
 
 sections=${*:-go backend dashboard}
 want() {
@@ -10,7 +31,33 @@ want() {
   return 1
 }
 
-if want go; then
+# Shared by every worktree of the clone, so a pass in the hook's temporary worktree counts in the main one too.
+passed="$(git rev-parse --git-common-dir)/check-passed"
+
+# A tree hash of the section's files as they are on disk, uncommitted and untracked ones included, ignored ones not.
+fingerprint() {
+  index=$(mktemp)
+  rm -f "$index"
+  # shellcheck disable=SC2046
+  GIT_INDEX_FILE=$index git add -A -- scripts/check.sh $(inputs "$1")
+  GIT_INDEX_FILE=$index git write-tree
+  rm -f "$index"
+}
+
+# Whether the section still has to run on these files; taken before it runs, as the build may rewrite some of them.
+fresh() {
+  eval "fingerprint_$1=$(fingerprint "$1")"
+  if [ "${CHECK_FRESH:-}" != 1 ] && grep -qx "$1 $(eval echo "\$fingerprint_$1")" "$passed" 2>/dev/null; then
+    echo "check: $1 already passed on these files; skipping (CHECK_FRESH=1 runs it)" >&2
+    return 1
+  fi
+}
+
+record() {
+  echo "$1 $(eval echo "\$fingerprint_$1")" >>"$passed"
+}
+
+if want go && fresh go; then
   unformatted=$(gofmt -l contract simulator)
   if [ -n "$unformatted" ]; then
     echo "check: run gofmt -w on:" >&2
@@ -20,9 +67,10 @@ if want go; then
   go vet ./contract/... ./simulator/...
   # The simulator runs every Device on its own goroutine, so the tests run under the race detector.
   go test -race ./contract/... ./simulator/...
+  record go
 fi
 
-if want backend; then
+if want backend && fresh backend; then
   # The backend tests start Mosquitto and TimescaleDB containers, so Docker must be running; checked before the slow steps.
   if ! docker info >/dev/null 2>&1; then
     echo "check: start Docker; the backend tests run Mosquitto and TimescaleDB in containers." >&2
@@ -54,9 +102,10 @@ if want backend; then
       exit 1
     fi
   )
+  record backend
 fi
 
-if want dashboard; then
+if want dashboard && fresh dashboard; then
   (
     cd dashboard
     [ -d node_modules ] || npm ci
@@ -68,4 +117,5 @@ if want dashboard; then
     npm run --silent typecheck
     npx oxlint --deny-warnings
   )
+  record dashboard
 fi
