@@ -37,7 +37,19 @@ if want backend; then
       echo "check: backend/src/Homestat.Api/openapi.json changed in the build; stage it with git add and commit it." >&2
       exit 1
     fi
-    dotnet test --solution Homestat.slnx --no-build
+    # The full output is kept, so a failure that a rerun doesn't repeat can still be named afterwards.
+    mkdir -p TestResults
+    log=TestResults/check-tests.log
+    {
+      status=0
+      dotnet test --solution Homestat.slnx --no-build || status=$?
+      echo "$status" >TestResults/check-tests.exit
+    } 2>&1 | tee "$log"
+    if [ "$(cat TestResults/check-tests.exit)" != 0 ]; then
+      echo "check: backend tests failed; full output in backend/$log. Failed:" >&2
+      grep '^failed ' "$log" >&2 || true
+      exit 1
+    fi
   )
 fi
 
