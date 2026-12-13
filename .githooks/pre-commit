@@ -1,6 +1,7 @@
 #!/bin/sh
 # Runs the sections of scripts/check.sh that the staged files can affect; CI runs them all.
-# It checks the working tree, which can include unstaged changes.
+# It checks what is being committed: when those sections' files have unstaged or untracked changes, it runs them on a
+# temporary worktree holding only the staged changes, so a commit of part of the work can't pass on the rest.
 set -eu
 
 sections=""
@@ -39,4 +40,30 @@ if [ -n "$compose" ]; then
 fi
 
 [ -n "$sections" ] || exit 0
-exec scripts/check.sh $sections
+
+# The files each section reads.
+paths=""
+for s in $sections; do
+  case "$s" in
+    go) paths="$paths contract simulator" ;;
+    backend) paths="$paths backend contract deploy" ;;
+    dashboard) paths="$paths dashboard backend/src/Homestat.Api/openapi.json" ;;
+  esac
+done
+
+# shellcheck disable=SC2086
+if git diff --quiet -- $paths && [ -z "$(git ls-files --others --exclude-standard -- $paths)" ]; then
+  exec scripts/check.sh $sections
+fi
+
+echo "pre-commit: unstaged changes in the checked files; checking the staged snapshot in a temporary worktree" >&2
+root=$(git rev-parse --show-toplevel)
+tree=$(mktemp -d)
+patch="$tree.patch"
+# git commit points GIT_INDEX_FILE at the index being committed: the diff must read it, and the worktree must not.
+git diff --cached --binary >"$patch"
+unset GIT_INDEX_FILE
+trap 'git -C "$root" worktree remove --force "$tree" >/dev/null 2>&1 || rm -rf "$tree"; rm -f "$patch"' EXIT
+git worktree add --quiet --detach "$tree" HEAD
+# Its node_modules is its own: TypeScript keeps build state there, which a shared one would mix up between the trees.
+(cd "$tree" && { [ ! -s "$patch" ] || git apply --index --binary "$patch"; } && scripts/check.sh $sections)
