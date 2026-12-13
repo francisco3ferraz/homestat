@@ -241,6 +241,15 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
     public async Task<List<AlertView>> GetAlertsAsync() =>
         (await Api.GetFromJsonAsync<List<AlertView>>("/api/alerts"))!;
 
+    public async Task<AlertView?> GetAlertAsync(Guid id)
+    {
+        var response = await Api.GetAsync($"/api/alerts/{id}");
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            return null;
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+        return await response.Content.ReadFromJsonAsync<AlertView>();
+    }
+
     public Task<HttpResponseMessage> SendTestNotificationAsync(Guid personId) => Api.PostAsync($"/api/persons/{personId}/test-notification", null);
 
     public async Task<List<NotificationView>> GetNotificationsAsync(string query = "") =>

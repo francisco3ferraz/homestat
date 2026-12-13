@@ -239,6 +239,41 @@
         }
       }
     },
+    "/api/alerts/{id}": {
+      "get": {
+        "tags": [
+          "Alerts"
+        ],
+        "summary": "One Alert as the log shows it, for any Alert ever recorded, including Resolved ones older than the log lists.\nA Pending Alert cancelled before it fired is gone: 404, as for an id never used.",
+        "operationId": "GetAlert",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Alert"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
     "/api/events": {
       "get": {
         "tags": [

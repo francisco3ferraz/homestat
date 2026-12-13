@@ -67,6 +67,70 @@ public sealed class AlertTests(Infrastructure infra)
     }
 
     [Fact]
+    public async Task A_firing_alert_is_returned_by_id_as_the_log_shows_it()
+    {
+        await using var app = await HomestatApp.StartAsync(infra);
+        var (device, kitchen) = await PlacedDeviceAsync(app);
+        await using var _ = device;
+        var rule = await app.CreateAlertRuleAsync(new { metric = "temperature", roomIds = new[] { kitchen.Id }, condition = Above30 });
+        await using var events = await app.OpenEventsAsync();
+        await app.PublishReadingsAsync(device, Start, """{"temperature":35}""");
+        var fired = (await events.WaitForAsync("alert-fired", device.Id)).As<AlertView>();
+
+        var alert = await app.GetAlertAsync(fired.Id);
+
+        Assert.NotNull(alert);
+        Assert.Equal((fired.Id, rule.Id, device.Id, kitchen.Id, "temperature", "firing"), (alert.Id, alert.RuleId, alert.DeviceId, alert.RoomId, alert.Metric, alert.Status));
+        Assert.Equal(new ConditionView("greater-than", 30, null, null), alert.Condition);
+        Assert.Equal((35.0, Start, (DateTimeOffset?)Start, (DateTimeOffset?)null, (string?)null),
+            (alert.Value.GetDouble(), alert.StartedAt, alert.FiredAt, alert.ResolvedAt, alert.ResolveReason));
+    }
+
+    [Fact]
+    public async Task A_resolved_alert_older_than_the_log_lists_is_still_returned_by_id()
+    {
+        await using var app = await HomestatApp.StartAsync(infra);
+        var (device, kitchen) = await PlacedDeviceAsync(app);
+        await using var _ = device;
+        var rules = new List<AlertRuleView>();
+        for (var i = 0; i < 201; i++)
+            rules.Add(await app.CreateAlertRuleAsync(new { metric = "temperature", roomIds = new[] { kitchen.Id }, condition = Above30 }));
+        await app.PublishReadingsAsync(device, Start, """{"temperature":35}""");
+        var firing = await Eventually.Get(async () => await app.GetAlertsAsync() is { Count: 201 } log ? log : null, "201 firing alerts");
+        var oldest = firing.Single(a => a.RuleId == rules[0].Id);
+
+        // Resolved before the other 200, so they push it out of the log.
+        await app.DeleteAlertRuleAsync(rules[0].Id);
+        app.Clock.Advance(TimeSpan.FromMinutes(1));
+        await app.DeleteRoomAsync(kitchen.Id);
+        var log = await Eventually.Get(async () => await app.GetAlertsAsync() is var l && l.All(a => a.Status == "resolved") ? l : null, "every alert resolved");
+
+        Assert.Equal(200, log.Count);
+        Assert.DoesNotContain(log, a => a.Id == oldest.Id);
+        var alert = await app.GetAlertAsync(oldest.Id);
+        Assert.Equal((oldest.Id, "resolved", "rule-deleted", (DateTimeOffset?)Start), (alert!.Id, alert.Status, alert.ResolveReason, alert.FiredAt));
+    }
+
+    [Fact]
+    public async Task An_unknown_alert_and_a_cancelled_pending_one_are_not_found()
+    {
+        await using var app = await HomestatApp.StartAsync(infra);
+        var (device, kitchen) = await PlacedDeviceAsync(app);
+        await using var _ = device;
+        await app.CreateAlertRuleAsync(new { metric = "temperature", roomIds = new[] { kitchen.Id }, condition = Above30, sustainSeconds = 60 });
+        await using var events = await app.OpenEventsAsync();
+        await app.PublishReadingsAsync(device, Start, """{"temperature":35}""");
+        var pending = (await events.WaitForAsync("alert-pending", device.Id)).As<AlertView>();
+        Assert.Equal("pending", (await app.GetAlertAsync(pending.Id))!.Status);
+
+        await app.PublishReadingsAsync(device, Start.AddSeconds(30), """{"temperature":25}""");
+        await events.WaitForAsync("alert-cancelled", device.Id);
+
+        Assert.Null(await app.GetAlertAsync(pending.Id));
+        Assert.Null(await app.GetAlertAsync(Guid.NewGuid()));
+    }
+
+    [Fact]
     public async Task A_device_rule_replaces_the_room_rule_on_its_metric_and_ends_its_alert()
     {
         await using var app = await HomestatApp.StartAsync(infra);
