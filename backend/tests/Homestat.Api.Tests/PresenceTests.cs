@@ -92,8 +92,10 @@ public sealed class PresenceTests(Infrastructure infra)
         Assert.False((await app.GetDeviceAsync(device.Id))!.Online);
 
         await device.ReadingsAsync(HomestatApp.Start, """{"motion":false}""");
-        var online = await events.WaitForAsync("device-online", device.Id);
-        Assert.Equal((true, HomestatApp.Start.AddSeconds(230)), (online.As<DeviceView>().Online, online.As<DeviceView>().LastSeenAt));
+        // The stream can still deliver the device-online of the Device's first connection, so wait for the one this
+        // message causes.
+        var online = await events.WaitForAsync("device-online", device.Id, e => e.As<DeviceView>().LastSeenAt == HomestatApp.Start.AddSeconds(230));
+        Assert.True(online.As<DeviceView>().Online);
     }
 
     [Fact]
