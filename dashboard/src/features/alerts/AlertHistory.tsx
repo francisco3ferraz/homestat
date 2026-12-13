@@ -2,11 +2,10 @@ import { Link } from 'react-router'
 import type { Device } from '../../api/client'
 import Panel from '../../components/Panel'
 import { useHomeData } from '../../home/context'
+import { formatTime } from '../../lib/time'
 import { alertPath } from './alert'
 import AlertStatus from './AlertStatus'
 import { describeResolveReason, describeRule, formatAlertValue } from './rules'
-
-const formatTime = (time: string) => new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
 /** The Device's Alerts, newest first, each opening its own page. */
 export default function AlertHistory({ device }: { device: Device }) {

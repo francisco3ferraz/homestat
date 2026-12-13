@@ -1,11 +1,12 @@
 import { Link, useLocation } from 'react-router'
 import type { Home } from '../../home/useHome'
 import { useHomeData } from '../../home/context'
+import { describeRule } from '../../features/alerts/rules'
 import { settingsHome, settingsPages } from './settingsPages'
 
 type Crumb = { label: string; to?: string }
 
-function crumbsFor(pathname: string, home: Pick<Home, 'devices'>): Crumb[] {
+function crumbsFor(pathname: string, home: Pick<Home, 'devices' | 'alerts' | 'metrics'>): Crumb[] {
   const [section, id, ...rest] = pathname.split('/').filter(Boolean)
   if (section === undefined) return [{ label: 'Overview' }]
   if (rest.length === 0 && section === 'devices') {
@@ -15,7 +16,10 @@ function crumbsFor(pathname: string, home: Pick<Home, 'devices'>): Crumb[] {
     return [{ label: 'Devices', to: '/devices' }, { label: device?.name ?? id }]
   }
   if (rest.length === 0 && section === 'alerts') {
-    return id === undefined ? [{ label: 'Alerts' }] : [{ label: 'Alerts', to: '/alerts' }, { label: 'Alert' }]
+    if (id === undefined) return [{ label: 'Alerts' }]
+    // An Alert older than the log isn't in the home, so it goes by the plain word.
+    const alert = home.alerts?.find((a) => a.id === id)
+    return [{ label: 'Alerts', to: '/alerts' }, { label: alert ? describeRule(alert, home.metrics) : 'Alert' }]
   }
   const settingsPage = settingsPages.find((p) => p.path === id)
   if (rest.length === 0 && section === 'settings' && settingsPage) {
