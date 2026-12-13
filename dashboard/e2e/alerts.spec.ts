@@ -57,10 +57,10 @@ test('an anomaly injected through the simulator fires an Alert on the overview, 
   await expect(rules.getByRole('listitem', { name: 'Gas detected is yes' })).toContainText(`in ${roomName}`)
 
   // A rule nothing comes near is still drawn on the charts of the Devices it covers.
-  const history = page.getByRole('region', { name: 'History' })
-  await history.getByRole('combobox', { name: /^Device/ }).selectOption({ label: 'Kitchen' })
-  await history.getByRole('combobox', { name: /^Metric/ }).selectOption({ label: 'Temperature' })
-  await expect(history.getByRole('img', { name: /Alert thresholds: 100 °C\.$/ })).toBeVisible({ timeout: 60_000 })
+  await page.goto('/devices/02a0c1000002')
+  const temperature = page.getByRole('region', { name: 'Temperature history' })
+  await expect(temperature.getByRole('img', { name: /Alert thresholds: 100 °C\.$/ })).toBeVisible({ timeout: 60_000 })
+  await page.goto('/')
 
   const injected = await request.post(`${simulator}/devices/02a0c1000002/metrics/gas/anomaly`, {
     data: { value: true, duration: '2m' },

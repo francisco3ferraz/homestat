@@ -1,14 +1,17 @@
 import { useId, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import type { Device } from '../api/client'
-import { alertPath, deviceName, openAlerts } from '../homeState'
+import { alertPath, deviceName, openAlerts, reportedMetrics } from '../homeState'
 import { describeRule, formatAlertValue } from '../rules'
 import { button, dangerButton } from '../shell/buttons'
+import { Highlight } from '../shell/Highlight'
 import { useHomeData } from '../shell/homeContext'
 import PageHeading from '../shell/PageHeading'
 import { timeAgo, useNow } from '../time'
 import AlertStatus from './AlertStatus'
 import ConflictNotice from './ConflictNotice'
+import MetricHistory from './MetricHistory'
+import { defaultRange, ranges } from './ranges'
 import { OnlineDot } from './OnlineStatus'
 import RoomPicker from './RoomPicker'
 
@@ -30,6 +33,7 @@ export default function DeviceDetail() {
           <ConflictNotice key={conflict.metric} device={device} conflict={conflict} />
         ))}
       <OpenAlerts device={device} />
+      <MetricCharts device={device} />
     </>
   )
 }
@@ -129,6 +133,49 @@ function OpenAlerts({ device }: { device: Device }) {
           </li>
         ))}
       </ul>
+    </section>
+  )
+}
+
+// One chart per Metric the Device reports, all over the one range, so they line up in time.
+function MetricCharts({ device }: { device: Device }) {
+  const headingId = useId()
+  const [params] = useSearchParams()
+  const range = ranges.find((r) => r.value === params.get('range')) ?? defaultRange
+  const reported = reportedMetrics(device)
+
+  return (
+    <section aria-labelledby={headingId} className="mb-8">
+      <div className="mb-3 flex items-center justify-between gap-4">
+        <h2 id={headingId} className="font-medium">
+          History
+        </h2>
+        <nav aria-label="Range" data-highlight-root className="relative flex rounded-lg bg-sunk p-0.5">
+          {ranges.map(({ value }) => {
+            const active = value === range.value
+            return (
+              <Link
+                key={value}
+                to={{ search: `?range=${value}` }}
+                aria-current={active ? 'true' : undefined}
+                className={`relative rounded-md px-3 py-1 text-sm ${active ? 'font-medium text-ink' : 'text-muted hover:text-ink'}`}
+              >
+                {active && <Highlight group="device-range" className="rounded-md bg-raised shadow-sm" />}
+                <span className="relative">{value}</span>
+              </Link>
+            )
+          })}
+        </nav>
+      </div>
+      {reported.length === 0 ? (
+        <p className="text-sm text-muted">No Sensors announced, so nothing to chart yet.</p>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2">
+          {reported.map((metric) => (
+            <MetricHistory key={metric.key} device={device} metric={metric} span={range.span} />
+          ))}
+        </div>
+      )}
     </section>
   )
 }

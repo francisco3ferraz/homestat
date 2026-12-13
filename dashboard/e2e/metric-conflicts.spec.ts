@@ -23,8 +23,13 @@ test('a Device announcing a conflicting unit raises a Metric Conflict that the A
     const conflict = page.getByRole('region', { name: 'Metric Conflict: Temperature' })
     await expect(conflict).toContainText("Parents' bedroom announces Temperature in C, but the Metric is in °C")
     await expect(conflict).toContainText('Readings are held since')
+    const temperature = page.getByRole('region', { name: 'Temperature history' })
+    await expect(temperature).toContainText('Held until the Metric Conflict is resolved')
+    await expect(temperature.getByRole('img')).toHaveCount(0)
+
     await conflict.getByRole('button', { name: 'Keep °C: C means the same' }).click()
     await expect(conflict).toHaveCount(0)
+    await expect(temperature.getByRole('img', { name: /^Each Reading, by the Device’s clock\./ })).toBeVisible({ timeout: 30_000 })
 
     await page.goBack()
     await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()

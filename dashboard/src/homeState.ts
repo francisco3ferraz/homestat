@@ -159,6 +159,11 @@ export function alertPath(id: string) {
   return `/alerts/${encodeURIComponent(id)}`
 }
 
+/** The Metrics a Device reports, once each, though several of its Sensors may report the same one. */
+export function reportedMetrics(device: Device) {
+  return device.sensors.flatMap((s) => s.metrics).filter((metric, i, all) => all.findIndex((m) => m.key === metric.key) === i)
+}
+
 /** Whether the Device's Readings for the Metric are held, because of an open Metric Conflict. */
 export function isHeld(conflicts: MetricConflict[] | undefined, deviceId: string, metric: string) {
   return conflicts?.some((c) => c.deviceId === deviceId && c.metric === metric) ?? false

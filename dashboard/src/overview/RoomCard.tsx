@@ -1,11 +1,10 @@
-import { useId, useLayoutEffect, useRef } from 'react'
+import { useId } from 'react'
 import { Link } from 'react-router'
-import type { Device, Reading, Room } from '../api/client'
+import type { Device, Room } from '../api/client'
 import { LastSeen, OnlineDot } from '../devices/OnlineStatus'
-import { deviceName, devicePath, isHeld, isStale, openAlerts, staleHint } from '../homeState'
+import { deviceName, devicePath, isHeld, isStale, openAlerts, reportedMetrics, staleHint } from '../homeState'
+import ReadingValue from '../ReadingValue'
 import { useHomeData } from '../shell/homeContext'
-import { ease, reducedMotion } from '../shell/motion'
-import { formatValue } from '../units'
 
 /**
  * A Room and the Device in it. The card is designed for one Device per Room, but the home may hold more, so any
@@ -97,7 +96,7 @@ function DeviceReadings({ device }: { device: Device }) {
   const { readings, metrics, conflicts, alerts } = useHomeData()
   const latest = readings[device.id] ?? {}
   const open = openAlerts(alerts, device.id)
-  const reported = device.sensors.flatMap((s) => s.metrics).filter((metric, i, all) => all.findIndex((m) => m.key === metric.key) === i)
+  const reported = reportedMetrics(device)
 
   if (reported.length === 0) return <p className="mt-6 text-sm text-muted">No Sensors announced.</p>
 
@@ -121,32 +120,5 @@ function DeviceReadings({ device }: { device: Device }) {
         )
       })}
     </dl>
-  )
-}
-
-/** The latest Reading's value, which flashes softly in place when a new Reading arrives. */
-function ReadingValue({ reading, unit, held }: { reading: Reading | undefined; unit: string | null; held: boolean }) {
-  const ref = useRef<HTMLSpanElement>(null)
-  const receivedAt = reading?.receivedAt
-  const shown = useRef(receivedAt)
-
-  useLayoutEffect(() => {
-    if (shown.current === receivedAt) return
-    shown.current = receivedAt
-    if (!reducedMotion()) ref.current?.animate([{ opacity: 0.3 }, { opacity: 1 }], { duration: 350, easing: ease })
-  }, [receivedAt])
-
-  const text = reading === undefined ? '—' : formatValue(reading.value, unit)
-  return (
-    <span ref={ref}>
-      {held ? (
-        <>
-          <s>{text}</s>
-          <span className="sr-only"> (held)</span>
-        </>
-      ) : (
-        text
-      )}
-    </span>
   )
 }

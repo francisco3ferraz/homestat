@@ -4,7 +4,6 @@ import AlertRules from './AlertRules.tsx'
 import NotificationLog from './NotificationLog.tsx'
 import Persons from './Persons.tsx'
 import Metrics from './Metrics.tsx'
-import History from './History.tsx'
 import { useHomeData } from './shell/homeContext'
 
 // The sections of the single page from before the shell that no new view holds yet, shown under the Overview.
@@ -41,7 +40,6 @@ export default function OldOverview() {
             alertId={alertFilter}
             onClearAlert={() => setAlertFilter(undefined)}
           />
-          <History devices={devices} metrics={metrics} home={home} />
           <Persons persons={persons} rooms={rooms} home={home} />
           <AlertRules rules={rules} devices={devices} rooms={rooms} metrics={metrics} home={home} />
           <Metrics metrics={metrics} home={home} />

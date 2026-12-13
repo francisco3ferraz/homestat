@@ -42,6 +42,7 @@
   --color-muted: var(--muted);
   --color-accent: var(--accent);
   --color-on-accent: var(--on-accent);
+  --color-chart: var(--chart);
   --color-fire: var(--fire);
   --color-pend: var(--pend);
   --color-ok: var(--ok);
