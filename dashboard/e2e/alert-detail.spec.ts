@@ -42,6 +42,9 @@ test('an Alert opened by its URL shows its timeline and the Notifications it sen
     await expect(page.getByRole('navigation', { name: 'Breadcrumbs' })).toContainText('Gas detected is yes')
     await expect(page.getByRole('link', { name: 'Kitchen' })).toHaveAttribute('href', `/devices/${kitchen}`)
     await expect(page.getByText(`in ${roomName}`)).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Gas detected around this Alert' }).getByRole('img')).toHaveAccessibleName(
+      /The Alert, shaded, from .+ to now\.$/,
+    )
 
     const timeline = page.getByRole('region', { name: 'Timeline' })
     await expect(timeline).toContainText('Condition started holding')

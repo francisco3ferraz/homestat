@@ -5,6 +5,7 @@ import ReadingValue from '../../components/ReadingValue'
 import { useHomeData } from '../../home/context'
 import { deviceName, devicePath } from '../devices/device'
 import { isStale, staleHint } from './alert'
+import AlertChart from './AlertChart'
 import AlertNotifications from './AlertNotifications'
 import AlertStatus from './AlertStatus'
 import AlertTimeline from './AlertTimeline'
@@ -35,7 +36,10 @@ function AlertPage({ alert }: { alert: Alert }) {
   return (
     <>
       <AlertHeading alert={alert} />
-      <div className="mb-6">
+      <div className="mb-6 grid gap-6 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          <AlertChart alert={alert} />
+        </div>
         <AlertTimeline alert={alert} rule={rules?.find((r) => r.id === alert.ruleId)} notifications={notifications ?? undefined} />
       </div>
       <AlertNotifications alert={alert} notifications={notifications} />

@@ -16,10 +16,14 @@ type Props = {
   unit: string
   intervalSeconds: number
   thresholds: Threshold[]
+  shaded?: Shaded
 }
 
 /** A rule's threshold, drawn as a line across the chart. */
 export type Threshold = { value: number; label: string }
+
+/** A stretch of time to pick out behind the line, described for screen readers by its label. */
+export type Shaded = { start: number; end: number; label: string }
 
 /** One position on the chart: a Reading, or an hour's summary plotted at the middle of the hour. */
 type Point = { t: number; value: number; min: number; max: number; start: number }
@@ -27,7 +31,7 @@ type Point = { t: number; value: number; min: number; max: number; start: number
 /** A stretch of time when a yes/no Metric was yes, with the share of it that was (below 1 only for an hour's summary). */
 type YesPeriod = { start: number; end: number; share: number }
 
-export default function HistoryChart({ history, from, to, kind, unit, intervalSeconds, thresholds }: Props) {
+export default function HistoryChart({ history, from, to, kind, unit, intervalSeconds, thresholds, shaded }: Props) {
   const [hovered, setHovered] = useState<Point>()
   const [tableOpen, setTableOpen] = useState(false)
   const hourly = history.resolution === 'hourly'
@@ -104,7 +108,7 @@ export default function HistoryChart({ history, from, to, kind, unit, intervalSe
       : 'Each Reading, by the Device’s clock'
   const label = `${summary}. ${points.length} ${hourly ? 'hours' : 'Readings'}.${
     lines.length > 0 ? ` Alert thresholds: ${lines.map((l) => formatValue(l.value)).join(', ')}.` : ''
-  }`
+  }${shaded ? ` ${shaded.label}.` : ''}`
 
   return (
     <figure>
@@ -142,6 +146,15 @@ export default function HistoryChart({ history, from, to, kind, unit, intervalSe
               {formatAxisTime(t)}
             </text>
           ))}
+          {shaded && (
+            <rect
+              className="fill-fire opacity-10"
+              x={x(shaded.start)}
+              y={margin.top}
+              width={Math.max(x(shaded.end) - x(shaded.start), 1)}
+              height={plotHeight}
+            />
+          )}
           {periods.map((p) => (
             <rect
               key={p.start}
