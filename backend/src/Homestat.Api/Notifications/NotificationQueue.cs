@@ -1,12 +1,13 @@
 using System.Threading.Channels;
 using Dapper;
 using Homestat.Api.Live;
+using Homestat.Api.Status;
 using Npgsql;
 
 namespace Homestat.Api.Notifications;
 
 /// <summary>The durable queue of Notifications, which is also their log.</summary>
-public sealed class NotificationQueue(NpgsqlDataSource db, LiveEvents events, TimeProvider clock)
+public sealed class NotificationQueue(NpgsqlDataSource db, LiveEvents events, SystemStatusMonitor systemStatus, TimeProvider clock)
 {
     private const string SelectNotifications = $"select {Columns} from notifications";
 
@@ -48,7 +49,10 @@ public sealed class NotificationQueue(NpgsqlDataSource db, LiveEvents events, Ti
         foreach (var notification in queued)
             events.Publish(LiveEventTypes.NotificationQueued, notification);
         if (queued.Count > 0)
+        {
             Wake();
+            systemStatus.NotificationsChanged();
+        }
     }
 
     /// <summary>Tells the dispatcher there may be Notifications due.</summary>
@@ -77,11 +81,13 @@ public sealed class NotificationQueue(NpgsqlDataSource db, LiveEvents events, Ti
         await using var conn = await db.OpenConnectionAsync();
         var row = await conn.QuerySingleAsync<NotificationRow>($"""
             update notifications
-            set status = @status, attempts = @attempts, last_error = @lastError, next_attempt_at = @nextAttemptAt, sent_at = @sentAt
+            set status = @status, attempts = @attempts, last_error = @lastError, next_attempt_at = @nextAttemptAt, sent_at = @sentAt,
+                failed_at = case when @status = 'failed' then @now end
             where id = @id
             returning {Columns}
-            """, new { id, status = ToDb(status), attempts, lastError, nextAttemptAt, sentAt });
+            """, new { id, status = ToDb(status), attempts, lastError, nextAttemptAt, sentAt, now = clock.GetUtcNow() });
         events.Publish(LiveEventTypes.NotificationChanged, row.ToNotification());
+        systemStatus.NotificationsChanged();
     }
 
     /// <summary>The newest Notifications first.</summary>

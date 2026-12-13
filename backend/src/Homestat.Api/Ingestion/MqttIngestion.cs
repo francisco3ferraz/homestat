@@ -1,4 +1,5 @@
 using System.Buffers;
+using Homestat.Api.Status;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using MQTTnet;
@@ -6,7 +7,7 @@ using MQTTnet.Protocol;
 
 namespace Homestat.Api.Ingestion;
 
-public sealed class MqttIngestion(IOptions<MqttOptions> options, MessageRouter router, ILogger<MqttIngestion> log)
+public sealed class MqttIngestion(IOptions<MqttOptions> options, MessageRouter router, SystemStatusMonitor status, ILogger<MqttIngestion> log)
     : BackgroundService, IHealthCheck
 {
     public const string TopicFilter = "homestat/devices/+/+";
@@ -50,6 +51,8 @@ public sealed class MqttIngestion(IOptions<MqttOptions> options, MessageRouter r
                 await client.SubscribeAsync(factory.CreateSubscribeOptionsBuilder()
                     .WithTopicFilter(TopicFilter, MqttQualityOfServiceLevel.AtLeastOnce)
                     .Build(), stoppingToken);
+                // Before the health check passes, so the backend is ready only once its status says connected.
+                status.BrokerChanged(true);
                 _subscribed = true;
                 retry = MinRetry;
                 log.LogInformation("Subscribed to {TopicFilter} on {Host}:{Port}", TopicFilter, mqtt.Host, mqtt.Port);
@@ -67,6 +70,7 @@ public sealed class MqttIngestion(IOptions<MqttOptions> options, MessageRouter r
             }
 
             _subscribed = false;
+            status.BrokerChanged(false);
             try
             {
                 await Task.Delay(retry, stoppingToken);

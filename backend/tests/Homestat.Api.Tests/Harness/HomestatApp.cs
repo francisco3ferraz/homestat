@@ -258,6 +258,9 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
     public async Task<List<NotificationView>> GetNotificationsAsync(string query = "") =>
         (await Api.GetFromJsonAsync<List<NotificationView>>($"/api/notifications{query}"))!;
 
+    public async Task<SystemStatusView> GetStatusAsync() =>
+        (await Api.GetFromJsonAsync<SystemStatusView>("/api/status"))!;
+
     public Task<EventStream> OpenEventsAsync(string? lastEventId = null) => EventStream.OpenAsync(Api, lastEventId);
 
     private Task WaitUntilHealthyAsync() =>
@@ -299,6 +302,16 @@ public record PersonView(Guid Id, string Name, string Phone, string ApiKeyHint, 
 public record NotificationView(
     Guid Id, Guid? PersonId, string PersonName, string Subject, string Text, string Status, int Attempts, string? LastError,
     DateTimeOffset QueuedAt, DateTimeOffset? NextAttemptAt, DateTimeOffset? SentAt, Guid? AlertId, string? DeviceId);
+
+public record SystemStatusView(BrokerView Broker, DatabaseView Database, NotificationQueueView Notifications, BackendView Backend);
+
+public record BrokerView(bool Connected, DateTimeOffset Since);
+
+public record DatabaseView(bool Connected);
+
+public record NotificationQueueView(int Queued, int Retrying, int FailedLast24Hours, DateTimeOffset? LastDeliveredAt);
+
+public record BackendView(string Version, DateTimeOffset StartedAt);
 
 public record ConditionView(string Operator, double? Threshold, double? Min, double? Max);
 

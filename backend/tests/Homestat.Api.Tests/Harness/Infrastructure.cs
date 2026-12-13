@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -18,25 +20,55 @@ public sealed class Infrastructure : IAsyncLifetime
     public const string DevicePassword = "test-device-password";
     public const string BackendPassword = "test-backend-password";
 
-    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("timescale/timescaledb:latest-pg17")
-        .WithLogger(NullLogger.Instance)
-        .Build();
+    private readonly PostgreSqlContainer _postgres;
+    private readonly bool _ownsDatabase;
+    private readonly IContainer _mosquitto;
 
-    private readonly IContainer _mosquitto = new ContainerBuilder("eclipse-mosquitto:2")
-        .WithLogger(NullLogger.Instance)
-        .WithResourceMapping(DirectoryPath.Of(Path.Combine(AppContext.BaseDirectory, "mosquitto")), DirectoryPath.Of("/mosquitto/config/"))
-        .WithEnvironment("MQTT_DEVICE_PASSWORD", DevicePassword)
-        .WithEnvironment("MQTT_BACKEND_PASSWORD", BackendPassword)
-        .WithEntrypoint("/bin/sh", "/mosquitto/config/entrypoint.sh")
-        .WithPortBinding(1883, assignRandomHostPort: true)
-        .WithWaitStrategy(Wait.ForUnixContainer().UntilInternalTcpPortIsAvailable(1883))
-        .Build();
+    public Infrastructure() : this(new PostgreSqlBuilder("timescale/timescaledb:latest-pg17").WithLogger(NullLogger.Instance).Build(), ownsDatabase: true, brokerPort: null)
+    {
+    }
+
+    // A broker that is stopped and started again must come back on the same port, as the backend under test can't follow it to another.
+    private Infrastructure(PostgreSqlContainer postgres, bool ownsDatabase, int? brokerPort)
+    {
+        _postgres = postgres;
+        _ownsDatabase = ownsDatabase;
+        var mosquitto = new ContainerBuilder("eclipse-mosquitto:2")
+            .WithLogger(NullLogger.Instance)
+            .WithResourceMapping(DirectoryPath.Of(Path.Combine(AppContext.BaseDirectory, "mosquitto")), DirectoryPath.Of("/mosquitto/config/"))
+            .WithEnvironment("MQTT_DEVICE_PASSWORD", DevicePassword)
+            .WithEnvironment("MQTT_BACKEND_PASSWORD", BackendPassword)
+            .WithEntrypoint("/bin/sh", "/mosquitto/config/entrypoint.sh")
+            .WithWaitStrategy(Wait.ForUnixContainer().UntilInternalTcpPortIsAvailable(1883));
+        _mosquitto = (brokerPort is { } port ? mosquitto.WithPortBinding(port, 1883) : mosquitto.WithPortBinding(1883, assignRandomHostPort: true)).Build();
+    }
+
+    /// <summary>
+    /// A broker of the test's own on this database, for a test that stops the broker, which would break every other test
+    /// on the shared one. Only the broker is started, so the suite running alongside doesn't slow for another database.
+    /// </summary>
+    public async Task<Infrastructure> WithOwnBrokerAsync()
+    {
+        int port;
+        using (var free = new TcpListener(IPAddress.Loopback, 0))
+        {
+            free.Start();
+            port = ((IPEndPoint)free.LocalEndpoint).Port;
+        }
+        var infra = new Infrastructure(_postgres, ownsDatabase: false, port);
+        await infra.InitializeAsync();
+        return infra;
+    }
+
+    public Task StopBrokerAsync() => _mosquitto.StopAsync();
+
+    public Task StartBrokerAsync() => _mosquitto.StartAsync();
 
     public string MqttHost => _mosquitto.Hostname;
     public int MqttPort => _mosquitto.GetMappedPublicPort(1883);
 
     public async ValueTask InitializeAsync() =>
-        await Task.WhenAll(_postgres.StartAsync(), _mosquitto.StartAsync());
+        await Task.WhenAll(_ownsDatabase ? _postgres.StartAsync() : Task.CompletedTask, _mosquitto.StartAsync());
 
     public FakeDevice Device(string? id = null) => new(id ?? FakeDevice.NewId(), MqttHost, MqttPort, DevicePassword);
 
@@ -54,7 +86,8 @@ public sealed class Infrastructure : IAsyncLifetime
 
     public async ValueTask DisposeAsync()
     {
-        await _postgres.DisposeAsync();
+        if (_ownsDatabase)
+            await _postgres.DisposeAsync();
         await _mosquitto.DisposeAsync();
     }
 }
