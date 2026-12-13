@@ -7,8 +7,6 @@
     --border: var(--line);
     --online: var(--ok);
     --offline: var(--off);
-    --error: var(--fire);
-    --alert: var(--fire);
 
     max-width: 64rem;
     margin: 0 auto;
@@ -52,10 +50,6 @@
     margin: 0.25rem 0;
   }
 
-  .error {
-    color: var(--error);
-  }
-
   .badge {
     font-size: 0.8rem;
     font-weight: 600;
@@ -81,20 +75,6 @@
   }
 
   .room-head h2 {
-    margin-right: auto;
-  }
-
-  .controls {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
-    margin-top: 0.75rem;
-    padding-top: 0.75rem;
-    border-top: 1px solid var(--border);
-  }
-
-  .controls label {
     margin-right: auto;
   }
 
@@ -135,24 +115,12 @@
     margin-right: auto;
   }
 
-  .room.alerting > .room-head h2 {
-    color: var(--alert);
-  }
-
-  /* A stale Alert is still Firing, but its Device is offline: it stays visible without claiming to be current. */
-  .log tr.stale td {
-    opacity: 0.7;
-    font-style: italic;
-  }
-
-  .rule-list,
   .person-list {
     list-style: none;
     padding: 0;
     margin: 0.75rem 0 0;
   }
 
-  .rule,
   .person {
     display: flex;
     flex-wrap: wrap;
@@ -162,17 +130,10 @@
     border-top: 1px solid var(--border);
   }
 
-  .rule.disabled .rule-name {
-    color: var(--text-muted);
-    text-decoration: line-through;
-  }
-
-  .rule-name,
   .person-name {
     font-weight: 600;
   }
 
-  .rule .meta,
   .person .meta {
     margin-right: auto;
   }
@@ -202,57 +163,5 @@
 
   .rule-form input[type='number'] {
     width: 6rem;
-  }
-
-  .table-scroll {
-    overflow-x: auto;
-  }
-
-  .log {
-    border-collapse: collapse;
-    font-size: 0.9rem;
-    font-variant-numeric: tabular-nums;
-    width: 100%;
-  }
-
-  .log th,
-  .log td {
-    text-align: left;
-    padding: 0.25rem 1rem 0.25rem 0;
-    border-top: 1px solid var(--border);
-    vertical-align: top;
-  }
-
-  .log tr.failed td {
-    color: var(--error);
-  }
-
-  .log tr.failed td:first-child {
-    font-weight: 600;
-  }
-
-  .log .notified {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-
-  .log .notified .failed {
-    color: var(--error);
-    font-weight: 600;
-  }
-
-  button.link {
-    background: none;
-    border: none;
-    padding: 0;
-    color: inherit;
-    text-decoration: underline;
-    cursor: pointer;
-  }
-
-  .log tr.firing td:first-child {
-    color: var(--alert);
-    font-weight: 600;
   }
 }

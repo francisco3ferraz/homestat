@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, type Locat
 import { api } from '../api/client'
 import Login from './Login.tsx'
 import AlertDetail from '../features/alerts/AlertDetail'
+import Alerts from '../features/alerts/Alerts'
 import DeviceDetail from '../features/devices/DeviceDetail'
 import Devices from '../features/devices/Devices'
 import Overview from '../features/overview/Overview'
@@ -66,7 +67,7 @@ export default function App() {
             />
             <Route path="devices" element={<Devices />} />
             <Route path="devices/:id" element={<DeviceDetail />} />
-            <Route path="alerts" element={<Placeholder title="Alerts" />} />
+            <Route path="alerts" element={<Alerts />} />
             <Route path="alerts/:id" element={<AlertDetail />} />
             <Route path="settings" element={<Navigate to={settingsHome} replace />} />
             {settingsPages.map(({ path, title }) => (

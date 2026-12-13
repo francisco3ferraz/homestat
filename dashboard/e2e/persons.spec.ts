@@ -18,12 +18,13 @@ test('a test Notification to a new Person shows as sent in the Notification log'
 
   await person.getByRole('button', { name: 'Send test Notification' }).click()
 
-  const log = page.getByRole('region', { name: 'Notification log' })
-  await log.getByRole('combobox', { name: /^Person/ }).selectOption({ label: name })
-  const row = log.getByRole('row').filter({ hasText: name })
+  await page.goto('/alerts?tab=notifications')
+  await page.getByRole('combobox', { name: /^Person/ }).selectOption({ label: name })
+  const row = page.getByRole('region', { name: 'Notification log' }).getByRole('row').filter({ hasText: name })
   await expect(row).toContainText('Sent')
-  await expect(row).toContainText(`Homestat test: ${name}`)
+  await expect(row).toContainText(`System · Homestat test: ${name}`)
 
+  await page.goto('/')
   await person.getByRole('button', { name: 'Delete' }).click()
   await expect(person).toHaveCount(0)
 })

@@ -1,4 +1,5 @@
-import type { Alert, AlertRule, ConditionOperator, Device, Metric, RuleCondition } from '../../api/client'
+import type { Alert, AlertRule, ConditionOperator, Device, Metric, Room, RuleCondition } from '../../api/client'
+import { deviceName } from '../devices/device'
 
 export const numericOperators: { value: ConditionOperator; label: string }[] = [
   { value: 'greater-than', label: 'above' },
@@ -26,6 +27,17 @@ export function describeCondition(condition: RuleCondition, metric: Metric | und
 export function describeRule(rule: { metric: string; condition: RuleCondition }, metrics: Metric[] | undefined) {
   const metric = metrics?.find((m) => m.key === rule.metric)
   return `${metric?.name ?? rule.metric} ${describeCondition(rule.condition, metric)}`
+}
+
+/** What a rule covers as the Admin set it up, such as "Room Rule · all Rooms" or "Device Rule · Kitchen". */
+export function describeCoverage(rule: AlertRule, devices: Device[] | undefined, rooms: Room[] | undefined) {
+  if (rule.deviceId !== null) {
+    const device = devices?.find((d) => d.id === rule.deviceId)
+    return `Device Rule · ${device ? deviceName(device) : rule.deviceId}`
+  }
+  if (rule.allRooms) return 'Room Rule · all Rooms'
+  const names = rule.roomIds.map((id) => rooms?.find((r) => r.id === id)?.name).filter((name) => name !== undefined)
+  return names.length > 0 ? `Room Rule · ${names.join(', ')}` : 'Room Rule · no Rooms (theirs were deleted)'
 }
 
 /**
