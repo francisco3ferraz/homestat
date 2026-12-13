@@ -154,6 +154,11 @@ export function devicePath(id: string) {
   return `/devices/${encodeURIComponent(id)}`
 }
 
+/** The address of an Alert's own page. */
+export function alertPath(id: string) {
+  return `/alerts/${encodeURIComponent(id)}`
+}
+
 /** Whether the Device's Readings for the Metric are held, because of an open Metric Conflict. */
 export function isHeld(conflicts: MetricConflict[] | undefined, deviceId: string, metric: string) {
   return conflicts?.some((c) => c.deviceId === deviceId && c.metric === metric) ?? false

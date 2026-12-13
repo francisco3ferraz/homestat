@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import AlertLog from './AlertLog.tsx'
 import AlertRules from './AlertRules.tsx'
-import MetricConflicts from './MetricConflicts.tsx'
 import NotificationLog from './NotificationLog.tsx'
 import Persons from './Persons.tsx'
 import Metrics from './Metrics.tsx'
@@ -11,7 +10,7 @@ import { useHomeData } from './shell/homeContext'
 // The sections of the single page from before the shell that no new view holds yet, shown under the Overview.
 export default function OldOverview() {
   const home = useHomeData()
-  const { devices, rooms, metrics, conflicts, rules, alerts, persons, notifications } = home
+  const { devices, rooms, metrics, rules, alerts, persons, notifications } = home
   const [alertFilter, setAlertFilter] = useState<string>()
 
   // Shows nothing while the home loads: the Overview above says it is loading.
@@ -20,13 +19,11 @@ export default function OldOverview() {
       {devices === undefined ||
       rooms === undefined ||
       metrics === undefined ||
-      conflicts === undefined ||
       rules === undefined ||
       alerts === undefined ||
       persons === undefined ||
       notifications === undefined ? null : (
         <>
-          <MetricConflicts conflicts={conflicts} devices={devices} metrics={metrics} home={home} />
           <AlertLog
             alerts={alerts}
             devices={devices}

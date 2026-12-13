@@ -57,73 +57,9 @@
     color: var(--error);
   }
 
-  .devices {
-    list-style: none;
-    padding: 0;
-    display: grid;
-    gap: 1rem;
-    grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
-  }
-
-  .device {
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: 0.5rem;
-    padding: 1rem;
-  }
-
-  .device-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-  }
-
   .badge {
     font-size: 0.8rem;
     font-weight: 600;
-  }
-
-  .badge.online {
-    color: var(--online);
-  }
-
-  .badge.offline {
-    color: var(--offline);
-  }
-
-  .sensors {
-    list-style: none;
-    padding: 0;
-    margin: 0.75rem 0 0;
-  }
-
-  .sensors li {
-    display: flex;
-    gap: 0.5rem;
-    padding: 0.25rem 0;
-    border-top: 1px solid var(--border);
-  }
-
-  .sensor-key {
-    font-family: ui-monospace, Consolas, monospace;
-    min-width: 5rem;
-  }
-
-  .readings {
-    flex: 1;
-    margin: 0;
-  }
-
-  .readings div {
-    display: flex;
-    justify-content: space-between;
-    gap: 0.5rem;
-  }
-
-  .readings dd {
-    margin: 0;
-    font-variant-numeric: tabular-nums;
   }
 
   .legacy h3 {
@@ -177,25 +113,10 @@
     font-size: 0.9rem;
   }
 
-  .conflicts {
-    border: 1px solid var(--error);
-    border-radius: 0.5rem;
-    padding: 1rem;
-  }
-
-  .conflict-list,
   .metric-list {
     list-style: none;
     padding: 0;
     margin: 0.75rem 0 0;
-  }
-
-  .conflict + .conflict {
-    border-top: 1px solid var(--border);
-  }
-
-  .conflict p {
-    margin: 0.5rem 0 0;
   }
 
   .metric {
@@ -213,11 +134,6 @@
 
   .metric .meta {
     margin-right: auto;
-  }
-
-  .readings dd.held {
-    color: var(--error);
-    font-weight: 600;
   }
 
   .range {
@@ -311,35 +227,11 @@
     padding: 0.125rem 1rem 0.125rem 0;
   }
 
-  .badge.alerting,
-  .alerts .firing strong {
-    color: var(--alert);
-  }
-
-  .device.alerting {
-    border-color: var(--alert);
-    box-shadow: inset 4px 0 0 var(--alert);
-  }
-
   .room.alerting > .room-head h2 {
     color: var(--alert);
   }
 
-  .alerts {
-    list-style: none;
-    padding: 0.25rem 0.5rem;
-    margin: 0.5rem 0 0;
-    border-radius: 0.25rem;
-    background: color-mix(in srgb, var(--alert) 10%, transparent);
-    font-size: 0.9rem;
-  }
-
-  .alerts .pending {
-    color: var(--text-muted);
-  }
-
   /* A stale Alert is still Firing, but its Device is offline: it stays visible without claiming to be current. */
-  .alerts .stale,
   .log tr.stale td {
     opacity: 0.7;
     font-style: italic;
