@@ -1,4 +1,12 @@
-import type { Alert, Device } from '../../api/client'
+import type { Alert, Device, Room } from '../../api/client'
+import { deviceName } from '../devices/device'
+
+/** Where an Alert happened, by name: the Room its Device was in then, or Unassigned, and the Device. */
+export function describeWhere(alert: Alert, devices: Device[] | undefined, rooms: Room[] | undefined) {
+  const device = devices?.find((d) => d.id === alert.deviceId)
+  const room = alert.roomId === null ? 'Unassigned' : (rooms?.find((r) => r.id === alert.roomId)?.name ?? 'a deleted Room')
+  return { room, device: device ? deviceName(device) : alert.deviceId }
+}
 
 /** The address of an Alert's own page. */
 export function alertPath(id: string) {

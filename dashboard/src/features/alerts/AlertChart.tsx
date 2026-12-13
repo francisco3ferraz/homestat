@@ -10,8 +10,21 @@ const halfHour = 30 * 60_000
 
 type Loaded = { history: ReadingHistory; from: number; to: number; end: number }
 
-/** The Alert's Metric on its Device, from a while before the condition started holding to a while after it resolved. */
+/** The Alert's Metric on its Device around the Alert, in a panel of its own. */
 export default function AlertChart({ alert }: { alert: Alert }) {
+  const { metrics } = useHomeData()
+  const name = metrics?.find((m) => m.key === alert.metric)?.name ?? alert.metric
+  return (
+    <Panel title={`${name} around this Alert`}>
+      <div className="px-5 py-4">
+        <AlertPeriodChart alert={alert} />
+      </div>
+    </Panel>
+  )
+}
+
+/** The Alert's Metric on its Device, from a while before the condition started holding to a while after it resolved. */
+export function AlertPeriodChart({ alert }: { alert: Alert }) {
   const { metrics, devices, readings } = useHomeData()
   const definition = metrics?.find((m) => m.key === alert.metric)
   const device = devices?.find((d) => d.id === alert.deviceId)
@@ -51,34 +64,24 @@ export default function AlertChart({ alert }: { alert: Alert }) {
   const { threshold, min, max } = alert.condition
   const label = describeCondition(alert.condition, definition)
   const thresholds: Threshold[] = [threshold, min, max].filter((v) => v != null).map((value) => ({ value, label }))
-  const title = `${definition?.name ?? alert.metric} around this Alert`
 
+  if (forgotten) return <p className="text-sm text-muted">Its Device was forgotten, and its Readings with it.</p>
+  if (failed) return <p className="text-sm text-fire">Couldn’t load the history.</p>
+  if (!loaded) return <div className="h-36" />
   return (
-    <Panel title={title}>
-      <div className="px-5 py-4">
-        {forgotten ? (
-          <p className="text-sm text-muted">Its Device was forgotten, and its Readings with it.</p>
-        ) : failed ? (
-          <p className="text-sm text-fire">Couldn’t load the history.</p>
-        ) : !loaded ? (
-          <div className="h-36" />
-        ) : (
-          <HistoryChart
-            history={loaded.history}
-            from={loaded.from}
-            to={loaded.to}
-            kind={definition?.kind ?? (typeof alert.value === 'boolean' ? 'boolean' : 'numeric')}
-            unit={definition?.unit ?? ''}
-            intervalSeconds={sensorMetric?.intervalSeconds ?? 60}
-            thresholds={thresholds}
-            shaded={{
-              start: Date.parse(alert.startedAt),
-              end: loaded.end,
-              label: `The Alert, shaded, from ${formatTime(alert.startedAt)} to ${alert.resolvedAt ? formatTime(alert.resolvedAt) : 'now'}`,
-            }}
-          />
-        )}
-      </div>
-    </Panel>
+    <HistoryChart
+      history={loaded.history}
+      from={loaded.from}
+      to={loaded.to}
+      kind={definition?.kind ?? (typeof alert.value === 'boolean' ? 'boolean' : 'numeric')}
+      unit={definition?.unit ?? ''}
+      intervalSeconds={sensorMetric?.intervalSeconds ?? 60}
+      thresholds={thresholds}
+      shaded={{
+        start: Date.parse(alert.startedAt),
+        end: loaded.end,
+        label: `The Alert, shaded, from ${formatTime(alert.startedAt)} to ${alert.resolvedAt ? formatTime(alert.resolvedAt) : 'now'}`,
+      }}
+    />
   )
 }
