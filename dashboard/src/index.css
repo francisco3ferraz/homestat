@@ -1,5 +1,4 @@
 @import 'tailwindcss';
-@import './legacy/legacy.css';
 
 /* Neutral greys throughout; the only colours are status: red Firing, amber Pending, green online. Each token holds its
    light and dark value, and color-scheme picks one: the OS's under System, or the one the Admin chose. */

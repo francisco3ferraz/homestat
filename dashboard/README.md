@@ -16,7 +16,6 @@ Its tests are the Playwright specs in `e2e/`, run against the whole stack; it ha
 | `components/`      | UI with no domain in it: the selection `Highlight`, `Panel`, `HistoryChart`, buttons.                                                                                                          |
 | `lib/`             | Plain helpers with no domain in them: motion, time, units.                                                                                                                                     |
 | `api/`             | The typed client. `schema.d.ts` is generated from the backend's OpenAPI document; never edit it.                                                                                               |
-| `legacy/`          | The old single page's stylesheet, all that is left of it, until the redesign removes it.                                                                                                       |
 
 A piece belongs to the domain object it describes, not to the page that shows it. `AlertStatus`, `CoveringRules` and
 `AlertHistory` are about Alerts, so they live in `features/alerts/` even though Device detail shows them. A feature
@@ -24,4 +23,3 @@ may use another feature's pieces.
 
 Imports only point down: `app/` → `features/` → `home/`, `components/`, `lib/`, `api/`. Lint enforces it
 (`.oxlintrc.json`), so when shared code needs something from a feature, move that thing down rather than importing up.
-Only the app's stylesheet imports `legacy/`.

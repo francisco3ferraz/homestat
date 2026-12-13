@@ -14,7 +14,7 @@
           {
             "patterns": [
               {
-                "group": ["**/features/**", "**/app/**", "**/legacy/**"],
+                "group": ["**/features/**", "**/app/**"],
                 "message": "Shared code serves the features; move what both need down into components/, lib/ or home/ (see dashboard/README.md)."
               }
             ]
@@ -30,8 +30,8 @@
           {
             "patterns": [
               {
-                "group": ["**/app/**", "**/legacy/**"],
-                "message": "Features sit below the app and the old page; the app composes them (see dashboard/README.md)."
+                "group": ["**/app/**"],
+                "message": "Features sit below the app; the app composes them (see dashboard/README.md)."
               }
             ]
           }
