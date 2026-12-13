@@ -224,6 +224,8 @@ export function useHome(onLoggedOut: () => void) {
     renameRoom: (id: string, name: string) =>
       act(api.PUT('/api/rooms/{id}', { params: { path: { id } }, body: { name } }), 'rename the Room'),
     deleteRoom: (id: string) => act(api.DELETE('/api/rooms/{id}', { params: { path: { id } } }), 'delete the Room'),
+    setRoomSubscribers: (id: string, personIds: string[]) =>
+      act(api.PUT('/api/rooms/{id}/subscribers', { params: { path: { id } }, body: { personIds } }), 'change who hears about the Room'),
     placeDevice: (id: string, roomId: string | null) =>
       roomId === null
         ? act(api.DELETE('/api/devices/{id}/room', { params: { path: { id } } }), 'unplace the Device')
