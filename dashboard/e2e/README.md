@@ -6,12 +6,15 @@
 2. In `dashboard/`, serve the dashboard against it: `API_URL=http://localhost:8080 npx vite --port 5297`. A server already answering on 5297 serves the live source too, so reuse it.
 3. Run the spec: `HOMESTAT_URL=http://localhost:5297 HOMESTAT_ADMIN_PASSWORD=e2e-admin npx playwright test <spec>`.
 
-To look at a state no spec reaches, such as a lost broker, break the kept stack (`docker stop homestat-e2e-mosquitto-1`)
+To look at a broken home, such as a lost broker, break the kept stack (`docker stop homestat-e2e-mosquitto-1`)
 and screenshot a page with the session the specs saved:
 `npx playwright screenshot --load-storage=e2e/.auth/admin.json --wait-for-timeout=1500 --full-page http://localhost:8080/<page> <file>.png`.
 
 A spec run alone gets a fresh stack whose simulated Devices first report up to 30 seconds after it starts, so a spec
 that needs a Reading waits up to 60 seconds for its first one. A spec that passes in the full run can still fail alone.
+
+`attention.spec.ts` stops and restarts the broker and the database itself, by their container names in the
+`homestat-e2e` project, so it needs the `docker` command and breaks a kept stack for a few seconds.
 
 Specs leave the home changed (a resolved Metric Conflict stays resolved), so a rerun on a kept stack can fail falsely. Finish with a full `scripts/e2e.sh`.
 

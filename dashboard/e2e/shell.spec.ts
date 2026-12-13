@@ -1,28 +1,52 @@
 import { expect, test } from '@playwright/test'
 import { expectLoginPage, logIn } from './admin.ts'
 
-test('the sidebar moves between views, each with its own URL, and back and forward retrace them', async ({ page }) => {
+test('the sidebar reaches every view, each with its own URL, and back and forward retrace them', async ({ page }) => {
   await page.goto('/')
   const sidebar = page.getByRole('navigation', { name: 'Main' })
-  await expect(page.getByRole('heading', { name: 'Overview', level: 1 })).toBeVisible()
+  const heading = page.getByRole('heading', { level: 1 })
+  await expect(heading).toHaveText('Overview')
 
   await sidebar.getByRole('link', { name: /^Devices/ }).click()
   await expect(page).toHaveURL(/\/devices$/)
-  await expect(page.getByRole('heading', { name: 'Devices', level: 1 })).toBeVisible()
+  await expect(heading).toHaveText('Devices')
+
+  await sidebar.getByRole('link', { name: /^Alerts/ }).click()
+  await expect(page).toHaveURL(/\/alerts$/)
+  await expect(heading).toHaveText('Alerts')
 
   await sidebar.getByRole('link', { name: /^Settings/ }).click()
   await expect(page).toHaveURL(/\/settings\/rooms$/)
-  await sidebar.getByRole('link', { name: 'Persons' }).click()
-  await expect(page).toHaveURL(/\/settings\/persons$/)
-  await expect(page.getByRole('navigation', { name: 'Breadcrumbs' })).toContainText('Settings')
-  await expect(page.getByRole('navigation', { name: 'Breadcrumbs' })).toContainText('Persons')
+  await expect(heading).toHaveText('Rooms')
+  const breadcrumbs = page.getByRole('navigation', { name: 'Breadcrumbs' })
+  for (const [name, path] of [
+    ['Persons', 'persons'],
+    ['Metrics', 'metrics'],
+    ['System status', 'status'],
+    ['Rooms', 'rooms'],
+  ]) {
+    await sidebar.getByRole('link', { name }).click()
+    await expect(page).toHaveURL(new RegExp(`/settings/${path}$`))
+    await expect(heading).toHaveText(name)
+    await expect(breadcrumbs).toContainText('Settings')
+    await expect(breadcrumbs).toContainText(name)
+  }
 
-  await page.goBack()
-  await expect(page).toHaveURL(/\/settings\/rooms$/)
-  await page.goBack()
-  await expect(page).toHaveURL(/\/devices$/)
+  // Settings replaced its own entry with Rooms, so going back from Settings' first page leaves Settings.
+  for (const [name, path] of [
+    ['System status', /\/settings\/status$/],
+    ['Metrics', /\/settings\/metrics$/],
+    ['Persons', /\/settings\/persons$/],
+    ['Rooms', /\/settings\/rooms$/],
+    ['Alerts', /\/alerts$/],
+  ] as const) {
+    await page.goBack()
+    await expect(page).toHaveURL(path)
+    await expect(heading).toHaveText(name)
+  }
   await page.goForward()
   await expect(page).toHaveURL(/\/settings\/rooms$/)
+  await expect(heading).toHaveText('Rooms')
 
   await sidebar.getByRole('link', { name: /^Overview/ }).click()
   await expect(page).toHaveURL(/\/$/)
