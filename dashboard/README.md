@@ -11,12 +11,12 @@ Its tests are the Playwright specs in `e2e/`, run against the whole stack; it ha
 | Folder             | Holds                                                                                                                                                                                                  |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `app/`             | The routes (`App.tsx`), the login page and the shell around every view (sidebar, header, theme switch).                                                                                                |
-| `features/<area>/` | Everything about one domain area: its views, the components only it owns, and its helpers. `devices/`, `alerts/` and `overview/` so far; Rooms, Persons, Metrics and System status each get their own. |
+| `features/<area>/` | Everything about one domain area: its views, the components only it owns, and its helpers. `devices/`, `alerts/`, `overview/`, `rooms/`, `persons/` and `metrics/` so far; System status gets its own. |
 | `home/`            | The loaded home every view reads: `useHome` (loading and the event stream), its reducer and `useHomeData`.                                                                                             |
 | `components/`      | UI with no domain in it: the selection `Highlight`, `Panel`, `HistoryChart`, buttons.                                                                                                                  |
 | `lib/`             | Plain helpers with no domain in them: motion, time, units.                                                                                                                                             |
 | `api/`             | The typed client. `schema.d.ts` is generated from the backend's OpenAPI document; never edit it.                                                                                                       |
-| `legacy/`          | What is left of the old single page, until the redesign replaces it.                                                                                                                                   |
+| `legacy/`          | The old single page's stylesheet, all that is left of it, until the redesign removes it.                                                                                                               |
 
 A piece belongs to the domain object it describes, not to the page that shows it. `AlertStatus`, `CoveringRules` and
 `AlertHistory` are about Alerts, so they live in `features/alerts/` even though Device detail shows them. A feature
@@ -24,4 +24,4 @@ may use another feature's pieces.
 
 Imports only point down: `app/` → `features/` → `home/`, `components/`, `lib/`, `api/`. Lint enforces it
 (`.oxlintrc.json`), so when shared code needs something from a feature, move that thing down rather than importing up.
-The old page under `legacy/` is composed only by `app/`.
+Only the app's stylesheet imports `legacy/`.

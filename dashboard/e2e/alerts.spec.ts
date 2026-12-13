@@ -26,17 +26,16 @@ test('an anomaly injected through the simulator fires an Alert on the Overview, 
   await expect(unassigned.getByRole('listitem', { name: 'Kitchen' })).toHaveCount(0)
 
   // The console Notifier logs each WhatsApp instead of sending it, so a made-up key still shows as sent.
-  await page.goto('/')
-  const persons = page.getByRole('region', { name: 'Persons' })
-  await persons.getByRole('button', { name: 'New Person' }).click()
-  const personForm = persons.getByRole('form', { name: 'New Person' })
+  await page.goto('/settings/persons')
+  await page.getByRole('button', { name: 'Add Person' }).click()
+  const personForm = page.getByRole('dialog', { name: 'New Person' })
   await personForm.getByLabel('Name').fill(personName)
   await personForm.getByLabel('WhatsApp number').fill('+34 612 345 678')
   await personForm.getByLabel('CallMeBot API key').fill('9081726')
   await personForm.getByLabel(roomName).check()
   await personForm.getByRole('button', { name: 'Add Person' }).click()
-  const person = persons.getByRole('listitem', { name: personName })
-  await expect(person).toContainText(`subscribed to ${roomName}`)
+  const person = page.getByRole('region', { name: 'Persons' }).getByRole('row').filter({ hasText: personName })
+  await expect(person).toContainText(roomName)
 
   // The New rule button belongs to the Rules tab alone, and its dialog backs out on Escape and on a click outside.
   await page.goto('/alerts')
@@ -166,6 +165,7 @@ test('an anomaly injected through the simulator fires an Alert on the Overview, 
   await expect(temperatureRule).toHaveCount(0)
   await page.goto('/')
   await expect(room).not.toContainText('Firing')
+  await page.goto('/settings/persons')
   await person.getByRole('button', { name: 'Delete' }).click()
   await expect(person).toHaveCount(0)
   await page.goto('/settings/rooms')

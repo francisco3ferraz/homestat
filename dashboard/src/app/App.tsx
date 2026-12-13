@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, type Location } from 'react-router'
 import { api } from '../api/client'
 import Login from './Login.tsx'
@@ -6,13 +6,20 @@ import AlertDetail from '../features/alerts/AlertDetail'
 import Alerts from '../features/alerts/Alerts'
 import DeviceDetail from '../features/devices/DeviceDetail'
 import Devices from '../features/devices/Devices'
+import Metrics from '../features/metrics/Metrics'
 import Overview from '../features/overview/Overview'
-import OldOverview from '../legacy/OldOverview'
+import Persons from '../features/persons/Persons'
 import Rooms from '../features/rooms/Rooms'
 import NotFound from './shell/NotFound'
 import Placeholder from './shell/Placeholder'
 import { settingsHome, settingsPages } from './shell/settingsPages'
 import Shell from './shell/Shell'
+
+const settingsViews: Partial<Record<(typeof settingsPages)[number]['path'], ReactNode>> = {
+  rooms: <Rooms />,
+  persons: <Persons />,
+  metrics: <Metrics />,
+}
 
 type SessionState = 'checking' | 'logged-in' | 'logged-out'
 
@@ -54,24 +61,14 @@ export default function App() {
         <Route path="/login" element={<LoginPage session={session} onLoggedIn={markLoggedIn} />} />
         <Route element={<RequireLogin session={session} />}>
           <Route element={<Shell onLoggedOut={markLoggedOut} />}>
-            <Route
-              index
-              element={
-                <>
-                  <Overview />
-                  <div className="mt-16">
-                    <OldOverview />
-                  </div>
-                </>
-              }
-            />
+            <Route index element={<Overview />} />
             <Route path="devices" element={<Devices />} />
             <Route path="devices/:id" element={<DeviceDetail />} />
             <Route path="alerts" element={<Alerts />} />
             <Route path="alerts/:id" element={<AlertDetail />} />
             <Route path="settings" element={<Navigate to={settingsHome} replace />} />
             {settingsPages.map(({ path, title }) => (
-              <Route key={path} path={`settings/${path}`} element={path === 'rooms' ? <Rooms /> : <Placeholder title={title} />} />
+              <Route key={path} path={`settings/${path}`} element={settingsViews[path] ?? <Placeholder title={title} />} />
             ))}
             <Route path="*" element={<NotFound />} />
           </Route>

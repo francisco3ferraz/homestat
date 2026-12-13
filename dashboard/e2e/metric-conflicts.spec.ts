@@ -14,6 +14,12 @@ test('a Device announcing a conflicting unit raises a Metric Conflict that the A
     expect((await request.patch(`${simulator}/devices/${bedroom}/metrics/temperature`, { data: { unit: 'C' } })).ok()).toBe(true)
     await expect(row).toContainText('Metric Conflict')
 
+    await page.goto('/settings/metrics')
+    const metric = page.getByRole('region', { name: 'Metrics' }).getByRole('row').filter({ hasText: 'temperature' })
+    await expect(metric.getByLabel('Display name of temperature')).toHaveValue('Temperature')
+    await expect(metric).toContainText('°C')
+    await expect(metric).toContainText('Metric Conflict')
+
     await page.goto('/')
     const attention = page.getByRole('region', { name: 'Needs your attention' })
     const item = attention.getByRole('link', { name: "Metric Conflict on Parents' bedroom: Temperature announced in C" })
