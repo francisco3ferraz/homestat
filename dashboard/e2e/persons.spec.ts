@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test'
+import { removeLeftovers } from './leftovers.ts'
 
 // Runs against the shared Compose stack, whose console Notifier logs each WhatsApp instead of sending it.
+removeLeftovers({ persons: 'Test person' })
+
 test('a test Notification to a new Person shows as sent in the Notification log', async ({ page }) => {
   const name = `Test person ${Date.now()}`
   page.on('dialog', (dialog) => dialog.accept())
