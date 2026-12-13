@@ -1,3 +1,4 @@
+using Homestat.Api.Persons;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 
@@ -38,6 +39,20 @@ public static class RoomEndpoints
             .WithName("RenameRoom")
             .WithSummary("Renames a Room.");
 
+        rooms.MapPut("/{id:guid}/subscribers", async Task<Results<NoContent, ValidationProblem, NotFound>> (Guid id, RoomSubscribersRequest request, PersonRegistry persons) =>
+            {
+                if (request.PersonIds is not { } personIds)
+                    return SubscribersProblem("Give the full list of Persons to subscribe; an empty list for none.");
+                return await persons.SetSubscribersAsync(id, personIds) switch
+                {
+                    PersonRegistry.SetSubscribersResult.Set => TypedResults.NoContent(),
+                    PersonRegistry.SetSubscribersResult.UnknownPerson => SubscribersProblem("There is no such Person."),
+                    _ => TypedResults.NotFound(),
+                };
+            })
+            .WithName("SetRoomSubscribers")
+            .WithSummary("Replaces who is subscribed to a Room with exactly the given Persons, all or nothing.");
+
         rooms.MapDelete("/{id:guid}", async Task<Results<NoContent, NotFound>> (Guid id, RoomRegistry registry) =>
                 await registry.DeleteAsync(id) ? TypedResults.NoContent() : TypedResults.NotFound())
             .WithName("DeleteRoom")
@@ -50,6 +65,9 @@ public static class RoomEndpoints
 
     private static ValidationProblem NameRequired() =>
         TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["name"] = ["A Room needs a name."] });
+
+    private static ValidationProblem SubscribersProblem(string problem) =>
+        TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["personIds"] = [problem] });
 
     private static Conflict<ProblemDetails> NameTaken(string name) =>
         TypedResults.Conflict(new ProblemDetails { Detail = $"There is already a Room called \"{name}\"." });

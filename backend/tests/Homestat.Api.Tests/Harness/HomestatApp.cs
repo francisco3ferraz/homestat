@@ -138,6 +138,9 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
 
     public Task<HttpResponseMessage> DeleteRoomAsync(Guid id) => Api.DeleteAsync($"/api/rooms/{id}");
 
+    public Task<HttpResponseMessage> SetRoomSubscribersAsync(Guid id, params Guid[] personIds) =>
+        Api.PutAsJsonAsync($"/api/rooms/{id}/subscribers", new { personIds });
+
     public Task<HttpResponseMessage> PlaceDeviceAsync(string id, Guid roomId) => Api.PutAsJsonAsync($"/api/devices/{id}/room", new { roomId });
 
     public Task<HttpResponseMessage> UnplaceDeviceAsync(string id) => Api.DeleteAsync($"/api/devices/{id}/room");

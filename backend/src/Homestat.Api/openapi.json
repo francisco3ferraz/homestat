@@ -684,6 +684,54 @@
         }
       }
     },
+    "/api/rooms/{id}/subscribers": {
+      "put": {
+        "tags": [
+          "Rooms"
+        ],
+        "summary": "Replaces who is subscribed to a Room with exactly the given Persons, all or nothing.",
+        "operationId": "SetRoomSubscribers",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoomSubscribersRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
     "/api/persons": {
       "get": {
         "tags": [
@@ -1978,6 +2026,24 @@
         "properties": {
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "RoomSubscribersRequest": {
+        "required": [
+          "personIds"
+        ],
+        "type": "object",
+        "properties": {
+          "personIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         }
       },
