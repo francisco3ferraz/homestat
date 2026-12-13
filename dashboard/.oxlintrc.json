@@ -4,5 +4,39 @@
   "rules": {
     "react/rules-of-hooks": "error",
     "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
+  },
+  "overrides": [
+    {
+      "files": ["src/api/**", "src/lib/**", "src/components/**", "src/home/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/features/**", "**/app/**", "**/legacy/**"],
+                "message": "Shared code serves the features; move what both need down into components/, lib/ or home/ (see dashboard/README.md)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/features/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/app/**", "**/legacy/**"],
+                "message": "Features sit below the app and the old page; the app composes them (see dashboard/README.md)."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
 }
