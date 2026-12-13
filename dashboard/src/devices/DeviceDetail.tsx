@@ -10,6 +10,7 @@ import PageHeading from '../shell/PageHeading'
 import { timeAgo, useNow } from '../time'
 import AlertStatus from './AlertStatus'
 import ConflictNotice from './ConflictNotice'
+import { AlertHistory, CoveringRules, Sensors } from './DeviceSections'
 import MetricHistory from './MetricHistory'
 import { defaultRange, ranges } from './ranges'
 import { OnlineDot } from './OnlineStatus'
@@ -34,6 +35,11 @@ export default function DeviceDetail() {
         ))}
       <OpenAlerts device={device} />
       <MetricCharts device={device} />
+      <div className="mb-6 grid gap-6 lg:grid-cols-2">
+        <Sensors device={device} />
+        <CoveringRules device={device} />
+      </div>
+      <AlertHistory device={device} />
     </>
   )
 }

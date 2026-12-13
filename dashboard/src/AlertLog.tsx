@@ -1,6 +1,6 @@
 import type { Alert, Device, Metric, Notification, NotificationSubject, Room } from './api/client'
 import { isStale, staleHint } from './homeState'
-import { describeRule, formatAlertValue } from './rules'
+import { describeResolveReason, describeRule, formatAlertValue } from './rules'
 
 type Props = {
   alerts: Alert[]
@@ -20,16 +20,6 @@ const subjects: Record<NotificationSubject, string> = {
   'alert-reminder': 'reminder',
   'device-offline': 'Device offline',
   'device-online': 'Device back online',
-}
-
-const endings: Record<NonNullable<Alert['resolveReason']>, string> = {
-  cleared: '',
-  'device-moved': 'Device moved',
-  'device-forgotten': 'Device forgotten',
-  'rule-edited': 'rule edited',
-  'rule-deleted': 'rule deleted',
-  'rule-disabled': 'rule disabled',
-  'no-longer-applies': 'rule no longer applies',
 }
 
 export default function AlertLog({ alerts, devices, rooms, metrics, notifications, onShowNotifications }: Props) {
@@ -58,7 +48,7 @@ export default function AlertLog({ alerts, devices, rooms, metrics, notification
             <tbody>
               {logged.map((alert) => {
                 const device = devices.find((d) => d.id === alert.deviceId)
-                const reason = alert.resolveReason ? endings[alert.resolveReason] : ''
+                const reason = describeResolveReason(alert)
                 const stale = isStale(alert, devices)
                 return (
                   <tr key={alert.id} className={stale ? `${alert.status} stale` : alert.status}>

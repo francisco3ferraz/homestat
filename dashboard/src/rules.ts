@@ -29,16 +29,41 @@ export function describeRule(rule: { metric: string; condition: RuleCondition },
 }
 
 /**
- * The enabled rules on a Device's Metric, as the backend applies them: the Device's own Device Rules if it has any,
- * or else the Room Rules covering its Room. An Unassigned Device is in no Room, so no Room Rule covers it.
+ * Every rule covering a Device, enabled or not, as the backend applies them: its own Device Rules, and the Room Rules
+ * covering its Room on each Metric where no enabled Device Rule replaces them. A disabled Device Rule replaces
+ * nothing. An Unassigned Device is in no Room, so no Room Rule covers it, not even one covering every Room.
  */
-export function applicableRules(rules: AlertRule[] | undefined, device: Device, metric: string) {
-  const enabled = (rules ?? []).filter((r) => r.enabled && r.metric === metric)
-  const deviceRules = enabled.filter((r) => r.deviceId === device.id)
-  if (deviceRules.length > 0) return deviceRules
+export function rulesCovering(rules: AlertRule[] | undefined, device: Device) {
+  const deviceRules = (rules ?? []).filter((r) => r.deviceId === device.id)
+  const replaced = new Set(deviceRules.filter((r) => r.enabled).map((r) => r.metric))
   const roomId = device.roomId
-  if (roomId === null) return []
-  return enabled.filter((r) => r.deviceId === null && (r.allRooms || r.roomIds.includes(roomId)))
+  const roomRules = roomId === null ? [] : (rules ?? []).filter((r) => !replaced.has(r.metric) && roomRuleCovers(r, roomId))
+  return [...deviceRules, ...roomRules]
+}
+
+/** Whether the rule is a Room Rule covering the Room, enabled or not. */
+export function roomRuleCovers(rule: AlertRule, roomId: string) {
+  return rule.deviceId === null && (rule.allRooms || rule.roomIds.includes(roomId))
+}
+
+/** The enabled rules on a Device's Metric: its Device Rules if it has any, or else the Room Rules covering its Room. */
+export function applicableRules(rules: AlertRule[] | undefined, device: Device, metric: string) {
+  return rulesCovering(rules, device).filter((r) => r.enabled && r.metric === metric)
+}
+
+const resolveReasons: Record<NonNullable<Alert['resolveReason']>, string> = {
+  cleared: 'condition cleared',
+  'device-moved': 'Device moved',
+  'device-forgotten': 'Device forgotten',
+  'rule-edited': 'rule edited',
+  'rule-deleted': 'rule deleted',
+  'rule-disabled': 'rule disabled',
+  'no-longer-applies': 'rule no longer applies',
+}
+
+/** Why a Resolved Alert ended, such as "Device moved", or nothing for an Alert still open. */
+export function describeResolveReason(alert: Alert) {
+  return alert.resolveReason ? resolveReasons[alert.resolveReason] : ''
 }
 
 /** The Reading behind an Alert, with its Metric's unit. */

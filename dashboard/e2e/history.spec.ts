@@ -9,6 +9,10 @@ test('a Device’s page charts each of its Metrics over one range kept in the UR
   await page.goto(`/devices/${livingRoom}`)
   await expect(page.getByRole('heading', { name: 'Living room', level: 1 })).toBeVisible()
 
+  const sensors = page.getByRole('region', { name: 'Sensors' })
+  await expect(sensors.getByRole('listitem', { name: 'dht11' })).toContainText('Temperature (°C), Humidity (%)')
+  await expect(sensors.getByRole('listitem', { name: 'pir' })).toContainText('Motion (yes/no)')
+
   const range = page.getByRole('navigation', { name: 'Range' })
   const temperature = page.getByRole('region', { name: 'Temperature history' })
   const humidity = page.getByRole('region', { name: 'Humidity history' })
