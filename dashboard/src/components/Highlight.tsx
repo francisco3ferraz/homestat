@@ -7,9 +7,10 @@ type Claim = { box: Box; owner: HTMLElement | null }
 // Where each group's highlight last was, so the next one to mount in that group knows where to slide from.
 const claims = new Map<string, Claim>()
 
-// Relative to the group's container, so the box stays true when the page scrolls or the container moves.
+// Relative to the group's container, so the box stays true when the page scrolls or the container moves. Measured on
+// the item the highlight fills rather than on the highlight, whose box is skewed while it slides.
 function boxOf(element: HTMLElement): Box {
-  const box = element.getBoundingClientRect()
+  const box = element.parentElement!.getBoundingClientRect()
   const root = element.closest('[data-highlight-root]')?.getBoundingClientRect() ?? { left: 0, top: 0 }
   return { x: box.left - root.left, y: box.top - root.top, width: box.width, height: box.height }
 }

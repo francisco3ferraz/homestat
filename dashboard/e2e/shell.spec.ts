@@ -68,6 +68,27 @@ test('on a phone the sidebar narrows to icons and still reaches every Settings p
   await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible()
 })
 
+test('the selection slides from the item it leaves, also when that item was reached by sliding', async ({ page }) => {
+  await page.goto('/alerts')
+  const tabs = page.getByRole('navigation', { name: 'Alerts tabs' })
+  await tabs.getByRole('link', { name: 'Log' }).click()
+  await expect(page).toHaveURL(/tab=log$/)
+  // Let the slide onto Log finish, with nothing rendering the tabs again afterwards.
+  await page.waitForTimeout(500)
+  const from = (await tabs.getByRole('link', { name: 'Log' }).boundingBox())!
+  const to = (await tabs.getByRole('link', { name: 'Rules' }).boundingBox())!
+
+  await tabs.getByRole('link', { name: 'Rules' }).click()
+  await expect(tabs.getByRole('link', { name: 'Rules' })).toHaveAttribute('aria-current', 'page')
+  const start = await tabs.evaluate(
+    (nav) =>
+      nav.querySelector('[aria-current] > span[aria-hidden]')?.getAnimations()[0]?.effect?.getKeyframes()[0].transform as
+        string | undefined,
+  )
+  const offset = Number(/translate\((-?[\d.]+)px/.exec(start ?? '')?.[1])
+  expect(offset).toBeCloseTo(from.x - to.x, 0)
+})
+
 test.describe('logged out', () => {
   test.use({ storageState: { cookies: [], origins: [] } })
 
