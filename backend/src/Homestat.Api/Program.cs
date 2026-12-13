@@ -10,6 +10,7 @@ using Homestat.Api.Notifications;
 using Homestat.Api.Persons;
 using Homestat.Api.Readings;
 using Homestat.Api.Rooms;
+using Homestat.Api.Status;
 using Homestat.Api.Storage;
 using Microsoft.OpenApi;
 
@@ -43,6 +44,7 @@ builder.Services.AddSingleton<AlertRuleStore>();
 builder.Services.AddSingleton<AlertService>();
 builder.Services.AddSingleton<PersonRegistry>();
 builder.Services.AddSingleton<NotificationQueue>();
+builder.Services.AddSingleton<SystemStatusMonitor>();
 builder.AddNotifier();
 
 // The build starts the app to write openapi.json, with no database or broker to talk to.
@@ -51,6 +53,7 @@ builder.AddAdminLogin(requireCredential: !generatingOpenApi);
 if (!generatingOpenApi)
 {
     builder.Services.AddHostedService<DatabaseMigrator>();
+    builder.Services.AddHostedService(sp => sp.GetRequiredService<SystemStatusMonitor>());
     builder.Services.AddHostedService<ReadingRetention>();
     builder.Services.AddHostedService<AlertTicker>();
     builder.Services.AddHostedService<PresenceMonitor>();
@@ -77,6 +80,7 @@ app.MapMetricEndpoints();
 app.MapReadingEndpoints();
 app.MapAlertRuleEndpoints();
 app.MapAlertEndpoints();
+app.MapStatusEndpoints();
 app.MapLiveEventEndpoints();
 
 // Every other path is one of the dashboard's client-side routes.

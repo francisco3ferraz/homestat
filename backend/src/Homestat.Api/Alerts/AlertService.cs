@@ -142,6 +142,13 @@ public sealed class AlertService(NpgsqlDataSource db, AlertRuleStore rules, Noti
         return rows.Select(r => r.ToAlert()).ToList();
     }
 
+    public async Task<Alert?> GetAsync(Guid id)
+    {
+        await using var conn = await db.OpenConnectionAsync();
+        var row = await conn.QuerySingleOrDefaultAsync<AlertRow>($"{SelectAlerts} where id = @id", new { id });
+        return row?.ToAlert();
+    }
+
     private async Task EvaluateAsync(IReadOnlyList<Rules.Input> inputs)
     {
         await using var conn = await db.OpenConnectionAsync();

@@ -30,6 +30,12 @@ The Rule Engine (`backend/src/Homestat.RuleEngine`) is the one other seam. It's 
 
 Fake Devices behave like real firmware: the shared `device` credential, the Device ID as client ID, and the retain flags and QoS that `contract/README.md` gives each topic.
 
+## End-to-end tests
+
+An e2e spec drives the path its change adds. When a view gains a second way to get its data, such as fetching an Alert the loaded home doesn't hold, the spec reaches that way too. Flag a spec that only walks the path the view already had.
+
+A spec rewritten for a new view keeps every behaviour the old one checked, or the diff shows where each check moved. Flag an assertion that disappears.
+
 ## Live events
 
 The SSE stream and REST agree. Whatever an event announces, the matching REST call shows, and an event fires only when what REST shows has changed. Flag events for things REST hides (such as an undiscovered Device), events for echoes that change nothing, and changes REST shows that no event announces.

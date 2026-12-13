@@ -33,4 +33,5 @@ public static class LiveEventTypes
     public const string AlertRuleCreated = "alert-rule-created";
     public const string AlertRuleChanged = "alert-rule-changed";
     public const string AlertRuleDeleted = "alert-rule-deleted";
+    public const string SystemStatusChanged = "system-status-changed";
 }

@@ -239,12 +239,68 @@
         }
       }
     },
+    "/api/alerts/{id}": {
+      "get": {
+        "tags": [
+          "Alerts"
+        ],
+        "summary": "One Alert as the log shows it, for any Alert ever recorded, including Resolved ones older than the log lists.\nA Pending Alert cancelled before it fired is gone: 404, as for an id never used.",
+        "operationId": "GetAlert",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Alert"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/status": {
+      "get": {
+        "tags": [
+          "Status"
+        ],
+        "summary": "Whether the backend is connected to the broker (and since when) and to the database, the Notification queue's queued and\nretrying counts, how many failed for good in the last 24 hours and when one was last delivered, and the backend's version\nand start time.",
+        "operationId": "GetSystemStatus",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/events": {
       "get": {
         "tags": [
           "Events"
         ],
-        "summary": "One server-sent event stream with every change in the home. Each event has an ID; reconnecting with\nLast-Event-ID replays the events missed since, or sends \"resync\" when they can't be replayed.\nEvent types: readings-received (Reading[], never held ones), room-created and room-changed (Room), room-deleted\n({ id }; its Devices each get a device-changed, its subscribers a person-changed), person-created and person-changed\n(Person), person-deleted ({ id }; their Notifications stay in the log, with no personId), notification-queued and notification-changed (Notification), device-discovered, device-changed, device-online\nand device-offline (Device), device-forgotten ({ id }; its Metric Conflicts go with it), metric-defined and\nmetric-changed (Metric), metric-conflict-raised and metric-conflict-resolved (MetricConflict), alert-pending, alert-fired, alert-resolved and\nalert-cancelled (Alert; a cancelled Alert leaves the Alert log), alert-rule-created and\nalert-rule-changed (AlertRule), alert-rule-deleted ({ id }; also for a forgotten Device's Device Rules), resync.",
+        "summary": "One server-sent event stream with every change in the home. Each event has an ID; reconnecting with\nLast-Event-ID replays the events missed since, or sends \"resync\" when they can't be replayed.\nEvent types: readings-received (Reading[], never held ones), room-created and room-changed (Room), room-deleted\n({ id }; its Devices each get a device-changed, its subscribers a person-changed), person-created and person-changed\n(Person), person-deleted ({ id }; their Notifications stay in the log, with no personId), notification-queued and notification-changed (Notification), device-discovered, device-changed, device-online\nand device-offline (Device), device-forgotten ({ id }; its Metric Conflicts go with it), metric-defined and\nmetric-changed (Metric), metric-conflict-raised and metric-conflict-resolved (MetricConflict), alert-pending, alert-fired, alert-resolved and\nalert-cancelled (Alert; a cancelled Alert leaves the Alert log), alert-rule-created and\nalert-rule-changed (AlertRule), alert-rule-deleted ({ id }; also for a forgotten Device's Device Rules),\nsystem-status-changed (SystemStatus, whenever any of its fields changes), resync.",
         "operationId": "StreamEvents",
         "responses": {
           "200": {
@@ -642,6 +698,54 @@
         "responses": {
           "204": {
             "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/rooms/{id}/subscribers": {
+      "put": {
+        "tags": [
+          "Rooms"
+        ],
+        "summary": "Replaces who is subscribed to a Room with exactly the given Persons, all or nothing.",
+        "operationId": "SetRoomSubscribers",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoomSubscribersRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
           },
           "404": {
             "description": "Not Found"
@@ -1354,6 +1458,38 @@
           "resolved"
         ]
       },
+      "BackendInfo": {
+        "required": [
+          "version",
+          "startedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "BrokerConnection": {
+        "required": [
+          "connected",
+          "since"
+        ],
+        "type": "object",
+        "properties": {
+          "connected": {
+            "type": "boolean"
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "ConditionOperator": {
         "enum": [
           "greater-than",
@@ -1364,6 +1500,17 @@
           "is-yes",
           "is-no"
         ]
+      },
+      "DatabaseConnection": {
+        "required": [
+          "connected"
+        ],
+        "type": "object",
+        "properties": {
+          "connected": {
+            "type": "boolean"
+          }
+        }
       },
       "Device": {
         "required": [
@@ -1666,6 +1813,36 @@
           }
         }
       },
+      "NotificationQueueStatus": {
+        "required": [
+          "queued",
+          "retrying",
+          "failedLast24Hours",
+          "lastDeliveredAt"
+        ],
+        "type": "object",
+        "properties": {
+          "queued": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "retrying": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failedLast24Hours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lastDeliveredAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "NotificationStatus": {
         "enum": [
           "queued",
@@ -1946,6 +2123,24 @@
           }
         }
       },
+      "RoomSubscribersRequest": {
+        "required": [
+          "personIds"
+        ],
+        "type": "object",
+        "properties": {
+          "personIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
       "RuleCondition": {
         "required": [
           "operator"
@@ -2037,6 +2232,29 @@
             "type": "string"
           }
         }
+      },
+      "SystemStatus": {
+        "required": [
+          "broker",
+          "database",
+          "notifications",
+          "backend"
+        ],
+        "type": "object",
+        "properties": {
+          "broker": {
+            "$ref": "#/components/schemas/BrokerConnection"
+          },
+          "database": {
+            "$ref": "#/components/schemas/DatabaseConnection"
+          },
+          "notifications": {
+            "$ref": "#/components/schemas/NotificationQueueStatus"
+          },
+          "backend": {
+            "$ref": "#/components/schemas/BackendInfo"
+          }
+        }
       }
     }
   },
@@ -2052,6 +2270,9 @@
     },
     {
       "name": "Alerts"
+    },
+    {
+      "name": "Status"
     },
     {
       "name": "Events"

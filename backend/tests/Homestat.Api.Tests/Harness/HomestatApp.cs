@@ -138,6 +138,9 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
 
     public Task<HttpResponseMessage> DeleteRoomAsync(Guid id) => Api.DeleteAsync($"/api/rooms/{id}");
 
+    public Task<HttpResponseMessage> SetRoomSubscribersAsync(Guid id, params Guid[] personIds) =>
+        Api.PutAsJsonAsync($"/api/rooms/{id}/subscribers", new { personIds });
+
     public Task<HttpResponseMessage> PlaceDeviceAsync(string id, Guid roomId) => Api.PutAsJsonAsync($"/api/devices/{id}/room", new { roomId });
 
     public Task<HttpResponseMessage> UnplaceDeviceAsync(string id) => Api.DeleteAsync($"/api/devices/{id}/room");
@@ -241,10 +244,22 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
     public async Task<List<AlertView>> GetAlertsAsync() =>
         (await Api.GetFromJsonAsync<List<AlertView>>("/api/alerts"))!;
 
+    public async Task<AlertView?> GetAlertAsync(Guid id)
+    {
+        var response = await Api.GetAsync($"/api/alerts/{id}");
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            return null;
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+        return await response.Content.ReadFromJsonAsync<AlertView>();
+    }
+
     public Task<HttpResponseMessage> SendTestNotificationAsync(Guid personId) => Api.PostAsync($"/api/persons/{personId}/test-notification", null);
 
     public async Task<List<NotificationView>> GetNotificationsAsync(string query = "") =>
         (await Api.GetFromJsonAsync<List<NotificationView>>($"/api/notifications{query}"))!;
+
+    public async Task<SystemStatusView> GetStatusAsync() =>
+        (await Api.GetFromJsonAsync<SystemStatusView>("/api/status"))!;
 
     public Task<EventStream> OpenEventsAsync(string? lastEventId = null) => EventStream.OpenAsync(Api, lastEventId);
 
@@ -287,6 +302,16 @@ public record PersonView(Guid Id, string Name, string Phone, string ApiKeyHint, 
 public record NotificationView(
     Guid Id, Guid? PersonId, string PersonName, string Subject, string Text, string Status, int Attempts, string? LastError,
     DateTimeOffset QueuedAt, DateTimeOffset? NextAttemptAt, DateTimeOffset? SentAt, Guid? AlertId, string? DeviceId);
+
+public record SystemStatusView(BrokerView Broker, DatabaseView Database, NotificationQueueView Notifications, BackendView Backend);
+
+public record BrokerView(bool Connected, DateTimeOffset Since);
+
+public record DatabaseView(bool Connected);
+
+public record NotificationQueueView(int Queued, int Retrying, int FailedLast24Hours, DateTimeOffset? LastDeliveredAt);
+
+public record BackendView(string Version, DateTimeOffset StartedAt);
 
 public record ConditionView(string Operator, double? Threshold, double? Min, double? Max);
 

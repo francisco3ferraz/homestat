@@ -15,7 +15,7 @@ test('the dashboard asks for the admin login before it shows the home live', asy
   await logIn(page)
   await expect(page).toHaveURL(/\/$/)
   await expect(page.getByText('Live', { exact: true })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Unassigned Devices' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Needs your attention' })).toBeVisible()
 })
 
 test('logging out returns to the login page and keeps the home hidden', async ({ page }) => {

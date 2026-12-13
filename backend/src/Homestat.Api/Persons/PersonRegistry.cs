@@ -85,6 +85,41 @@ public sealed partial class PersonRegistry(NpgsqlDataSource db, LiveEvents event
         return (await conn.QueryAsync<Guid>("select person_id from subscriptions where room_id = @roomId", new { roomId })).ToList();
     }
 
+    /// <summary>Subscribes exactly these Persons to the Room, all or nothing.</summary>
+    public async Task<SetSubscribersResult> SetSubscribersAsync(Guid roomId, IReadOnlyList<Guid> personIds)
+    {
+        var ids = personIds.Distinct().ToArray();
+        IReadOnlyList<Guid> changed;
+        await using (var conn = await db.OpenConnectionAsync())
+        {
+            await using var tx = await conn.BeginTransactionAsync();
+            // Locking the Room keeps it from being deleted, and its subscribers from being set by another call, until this one commits.
+            if (await conn.ExecuteScalarAsync<int?>("select 1 from rooms where id = @roomId for update", new { roomId }, tx) is null)
+                return new SetSubscribersResult.RoomNotFound();
+            if ((await conn.QueryAsync<Guid>("select id from persons where id = any(@ids) for key share", new { ids }, tx)).Count() != ids.Length)
+                return new SetSubscribersResult.UnknownPerson();
+            var removed = await conn.QueryAsync<Guid>(
+                "delete from subscriptions where room_id = @roomId and person_id <> all(@ids) returning person_id", new { roomId, ids }, tx);
+            var added = await conn.QueryAsync<Guid>("""
+                insert into subscriptions (person_id, room_id) select unnest(@ids), @roomId
+                on conflict do nothing returning person_id
+                """, new { roomId, ids }, tx);
+            await tx.CommitAsync();
+            changed = removed.Concat(added).ToList();
+        }
+        await PublishChangedAsync(changed);
+        return new SetSubscribersResult.Set();
+    }
+
+    public abstract record SetSubscribersResult
+    {
+        public sealed record Set : SetSubscribersResult;
+
+        public sealed record RoomNotFound : SetSubscribersResult;
+
+        public sealed record UnknownPerson : SetSubscribersResult;
+    }
+
     /// <summary>Tells the event stream about Persons whose Subscriptions changed outside the registry, such as a Room being deleted.</summary>
     public async Task PublishChangedAsync(IEnumerable<Guid> ids)
     {

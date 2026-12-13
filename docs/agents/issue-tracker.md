@@ -1,6 +1,6 @@
 # Issue tracker: Local Markdown
 
-Issues and specs for this repo live as markdown files in `.scratch/`.
+Issues and specs for this repo live as markdown files in `.scratch/`, a local folder that git ignores: they stay on this machine and out of every commit.
 
 ## Conventions
 
@@ -9,6 +9,10 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
 - Implementation issues are one file per ticket at `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01`, never a single combined tickets file
 - Triage state is recorded as a `Status:` line near the top of each issue file (see `triage-labels.md` for the role strings)
 - Comments and conversation history append to the bottom of the file under a `## Comments` heading
+
+## Branches
+
+A feature's work is committed on a branch named after its folder (`.scratch/dashboard-redesign/` → `dashboard-redesign`), which the first ticket creates from `main`. Changes made while working a feature, tooling and docs included, go on its branch too.
 
 ## When a ticket is finished
 

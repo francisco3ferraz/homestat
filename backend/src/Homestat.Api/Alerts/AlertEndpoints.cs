@@ -19,6 +19,15 @@ public static class AlertEndpoints
                 newest first. A Pending Alert that is cancelled, because its condition stopped holding before it fired, leaves the log.
                 """);
 
+        app.MapGet("/api/alerts/{id:guid}", async Task<Results<Ok<Alert>, NotFound>> (Guid id, AlertService alerts) =>
+                await alerts.GetAsync(id) is { } alert ? TypedResults.Ok(alert) : TypedResults.NotFound())
+            .WithTags("Alerts")
+            .WithName("GetAlert")
+            .WithSummary("""
+                One Alert as the log shows it, for any Alert ever recorded, including Resolved ones older than the log lists.
+                A Pending Alert cancelled before it fired is gone: 404, as for an id never used.
+                """);
+
         return app;
     }
 }
