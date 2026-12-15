@@ -4,6 +4,12 @@
 # temporary worktree holding only the staged changes, so a commit of part of the work can't pass on the rest.
 set -eu
 
+# The fake SHT31 stays uncommitted in the working tree, for the board in the Room "Meu", whose SHT31 is dead.
+if git diff --cached -U0 -- firmware | grep -Eq '^\+.*(HOMESTAT_FAKE_SHT31|core_sht31_frame)'; then
+  echo "pre-commit: the staged changes carry the fake SHT31; stage only your own hunks of those files (git add -p)" >&2
+  exit 1
+fi
+
 sections=""
 compose=""
 add() {
