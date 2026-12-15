@@ -22,7 +22,7 @@ Single-context: one root `GLOSSARY.md` plus `docs/adr/`. See `docs/agents/domain
 
 ## Checks
 
-`scripts/check.sh` runs formatting, build, lint and tests for the Go modules, the backend and the dashboard; `scripts/check.sh go` (or `backend`, `dashboard`) runs one section. The backend tests need Docker running. The pre-commit hook runs the sections the staged files can affect, once a clone has `git config core.hooksPath .githooks`. `scripts/e2e.sh` runs the Playwright tests against a throwaway Compose stack; `E2E_KEEP=1` leaves it up to look at the dashboard.
+`scripts/check.sh` runs formatting, build, lint and tests for the Go modules, the backend, the dashboard and the firmware; `scripts/check.sh go` (or `backend`, `dashboard`, `firmware`) runs one section. The backend tests need Docker running. The firmware section needs ESP-IDF exported (`. ~/esp/esp-idf/export.sh`, see `firmware/README.md`); CI skips it. The pre-commit hook runs the sections the staged files can affect, once a clone has `git config core.hooksPath .githooks`. `scripts/e2e.sh` runs the Playwright tests against a throwaway Compose stack; `E2E_KEEP=1` leaves it up to look at the dashboard.
 
 Iterating on one dashboard spec without rebuilding: `dashboard/e2e/README.md`.
 

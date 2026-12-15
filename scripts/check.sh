@@ -1,7 +1,7 @@
 #!/bin/sh
-# Usage: scripts/check.sh [go] [backend] [dashboard]
+# Usage: scripts/check.sh [go] [backend] [dashboard] [firmware]
 #        scripts/check.sh --inputs <section>...   prints the paths those sections read
-# With no arguments it runs all three sections. A section that already passed on exactly the files it reads is skipped,
+# With no arguments it runs every section. A section that already passed on exactly the files it reads is skipped,
 # so the pre-commit hook doesn't repeat a run that just passed; CHECK_FRESH=1 runs it anyway.
 set -eu
 cd "$(dirname "$0")/.."
@@ -15,6 +15,7 @@ inputs() {
       backend) echo backend contract deploy ;;
       # The dashboard's types come from the OpenAPI document the backend build writes.
       dashboard) echo dashboard backend/src/Homestat.Api/openapi.json ;;
+      firmware) echo firmware ;;
     esac
   done
 }
@@ -25,7 +26,7 @@ if [ "${1:-}" = --inputs ]; then
   exit 0
 fi
 
-sections=${*:-go backend dashboard}
+sections=${*:-go backend dashboard firmware}
 want() {
   case " $sections " in *" $1 "*) return 0 ;; esac
   return 1
@@ -118,4 +119,23 @@ if want dashboard && fresh dashboard; then
     npx oxlint --deny-warnings
   )
   record dashboard
+fi
+
+if want firmware && fresh firmware; then
+  if ! command -v idf.py >/dev/null || ! command -v clang-format >/dev/null; then
+    echo "check: export ESP-IDF (. ~/esp/esp-idf/export.sh) with its esp-clang tool installed; firmware/README.md says how." >&2
+    exit 1
+  fi
+  (
+    cd firmware
+    # shellcheck disable=SC2046
+    clang-format --dry-run --Werror $(git ls-files -co --exclude-standard -- '*.c' '*.h')
+    unity="$IDF_PATH/components/unity/unity/src"
+    mkdir -p build/host
+    gcc -std=c11 -Wall -Wextra -Werror -Icomponents/core/include -I"$unity" \
+      components/core/core.c test/core_test.c "$unity/unity.c" -o build/host/core_test
+    build/host/core_test
+    idf.py build
+  )
+  record firmware
 fi

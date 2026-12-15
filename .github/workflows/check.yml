@@ -25,7 +25,8 @@ jobs:
           node-version: 26
           cache: npm
           cache-dependency-path: dashboard/package-lock.json
-      - run: scripts/check.sh
+      # The firmware section needs ESP-IDF, which only the dev machine has.
+      - run: scripts/check.sh go backend dashboard
 
   smoke:
     runs-on: ubuntu-latest

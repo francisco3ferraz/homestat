@@ -1,0 +1,5 @@
+build/
+sdkconfig
+sdkconfig.old
+# The home's Wi-Fi and broker settings; sdkconfig.secrets.example is the template
+sdkconfig.secrets

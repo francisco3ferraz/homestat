@@ -1,0 +1,27 @@
+menu "Homestat"
+
+    config HOMESTAT_WIFI_SSID
+        string "Wi-Fi SSID"
+
+    config HOMESTAT_WIFI_PASSWORD
+        string "Wi-Fi password"
+
+    config HOMESTAT_BROKER_URI
+        string "Broker URI"
+        help
+            The MQTT broker on the laptop, such as mqtt://192.168.1.10:1883.
+
+    config HOMESTAT_DEVICE_PASSWORD
+        string "Device password"
+        help
+            The broker password shared by every Device: MQTT_DEVICE_PASSWORD in the platform's .env.
+
+    config HOMESTAT_I2C_SDA
+        int "I2C SDA GPIO"
+        default 21
+
+    config HOMESTAT_I2C_SCL
+        int "I2C SCL GPIO"
+        default 22
+
+endmenu

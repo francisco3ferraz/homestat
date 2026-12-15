@@ -8,6 +8,7 @@ A self-hosted home monitoring platform: Devices around the house announce their 
 | `backend/` | .NET 10 backend (`Homestat.Api`), its black-box tests, and the Aspire AppHost |
 | `dashboard/` | React dashboard, with API types generated from the backend's OpenAPI document |
 | `simulator/` | Go simulator of a home full of Devices |
+| `firmware/` | ESP32 Device firmware in C on ESP-IDF, flashed over USB |
 | `deploy/` | Broker configuration |
 | `docs/` | [Deploy notes](docs/deploy.md) for the old laptop it runs on, reached over Tailscale, and ADRs |
 
@@ -34,6 +35,6 @@ With the Aspire CLI (`dotnet tool install -g aspire.cli`), `aspire describe` in 
 
 ## Test it
 
-- `scripts/check.sh` runs every module's checks and tests. The backend tests start Mosquitto and TimescaleDB through Testcontainers, so Docker must be running.
+- `scripts/check.sh` runs every module's checks and tests. The backend tests start Mosquitto and TimescaleDB through Testcontainers, so Docker must be running. The firmware's checks need ESP-IDF; see [firmware/README.md](firmware/README.md).
 - `scripts/e2e.sh` runs the Playwright smoke tests against a throwaway Compose stack with the simulator and the console Notifier, using its own credentials. To run them against a stack already up, `cd dashboard && npx playwright test` with `HOMESTAT_ADMIN_PASSWORD` set to its `ADMIN_PASSWORD`. Set `HOMESTAT_URL` to test another address, such as the Vite dev server.
 - After changing the backend's API, build it: the build rewrites `backend/src/Homestat.Api/openapi.json`, and the dashboard regenerates its types from it.
