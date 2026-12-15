@@ -216,18 +216,19 @@ export function useHome(onLoggedOut: () => void) {
     }
   }, [reconnects, onLoggedOut, readingRate])
 
-  // A failed change reloads too, so the page shows what the server holds.
+  // A change that succeeds arrives on the event stream. One that fails reloads the home, so the page shows what the
+  // server holds.
   async function act(request: Promise<{ error?: Problem; response: Response }>, what: string) {
     const result = await request.catch(() => undefined)
     if (result?.response.status === 401) {
       onLoggedOut()
       return false
     }
-    reload.current()
     if (result?.response.ok) {
       setActionError(undefined)
       return true
     }
+    reload.current()
     const problem = result?.error
     const reason = result
       ? (problem?.detail ?? Object.values(problem?.errors ?? {}).flat()[0] ?? `server error ${result.response.status}`)
