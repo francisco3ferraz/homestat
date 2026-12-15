@@ -7,7 +7,7 @@
 void setUp(void) {}
 void tearDown(void) {}
 
-// Reads an expected message from test/expected; scripts/check.sh runs the tests from the firmware folder. The files
+// Reads an expected message from test/expected; test/run.sh runs the tests from the firmware folder. The files
 // end with a newline, as every text file in the repo does, which the message itself doesn't carry.
 static void read_expected(const char *name, char *buf, size_t size) {
     char path[64];

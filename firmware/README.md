@@ -52,4 +52,6 @@ The monitor needs a terminal, so a script or an agent captures the log through `
 
 ```sh
 timeout 15 script -qec "idf.py -p /dev/ttyUSB0 monitor" serial.log >/dev/null; sed 's/\x1b\[[0-9;]*m//g' serial.log
-``` `scripts/check.sh firmware` checks the formatting (`clang-format -i` fixes it), runs the core's tests on the PC and builds the firmware.
+```
+
+`scripts/check.sh firmware` checks the formatting (`clang-format -i` fixes it), runs the core's tests on the PC and builds the firmware. `test/run.sh` runs only the core's tests, in seconds, for a red-green loop; it needs `IDF_PATH` (for Unity), not the whole exported ESP-IDF.

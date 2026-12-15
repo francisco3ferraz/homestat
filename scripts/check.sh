@@ -132,11 +132,7 @@ if want firmware && fresh firmware; then
     cd firmware
     # shellcheck disable=SC2046
     clang-format --dry-run --Werror $(git ls-files -co --exclude-standard -- '*.c' '*.h')
-    unity="$IDF_PATH/components/unity/unity/src"
-    mkdir -p build/host
-    gcc -std=c11 -Wall -Wextra -Werror -Icomponents/core/include -I"$unity" \
-      components/core/core.c test/core_test.c "$unity/unity.c" -o build/host/core_test
-    build/host/core_test
+    test/run.sh
     # The build prints every compiler command, kilobytes each, so a failure shows only the error lines.
     log=build/check-build.log
     if ! idf.py build >"$log" 2>&1; then
