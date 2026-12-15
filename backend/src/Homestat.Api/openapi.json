@@ -1251,6 +1251,79 @@
           }
         }
       }
+    },
+    "/api/firmware-releases": {
+      "get": {
+        "tags": [
+          "Firmware"
+        ],
+        "summary": "Lists every Firmware Release, newest upload first.",
+        "operationId": "ListFirmwareReleases",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FirmwareRelease"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Firmware"
+        ],
+        "summary": "Uploads a firmware build, the raw .bin, as a Firmware Release. Its version is read from the build itself; a version built from uncommitted changes (ending in -dirty) or already uploaded is refused.",
+        "operationId": "UploadFirmwareRelease",
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "$ref": "#/components/schemas/Stream"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirmwareRelease"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1563,6 +1636,40 @@
             }
           }
         }
+      },
+      "FirmwareRelease": {
+        "required": [
+          "id",
+          "version",
+          "sha256",
+          "uploadedAt",
+          "state"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "uploadedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "state": {
+            "$ref": "#/components/schemas/FirmwareReleaseState"
+          }
+        }
+      },
+      "FirmwareReleaseState": {
+        "enum": [
+          "never-rolled-out"
+        ]
       },
       "HistoryResolution": {
         "enum": [
@@ -2240,6 +2347,10 @@
           }
         }
       },
+      "Stream": {
+        "type": "string",
+        "format": "binary"
+      },
       "SystemStatus": {
         "required": [
           "broker",
@@ -2298,6 +2409,9 @@
     },
     {
       "name": "Alert Rules"
+    },
+    {
+      "name": "Firmware"
     }
   ]
 }

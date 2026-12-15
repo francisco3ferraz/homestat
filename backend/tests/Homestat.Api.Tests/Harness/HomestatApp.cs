@@ -261,6 +261,12 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
     public async Task<SystemStatusView> GetStatusAsync() =>
         (await Api.GetFromJsonAsync<SystemStatusView>("/api/status"))!;
 
+    public Task<HttpResponseMessage> UploadFirmwareReleaseAsync(byte[] image) =>
+        Api.PostAsync("/api/firmware-releases", new ByteArrayContent(image) { Headers = { ContentType = new("application/octet-stream") } });
+
+    public async Task<List<FirmwareReleaseView>> GetFirmwareReleasesAsync() =>
+        (await Api.GetFromJsonAsync<List<FirmwareReleaseView>>("/api/firmware-releases"))!;
+
     public Task<EventStream> OpenEventsAsync(string? lastEventId = null) => EventStream.OpenAsync(Api, lastEventId);
 
     private Task WaitUntilHealthyAsync() =>
@@ -312,6 +318,10 @@ public record DatabaseView(bool Connected);
 public record NotificationQueueView(int Queued, int Retrying, int FailedLast24Hours, DateTimeOffset? LastDeliveredAt);
 
 public record BackendView(string Version, DateTimeOffset StartedAt);
+
+public record FirmwareReleaseView(Guid Id, string Version, string Sha256, DateTimeOffset UploadedAt, string State);
+
+public record ProblemView(string Detail);
 
 public record ConditionView(string Operator, double? Threshold, double? Min, double? Max);
 

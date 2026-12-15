@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using Homestat.Api.Access;
 using Homestat.Api.Alerts;
 using Homestat.Api.Devices;
+using Homestat.Api.Firmware;
 using Homestat.Api.Ingestion;
 using Homestat.Api.Live;
 using Homestat.Api.Metrics;
@@ -45,6 +46,7 @@ builder.Services.AddSingleton<AlertService>();
 builder.Services.AddSingleton<PersonRegistry>();
 builder.Services.AddSingleton<NotificationQueue>();
 builder.Services.AddSingleton<SystemStatusMonitor>();
+builder.Services.AddSingleton<FirmwareReleaseStore>();
 builder.AddNotifier();
 
 // The build starts the app to write openapi.json, with no database or broker to talk to.
@@ -81,6 +83,7 @@ app.MapReadingEndpoints();
 app.MapAlertRuleEndpoints();
 app.MapAlertEndpoints();
 app.MapStatusEndpoints();
+app.MapFirmwareReleaseEndpoints();
 app.MapLiveEventEndpoints();
 
 // Every other path is one of the dashboard's client-side routes.

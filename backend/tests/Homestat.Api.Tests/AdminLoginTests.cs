@@ -21,6 +21,8 @@ public sealed class AdminLoginTests(SharedApp shared) : IClassFixture<SharedApp>
     [InlineData("GET", "/api/alerts")]
     [InlineData("GET", "/api/notifications")]
     [InlineData("GET", "/api/events")]
+    [InlineData("GET", "/api/firmware-releases")]
+    [InlineData("POST", "/api/firmware-releases")]
     public async Task Nothing_in_the_api_answers_without_logging_in(string method, string path)
     {
         using var client = App.NewClient();
