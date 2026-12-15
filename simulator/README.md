@@ -1,6 +1,6 @@
 # Homestat simulator
 
-Brings a fake home to life. Every Device in a YAML home file opens its own MQTT connection and speaks the [contract](../contract/README.md), exactly as the ESP32 firmware will. On connect it registers an `offline` last-will, publishes a retained announce and a retained `online` status, and then publishes Readings. Numeric Metrics publish every 30 s. Boolean Metrics publish on change, plus a 60 s heartbeat.
+Brings a fake home to life. Every Device in a YAML home file opens its own MQTT connection and speaks the [contract](../contract/README.md), exactly as the ESP32 firmware will. On connect it registers an `offline` last-will, publishes a retained announce (with the Firmware Release version its home file gives it, if any) and a retained `online` status, and then publishes Readings. Numeric Metrics publish every 30 s. Boolean Metrics publish on change, plus a 60 s heartbeat.
 
 ```sh
 SIM_DEVICE_USERNAME=device SIM_DEVICE_PASSWORD=... go run ./cmd/simulator -broker tcp://localhost:1883 -home homes/default.yaml

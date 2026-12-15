@@ -61,6 +61,7 @@ func TestInvalidHomesAreRejected(t *testing.T) {
 		"daily boolean":       {device("      - {key: s, metrics: [{profile: gas, pattern: {type: daily}}]}\n"), "does not apply"},
 		"random without rate": {device("      - {key: s, metrics: [{profile: motion, pattern: {type: random}}]}\n"), "positive rate"},
 		"text baseline":       {device("      - {key: s, metrics: [{profile: temperature, baseline: warm}]}\n"), "baseline"},
+		"long firmware":       {"devices:\n  - {id: a4cf12000020, name: A, firmware: v0.3.0-2-g1a2b3c4-and-far-too-long}\n", "valid message"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

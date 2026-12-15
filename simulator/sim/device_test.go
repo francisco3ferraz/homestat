@@ -93,6 +93,40 @@ func TestDeviceAnnouncesAndGoesOnlineOnConnect(t *testing.T) {
 	})
 }
 
+func TestDeviceAnnouncesTheFirmwareReleaseItsHomeFileGives(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		broker := newFakeBroker(t)
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		home := mustLoad(t, `
+devices:
+  - {id: a4cf12000001, name: Kitchen, firmware: v0.3.0-2-g1a2b3c4}
+  - {id: a4cf12000002, name: Hallway}
+`)
+		go func() { sim.New(home, broker, creds, quiet).Run(ctx); close(done) }()
+		synctest.Wait()
+
+		for id, want := range map[string]string{
+			"a4cf12000001": `{"name":"Kitchen","firmware":"v0.3.0-2-g1a2b3c4","sensors":[]}`,
+			"a4cf12000002": `{"name":"Hallway","sensors":[]}`,
+		} {
+			announces := onTopic(broker.Messages(), "homestat/devices/"+id+"/announce")
+			if len(announces) != 1 || string(announces[0].Payload) != want {
+				t.Errorf("%s announced %d times, first %s; want once, %s", id, len(announces), firstPayload(announces), want)
+			}
+		}
+		cancel()
+		<-done
+	})
+}
+
+func firstPayload(msgs []published) string {
+	if len(msgs) == 0 {
+		return "nothing"
+	}
+	return string(msgs[0].Payload)
+}
+
 func readingsOf(t *testing.T, msgs []published, deviceID string) []reading {
 	t.Helper()
 	var out []reading
