@@ -60,6 +60,7 @@ fresh() {
 # Records the fingerprint fresh took for the same section, as each section's block calls the two in turn.
 record() {
   echo "$1 $section_fingerprint" >>"$passed"
+  echo "check: $1 passed" >&2
 }
 
 if want go && fresh go; then
