@@ -1,1 +1,1 @@
-{"sensors":[{"key":"sht31","metrics":[{"key":"temperature","name":"Temperature","unit":"°C","kind":"numeric","interval":30},{"key":"humidity","name":"Humidity","unit":"%","kind":"numeric","interval":30}]}]}
+{"firmware":"v0.3.0-2-g1a2b3c4","sensors":[{"key":"sht31","metrics":[{"key":"temperature","name":"Temperature","unit":"°C","kind":"numeric","interval":30},{"key":"humidity","name":"Humidity","unit":"%","kind":"numeric","interval":30}]}]}

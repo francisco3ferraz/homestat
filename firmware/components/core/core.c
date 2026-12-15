@@ -2,6 +2,7 @@
 
 #include <inttypes.h>
 #include <stdio.h>
+#include <string.h>
 
 void core_device_id(const uint8_t mac[6], char id[CORE_DEVICE_ID_LEN + 1]) {
     snprintf(id, CORE_DEVICE_ID_LEN + 1, "%02x%02x%02x%02x%02x%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
@@ -26,15 +27,33 @@ bool core_status(core_state_t state, char *buf, size_t size) {
                        snprintf(buf, size, "{\"state\":\"%s\"}", state == CORE_ONLINE ? "online" : "offline"));
 }
 
-bool core_announce(char *buf, size_t size) {
+static bool allowed_version(const char *firmware) {
+    size_t len = strlen(firmware);
+    if (len == 0 || len > CORE_FIRMWARE_MAX_LEN) {
+        return false;
+    }
+    for (size_t i = 0; i < len; i++) {
+        unsigned char c = (unsigned char)firmware[i];
+        if (c < 0x20 || c == '"' || c == '\\') {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool core_announce(const char *firmware, char *buf, size_t size) {
+    if (!allowed_version(firmware)) {
+        buf[0] = '\0';
+        return false;
+    }
     return write_whole(
         buf, size,
         snprintf(
             buf, size,
-            "{\"sensors\":[{\"key\":\"sht31\",\"metrics\":["
+            "{\"firmware\":\"%s\",\"sensors\":[{\"key\":\"sht31\",\"metrics\":["
             "{\"key\":\"temperature\",\"name\":\"Temperature\",\"unit\":\"°C\",\"kind\":\"numeric\",\"interval\":%d},"
             "{\"key\":\"humidity\",\"name\":\"Humidity\",\"unit\":\"%%\",\"kind\":\"numeric\",\"interval\":%d}]}]}",
-            CORE_READINGS_INTERVAL_S, CORE_READINGS_INTERVAL_S));
+            firmware, CORE_READINGS_INTERVAL_S, CORE_READINGS_INTERVAL_S));
 }
 
 // The SHT31's CRC-8 over one big-endian word: polynomial 0x31, initial value 0xFF.

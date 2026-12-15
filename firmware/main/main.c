@@ -4,6 +4,7 @@
 
 #include "core.h"
 #include "driver/i2c_master.h"
+#include "esp_app_desc.h"
 #include "esp_event.h"
 #include "esp_log.h"
 #include "esp_mac.h"
@@ -207,10 +208,14 @@ void app_main(void) {
         return;
     }
     core_topics(id, &topics);
-    // The buffers are sized for these fixed messages, so a failure is a bug in the firmware itself.
-    if (!core_announce(announce, sizeof announce) || !core_status(CORE_ONLINE, online, sizeof online) ||
+    // ESP-IDF sets the version from `git describe` when it builds the firmware.
+    const char *firmware = esp_app_get_description()->version;
+    ESP_LOGI(TAG, "Running Firmware Release %s", firmware);
+    // The buffers are sized for these messages with the longest version the contract allows, so a failure is a bug
+    // in the firmware itself, or a version the contract doesn't allow.
+    if (!core_announce(firmware, announce, sizeof announce) || !core_status(CORE_ONLINE, online, sizeof online) ||
         !core_status(CORE_OFFLINE, offline, sizeof offline)) {
-        ESP_LOGE(TAG, "A message buffer is too small");
+        ESP_LOGE(TAG, "A message buffer is too small, or the version %s isn't one the contract allows", firmware);
         abort();
     }
     start_wifi();

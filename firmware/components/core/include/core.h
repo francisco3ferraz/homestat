@@ -34,9 +34,14 @@ bool core_status(core_state_t state, char *buf, size_t size);
 // How often the Device publishes a Reading, as its announce tells the backend.
 #define CORE_READINGS_INTERVAL_S 30
 
-// Writes the announce: the SHT31 Sensor with the temperature (°C) and humidity (%) Metrics, both every
-// CORE_READINGS_INTERVAL_S, and no name, so the Admin names the Device when placing it in a Room.
-bool core_announce(char *buf, size_t size);
+// The longest Firmware Release version the contract allows, as ESP-IDF's app descriptor holds at most.
+#define CORE_FIRMWARE_MAX_LEN 31
+
+// Writes the announce: the version of the Firmware Release the Device runs, the SHT31 Sensor with the temperature
+// (°C) and humidity (%) Metrics, both every CORE_READINGS_INTERVAL_S, and no name, so the Admin names the Device when
+// placing it in a Room. Also returns false, leaving buf empty, for a version the contract doesn't allow: empty,
+// longer than CORE_FIRMWARE_MAX_LEN, or holding a quote, backslash or control character, which would need escaping.
+bool core_announce(const char *firmware, char *buf, size_t size);
 
 // Writes a readings payload of temperature (°C) and humidity (%), to one decimal place, from a raw SHT31 frame
 // (temperature word, its CRC, humidity word, its CRC) read at ts_ms, Unix epoch milliseconds. Also returns false,

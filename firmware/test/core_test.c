@@ -77,21 +77,41 @@ static void announce_matches_its_expected_file(void) {
     char expected[512];
     read_expected("announce.json", expected, sizeof expected);
     char payload[512];
-    TEST_ASSERT_TRUE(core_announce(payload, sizeof payload));
+    TEST_ASSERT_TRUE(core_announce("v0.3.0-2-g1a2b3c4", payload, sizeof payload));
     TEST_ASSERT_EQUAL_STRING(expected, payload);
 }
 
-// The announce file holds 207 bytes before its newline; the degree sign takes two of them in UTF-8.
+// The announce file holds 238 bytes before its newline; the degree sign takes two of them in UTF-8.
 static void announce_fits_a_buffer_of_exactly_its_length_plus_nul(void) {
-    char payload[208];
-    TEST_ASSERT_TRUE(core_announce(payload, sizeof payload));
-    TEST_ASSERT_EQUAL_size_t(207, strlen(payload));
+    char payload[239];
+    TEST_ASSERT_TRUE(core_announce("v0.3.0-2-g1a2b3c4", payload, sizeof payload));
+    TEST_ASSERT_EQUAL_size_t(238, strlen(payload));
 }
 
 static void announce_fails_with_nothing_written_when_one_byte_short(void) {
-    char payload[207];
-    TEST_ASSERT_FALSE(core_announce(payload, sizeof payload));
+    char payload[238];
+    TEST_ASSERT_FALSE(core_announce("v0.3.0-2-g1a2b3c4", payload, sizeof payload));
     TEST_ASSERT_EQUAL_STRING("", payload);
+}
+
+// The longest version the contract allows, 31 characters, as ESP-IDF's app descriptor holds at most.
+static void announce_carries_a_version_of_31_characters(void) {
+    char payload[512];
+    TEST_ASSERT_TRUE(core_announce("v10.20.30-400-g0123456789abcdef", payload, sizeof payload));
+    TEST_ASSERT_EQUAL_STRING(
+        "{\"firmware\":\"v10.20.30-400-g0123456789abcdef\",\"sensors\":[{\"key\":\"sht31\",\"metrics\":["
+        "{\"key\":\"temperature\",\"name\":\"Temperature\",\"unit\":\"°C\",\"kind\":\"numeric\",\"interval\":30},"
+        "{\"key\":\"humidity\",\"name\":\"Humidity\",\"unit\":\"%\",\"kind\":\"numeric\",\"interval\":30}]}]}",
+        payload);
+}
+
+static void announce_refuses_a_version_the_contract_does_not_allow(void) {
+    const char *versions[] = {"", "v10.20.30-400-g0123456789abcdef0", "v0.3.0\"", "v0.3.0\\", "v0.3.0\n"};
+    for (size_t i = 0; i < sizeof versions / sizeof versions[0]; i++) {
+        char payload[512] = "untouched";
+        TEST_ASSERT_FALSE_MESSAGE(core_announce(versions[i], payload, sizeof payload), versions[i]);
+        TEST_ASSERT_EQUAL_STRING("", payload);
+    }
 }
 
 // The frame's CRC bytes are worked out from the datasheet's CRC-8 (polynomial 0x31, init 0xFF); its own example is
@@ -176,6 +196,8 @@ int main(void) {
     RUN_TEST(announce_matches_its_expected_file);
     RUN_TEST(announce_fits_a_buffer_of_exactly_its_length_plus_nul);
     RUN_TEST(announce_fails_with_nothing_written_when_one_byte_short);
+    RUN_TEST(announce_carries_a_version_of_31_characters);
+    RUN_TEST(announce_refuses_a_version_the_contract_does_not_allow);
     RUN_TEST(readings_accept_the_datasheet_crc_example);
     RUN_TEST(readings_reject_a_bad_temperature_crc);
     RUN_TEST(readings_reject_a_bad_humidity_crc);
