@@ -27,7 +27,14 @@ export default function Alerts() {
   const labels: Record<Tab, ReactNode> = {
     firing: (
       <>
-        Firing &amp; Pending <span className={`ml-1 tabular-nums ${firing > 0 ? 'text-fire' : 'text-muted'}`}>{firing}</span>
+        Firing &amp; Pending
+        {/* Drawn like the sidebar's count, and like it shown only when something is Firing. */}
+        {firing > 0 && (
+          <span className="ml-1.5 inline-flex items-center gap-1.5 text-xs font-medium text-fire tabular-nums">
+            <span aria-hidden className="size-1.5 animate-pulse rounded-full bg-fire" />
+            {firing}
+          </span>
+        )}
       </>
     ),
     log: 'Log',

@@ -130,7 +130,7 @@ export default function NotificationLog() {
 function NotificationRow({ notification: n }: { notification: Notification }) {
   const status = notificationStatuses[n.status]
   return (
-    <tr className="border-t border-line align-top">
+    <tr className="border-t border-line align-middle">
       <td className="px-5 py-2.5 whitespace-nowrap text-muted">{formatTime(n.queuedAt)}</td>
       <td className="px-5 py-2.5">{n.personName}</td>
       <td className="px-5 py-2.5">

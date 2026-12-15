@@ -151,11 +151,9 @@ export default function Sidebar({ onLogOut }: { onLogOut: () => void }) {
         <button
           type="button"
           onClick={onLogOut}
-          className="flex items-center justify-center gap-2 rounded-lg py-1.5 text-xs text-muted hover:text-ink lg:justify-start lg:px-1"
+          className="flex w-full items-center justify-center gap-2 rounded-lg border border-line bg-card py-1.5 text-xs text-muted transition-colors duration-150 hover:bg-sunk hover:text-ink"
         >
-          <span className="lg:hidden">
-            <Icon name="logOut" />
-          </span>
+          <Icon name="logOut" />
           <span className="sr-only lg:not-sr-only">Log out</span>
         </button>
       </div>

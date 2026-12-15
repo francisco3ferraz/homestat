@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { Device } from '../../api/client'
+import { field } from '../../components/fields'
 import { useHomeData } from '../../home/context'
 
 /** Places a Device in a Room, moves it to another, or makes it Unassigned again. */
@@ -18,12 +19,7 @@ export default function RoomPicker({ device }: { device: Device }) {
   }
 
   return (
-    <select
-      aria-label="Room"
-      value={shown ?? ''}
-      onChange={(e) => choose(e.target.value || null)}
-      className="w-full max-w-48 rounded-lg border border-line bg-card px-2 py-1 text-sm"
-    >
+    <select aria-label="Room" value={shown ?? ''} onChange={(e) => choose(e.target.value || null)} className={`${field} w-full max-w-48`}>
       <option value="">Unassigned</option>
       {rooms?.map((room) => (
         <option key={room.id} value={room.id}>
