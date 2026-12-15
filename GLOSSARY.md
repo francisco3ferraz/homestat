@@ -1,6 +1,6 @@
 # Homestat
 
-A home monitoring platform: boards around the house report sensor data, and the right people get notified when something in their rooms needs attention.
+A home monitoring platform: **Devices** around the house report **Readings**, and the right people get notified when something in their rooms needs attention.
 
 ## Hardware & data
 
