@@ -45,4 +45,10 @@ idf.py build
 idf.py -p /dev/ttyUSB0 flash monitor
 ```
 
-The monitor shows the serial log, including `Device ID a4cf12b3c4d5`; Ctrl-] leaves it. `scripts/check.sh firmware` checks the formatting (`clang-format -i` fixes it), runs the core's tests on the PC and builds the firmware.
+The monitor shows the serial log, including `Device ID a4cf12b3c4d5`; Ctrl-] leaves it.
+
+The monitor needs a terminal, so a script or an agent captures the log through `script` instead. The monitor resets the board as it starts, so the capture begins at boot. This prints 15 seconds of log without colour codes, kept in `serial.log`:
+
+```sh
+timeout 15 script -qec "idf.py -p /dev/ttyUSB0 monitor" serial.log >/dev/null; sed 's/\x1b\[[0-9;]*m//g' serial.log
+``` `scripts/check.sh firmware` checks the formatting (`clang-format -i` fixes it), runs the core's tests on the PC and builds the firmware.

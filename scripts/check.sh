@@ -3,6 +3,7 @@
 #        scripts/check.sh --inputs <section>...   prints the paths those sections read
 # With no arguments it runs every section. A section that already passed on exactly the files it reads is skipped,
 # so the pre-commit hook doesn't repeat a run that just passed; CHECK_FRESH=1 runs it anyway.
+# A new section also needs its paths mapped in .githooks/pre-commit and a place in .github/workflows/check.yml.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -135,7 +136,13 @@ if want firmware && fresh firmware; then
     gcc -std=c11 -Wall -Wextra -Werror -Icomponents/core/include -I"$unity" \
       components/core/core.c test/core_test.c "$unity/unity.c" -o build/host/core_test
     build/host/core_test
-    idf.py build
+    # The build prints every compiler command, kilobytes each, so a failure shows only the error lines.
+    log=build/check-build.log
+    if ! idf.py build >"$log" 2>&1; then
+      grep -E 'error:|Error|undefined reference' "$log" >&2 || true
+      echo "check: firmware build failed; full output in firmware/$log" >&2
+      exit 1
+    fi
   )
   record firmware
 fi
