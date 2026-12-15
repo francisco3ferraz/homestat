@@ -30,6 +30,27 @@ _Avoid_: Rollup, bucket, aggregate
 **Unassigned Device**:
 A discovered **Device** not yet placed in a **Room**; visible, but its **Readings** never notify anyone.
 
+## Firmware
+
+**Firmware Release**:
+One build of the **Device** firmware, uploaded by the Admin, with its version. One Release fits every Device; each Device reports which Release it is running.
+_Avoid_: Image, build, binary (for the Release itself)
+
+**Rollout**:
+Taking one **Firmware Release**, newer or older, to the home's **Devices** over the air. It starts on a single **Test Device**. It **passes** when the Test Device reports the Release and stays online for 10 minutes; the Release then becomes the **Current Release**, and the other Devices are updated from there. It **fails** when the Test Device goes back to its previous Release, or hasn't passed 20 minutes after it was told to update; **Admins** are notified, and a Release whose Rollout failed is never rolled out again. One Rollout runs at a time.
+_Avoid_: Flash, deployment, update (for the whole process)
+
+**Test Device**:
+The one **Device** the Admin picks to receive a **Rollout**'s **Firmware Release** first. Picked per Rollout.
+_Avoid_: Canary, pilot
+
+**Current Release**:
+The **Firmware Release** whose **Rollout** passed most recently: the one every **Device** should be running.
+_Avoid_: Latest release (it need not be the newest)
+
+**Outdated Device**:
+A **Device** running anything other than the **Current Release**. Only an online Outdated Device can be updated.
+
 ## Places & people
 
 **Room**:
