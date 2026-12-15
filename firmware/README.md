@@ -1,6 +1,6 @@
 # Homestat firmware
 
-Firmware for an ESP32-WROOM-32E Device, in C on ESP-IDF v5.5 ([ADR 0005](../docs/adr/0005-firmware-in-c-on-esp-idf.md)). It speaks the [MQTT contract](../contract/README.md). On boot it logs its Device ID: its MAC address as 12 lowercase hex digits. It then joins the Wi-Fi, connects to the broker as `device` with its Device ID as client ID, and announces its SHT31 and goes online, again on every reconnect.
+Firmware for an ESP32-WROOM-32E Device, in C on ESP-IDF v5.5 ([ADR 0005](../docs/adr/0005-firmware-in-c-on-esp-idf.md)). It speaks the [MQTT contract](../contract/README.md). On boot it logs its Device ID: its MAC address as 12 lowercase hex digits. It then joins the Wi-Fi, connects to the broker as `device` with its Device ID as client ID, and announces its SHT31 and goes online, again on every reconnect. Once its clock is set from `pool.ntp.org` it publishes a Reading of temperature and humidity every 30 s; a Reading due while it is disconnected is dropped. For now the values are a fixed 25.0 °C and 50.0 %, not a real sensor read.
 
 | Path | What |
 | --- | --- |

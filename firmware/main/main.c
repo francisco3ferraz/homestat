@@ -1,12 +1,16 @@
 #include <stdlib.h>
 #include <string.h>
+#include <sys/time.h>
 
 #include "core.h"
 #include "esp_event.h"
 #include "esp_log.h"
 #include "esp_mac.h"
 #include "esp_netif.h"
+#include "esp_netif_sntp.h"
 #include "esp_wifi.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "mqtt_client.h"
 #include "nvs_flash.h"
 
@@ -97,7 +101,7 @@ static void on_mqtt(void *arg, esp_event_base_t base, int32_t event_id, void *da
 }
 
 // The client's automatic reconnect retries the broker forever, and connects again whenever Wi-Fi comes back.
-static void start_mqtt(const char *id) {
+static esp_mqtt_client_handle_t start_mqtt(const char *id) {
     const esp_mqtt_client_config_t config = {
         .broker.address.uri = CONFIG_HOMESTAT_BROKER_URI,
         .credentials =
@@ -121,6 +125,36 @@ static void start_mqtt(const char *id) {
     }
     ESP_ERROR_CHECK(esp_mqtt_client_register_event(client, ESP_EVENT_ANY_ID, on_mqtt, NULL));
     ESP_ERROR_CHECK(esp_mqtt_client_start(client));
+    return client;
+}
+
+// Fed to the core in place of an SHT31 read: a fixed frame of 25.0 °C and 50.0 %, with valid CRCs.
+static const uint8_t STAND_IN_SHT31_FRAME[6] = {0x66, 0x66, 0x93, 0x80, 0x00, 0xa2};
+
+static void publish_readings(void *arg) {
+    esp_mqtt_client_handle_t client = arg;
+    // A Reading before the clock is set would be dated 1970. Until then the Device sends nothing, so the backend
+    // shows it Offline after 2 minutes; the warning says why over serial.
+    esp_err_t err;
+    while ((err = esp_netif_sntp_sync_wait(pdMS_TO_TICKS(60000))) == ESP_ERR_TIMEOUT) {
+        ESP_LOGW(TAG, "Clock still not set from pool.ntp.org; holding Readings");
+    }
+    ESP_ERROR_CHECK(err);
+    ESP_LOGI(TAG, "Clock set; publishing a Reading every %d s", CORE_READINGS_INTERVAL_S);
+    TickType_t wake = xTaskGetTickCount();
+    for (;;) {
+        struct timeval now;
+        gettimeofday(&now, NULL);
+        char payload[128];
+        if (!core_readings(STAND_IN_SHT31_FRAME, (int64_t)now.tv_sec * 1000 + now.tv_usec / 1000, payload,
+                           sizeof payload)) {
+            ESP_LOGE(TAG, "Skipped a Reading: the SHT31 frame failed its CRC check");
+        } else if (esp_mqtt_client_publish(client, topics.readings, payload, 0, 0, 0) < 0) {
+            // At QoS 0 the client keeps nothing to resend, so a Reading due while disconnected is dropped.
+            ESP_LOGW(TAG, "Dropped a Reading: the broker connection is down");
+        }
+        vTaskDelayUntil(&wake, pdMS_TO_TICKS(CORE_READINGS_INTERVAL_S * 1000));
+    }
 }
 
 void app_main(void) {
@@ -140,5 +174,12 @@ void app_main(void) {
         abort();
     }
     start_wifi();
-    start_mqtt(id);
+    esp_sntp_config_t sntp = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
+    ESP_ERROR_CHECK(esp_netif_sntp_init(&sntp));
+    esp_mqtt_client_handle_t client = start_mqtt(id);
+    // The announce and online go out on connect from the MQTT task; only Readings wait for the clock.
+    if (xTaskCreate(publish_readings, "readings", 4096, client, 5, NULL) != pdPASS) {
+        ESP_LOGE(TAG, "Could not start the readings task");
+        abort();
+    }
 }

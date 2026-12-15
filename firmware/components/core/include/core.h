@@ -31,6 +31,14 @@ typedef enum { CORE_OFFLINE, CORE_ONLINE } core_state_t;
 // Writes the status payload, {"state":"online"} or {"state":"offline"}.
 bool core_status(core_state_t state, char *buf, size_t size);
 
-// Writes the announce: the SHT31 Sensor with the temperature (°C) and humidity (%) Metrics, both every 30 s, and no
-// name, so the Admin names the Device when placing it in a Room.
+// How often the Device publishes a Reading, as its announce tells the backend.
+#define CORE_READINGS_INTERVAL_S 30
+
+// Writes the announce: the SHT31 Sensor with the temperature (°C) and humidity (%) Metrics, both every
+// CORE_READINGS_INTERVAL_S, and no name, so the Admin names the Device when placing it in a Room.
 bool core_announce(char *buf, size_t size);
+
+// Writes a readings payload of temperature (°C) and humidity (%), to one decimal place, from a raw SHT31 frame
+// (temperature word, its CRC, humidity word, its CRC) read at ts_ms, Unix epoch milliseconds. Also returns false,
+// leaving buf empty, when either CRC is wrong.
+bool core_readings(const uint8_t frame[6], int64_t ts_ms, char *buf, size_t size);

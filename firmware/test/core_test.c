@@ -94,6 +94,76 @@ static void announce_fails_with_nothing_written_when_one_byte_short(void) {
     TEST_ASSERT_EQUAL_STRING("", payload);
 }
 
+// The frame's CRC bytes are worked out from the datasheet's CRC-8 (polynomial 0x31, init 0xFF); its own example is
+// 0xBEEF giving 0x92.
+static void readings_accept_the_datasheet_crc_example(void) {
+    const uint8_t frame[6] = {0xbe, 0xef, 0x92, 0xbe, 0xef, 0x92};
+    char payload[128];
+    TEST_ASSERT_TRUE(core_readings(frame, 1796904000000, payload, sizeof payload));
+    TEST_ASSERT_EQUAL_STRING("{\"ts\":1796904000000,\"values\":{\"temperature\":85.5,\"humidity\":74.6}}", payload);
+}
+
+static void readings_reject_a_bad_temperature_crc(void) {
+    const uint8_t frame[6] = {0xbe, 0xef, 0x93, 0xbe, 0xef, 0x92};
+    char payload[128];
+    TEST_ASSERT_FALSE(core_readings(frame, 1796904000000, payload, sizeof payload));
+    TEST_ASSERT_EQUAL_STRING("", payload);
+}
+
+static void readings_reject_a_bad_humidity_crc(void) {
+    const uint8_t frame[6] = {0xbe, 0xef, 0x92, 0xbe, 0xef, 0x93};
+    char payload[128];
+    TEST_ASSERT_FALSE(core_readings(frame, 1796904000000, payload, sizeof payload));
+    TEST_ASSERT_EQUAL_STRING("", payload);
+}
+
+static void readings_convert_the_lowest_raw_words(void) {
+    const uint8_t frame[6] = {0x00, 0x00, 0x81, 0x00, 0x00, 0x81};
+    char payload[128];
+    TEST_ASSERT_TRUE(core_readings(frame, 1796904000000, payload, sizeof payload));
+    TEST_ASSERT_EQUAL_STRING("{\"ts\":1796904000000,\"values\":{\"temperature\":-45.0,\"humidity\":0.0}}", payload);
+}
+
+static void readings_convert_the_highest_raw_words(void) {
+    const uint8_t frame[6] = {0xff, 0xff, 0xac, 0xff, 0xff, 0xac};
+    char payload[128];
+    TEST_ASSERT_TRUE(core_readings(frame, 1796904000000, payload, sizeof payload));
+    TEST_ASSERT_EQUAL_STRING("{\"ts\":1796904000000,\"values\":{\"temperature\":130.0,\"humidity\":100.0}}", payload);
+}
+
+// 0x41C8 is -0.03 °C, which rounds to zero.
+static void readings_write_a_temperature_just_below_zero_as_unsigned_zero(void) {
+    const uint8_t frame[6] = {0x41, 0xc8, 0x02, 0x80, 0x00, 0xa2};
+    char payload[128];
+    TEST_ASSERT_TRUE(core_readings(frame, 1796904000000, payload, sizeof payload));
+    TEST_ASSERT_EQUAL_STRING("{\"ts\":1796904000000,\"values\":{\"temperature\":0.0,\"humidity\":50.0}}", payload);
+}
+
+// 0x6666 is 25.0 °C and 0x8000 is 50.0 %.
+static void readings_match_their_expected_file(void) {
+    char expected[128];
+    read_expected("readings.json", expected, sizeof expected);
+    const uint8_t frame[6] = {0x66, 0x66, 0x93, 0x80, 0x00, 0xa2};
+    char payload[128];
+    TEST_ASSERT_TRUE(core_readings(frame, 1796904000000, payload, sizeof payload));
+    TEST_ASSERT_EQUAL_STRING(expected, payload);
+}
+
+// The expected readings are 66 bytes.
+static void readings_fit_a_buffer_of_exactly_their_length_plus_nul(void) {
+    const uint8_t frame[6] = {0x66, 0x66, 0x93, 0x80, 0x00, 0xa2};
+    char payload[67];
+    TEST_ASSERT_TRUE(core_readings(frame, 1796904000000, payload, sizeof payload));
+    TEST_ASSERT_EQUAL_size_t(66, strlen(payload));
+}
+
+static void readings_fail_with_nothing_written_when_one_byte_short(void) {
+    const uint8_t frame[6] = {0x66, 0x66, 0x93, 0x80, 0x00, 0xa2};
+    char payload[66];
+    TEST_ASSERT_FALSE(core_readings(frame, 1796904000000, payload, sizeof payload));
+    TEST_ASSERT_EQUAL_STRING("", payload);
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(device_id_is_the_mac_as_lowercase_hex);
@@ -106,5 +176,14 @@ int main(void) {
     RUN_TEST(announce_matches_its_expected_file);
     RUN_TEST(announce_fits_a_buffer_of_exactly_its_length_plus_nul);
     RUN_TEST(announce_fails_with_nothing_written_when_one_byte_short);
+    RUN_TEST(readings_accept_the_datasheet_crc_example);
+    RUN_TEST(readings_reject_a_bad_temperature_crc);
+    RUN_TEST(readings_reject_a_bad_humidity_crc);
+    RUN_TEST(readings_convert_the_lowest_raw_words);
+    RUN_TEST(readings_convert_the_highest_raw_words);
+    RUN_TEST(readings_write_a_temperature_just_below_zero_as_unsigned_zero);
+    RUN_TEST(readings_match_their_expected_file);
+    RUN_TEST(readings_fit_a_buffer_of_exactly_their_length_plus_nul);
+    RUN_TEST(readings_fail_with_nothing_written_when_one_byte_short);
     return UNITY_END();
 }

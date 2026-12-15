@@ -1,5 +1,6 @@
 #include "core.h"
 
+#include <inttypes.h>
 #include <stdio.h>
 
 void core_device_id(const uint8_t mac[6], char id[CORE_DEVICE_ID_LEN + 1]) {
@@ -25,9 +26,42 @@ bool core_status(core_state_t state, char *buf, size_t size) {
                        snprintf(buf, size, "{\"state\":\"%s\"}", state == CORE_ONLINE ? "online" : "offline"));
 }
 
-static const char ANNOUNCE[] =
-    "{\"sensors\":[{\"key\":\"sht31\",\"metrics\":["
-    "{\"key\":\"temperature\",\"name\":\"Temperature\",\"unit\":\"°C\",\"kind\":\"numeric\",\"interval\":30},"
-    "{\"key\":\"humidity\",\"name\":\"Humidity\",\"unit\":\"%\",\"kind\":\"numeric\",\"interval\":30}]}]}";
+bool core_announce(char *buf, size_t size) {
+    return write_whole(
+        buf, size,
+        snprintf(
+            buf, size,
+            "{\"sensors\":[{\"key\":\"sht31\",\"metrics\":["
+            "{\"key\":\"temperature\",\"name\":\"Temperature\",\"unit\":\"°C\",\"kind\":\"numeric\",\"interval\":%d},"
+            "{\"key\":\"humidity\",\"name\":\"Humidity\",\"unit\":\"%%\",\"kind\":\"numeric\",\"interval\":%d}]}]}",
+            CORE_READINGS_INTERVAL_S, CORE_READINGS_INTERVAL_S));
+}
 
-bool core_announce(char *buf, size_t size) { return write_whole(buf, size, snprintf(buf, size, "%s", ANNOUNCE)); }
+// The SHT31's CRC-8 over one big-endian word: polynomial 0x31, initial value 0xFF.
+static uint8_t sht31_crc(const uint8_t word[2]) {
+    uint8_t crc = 0xff;
+    for (int i = 0; i < 2; i++) {
+        crc ^= word[i];
+        for (int bit = 0; bit < 8; bit++) {
+            crc = (crc & 0x80) ? (uint8_t)((crc << 1) ^ 0x31) : (uint8_t)(crc << 1);
+        }
+    }
+    return crc;
+}
+
+bool core_readings(const uint8_t frame[6], int64_t ts_ms, char *buf, size_t size) {
+    if (sht31_crc(&frame[0]) != frame[2] || sht31_crc(&frame[3]) != frame[5]) {
+        buf[0] = '\0';
+        return false;
+    }
+    // The SHT31 datasheet's conversions from the raw 16-bit words.
+    double temperature = -45.0 + 175.0 * ((frame[0] << 8) | frame[1]) / 65535.0;
+    double humidity = 100.0 * ((frame[3] << 8) | frame[4]) / 65535.0;
+    // printf writes a negative value that rounds to zero as -0.0, which the dashboard would show as is.
+    if (temperature > -0.05 && temperature < 0.0) {
+        temperature = 0.0;
+    }
+    return write_whole(buf, size,
+                       snprintf(buf, size, "{\"ts\":%" PRId64 ",\"values\":{\"temperature\":%.1f,\"humidity\":%.1f}}",
+                                ts_ms, temperature, humidity));
+}

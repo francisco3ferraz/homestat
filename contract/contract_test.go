@@ -16,6 +16,7 @@ func TestFirmwareMessages(t *testing.T) {
 		"announce.json":       contract.Announce,
 		"status-online.json":  contract.Status,
 		"status-offline.json": contract.Status,
+		"readings.json":       contract.Readings,
 	} {
 		t.Run(file, func(t *testing.T) {
 			data, err := os.ReadFile(filepath.Join("..", "firmware", "test", "expected", file))
