@@ -76,6 +76,11 @@ function DeviceHeading({ device }: { device: Device }) {
         </div>
         <p className="mt-1 text-xs text-muted">
           <span className="font-mono">{device.id}</span> ·{' '}
+          {device.firmware !== null && (
+            <>
+              Firmware <span className="font-mono">{device.firmware}</span> ·{' '}
+            </>
+          )}
           {device.lastSeenAt === null ? 'never reported' : `last reported ${timeAgo(device.lastSeenAt, now)}`}
         </p>
       </div>

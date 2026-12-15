@@ -111,6 +111,11 @@ function DeviceRow({ device }: { device: Device }) {
           {name}
         </Link>
         {device.name !== null && <div className="truncate font-mono text-xs text-muted">{device.id}</div>}
+        {device.firmware !== null && (
+          <div className="truncate text-xs text-muted">
+            Firmware <span className="font-mono">{device.firmware}</span>
+          </div>
+        )}
       </div>
       <div>
         <RoomPicker device={device} />
