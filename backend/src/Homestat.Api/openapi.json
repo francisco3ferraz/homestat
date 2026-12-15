@@ -386,7 +386,7 @@
         "tags": [
           "Devices"
         ],
-        "summary": "Lists every discovered Device with its Room, Sensors, Metrics, online state and last-seen time.",
+        "summary": "Lists every discovered Device with its Room, Sensors, Metrics, online state, last-seen time and the Firmware Release it reports running.",
         "operationId": "ListDevices",
         "responses": {
           "200": {
@@ -1519,6 +1519,7 @@
           "roomId",
           "online",
           "lastSeenAt",
+          "firmware",
           "sensors"
         ],
         "type": "object",
@@ -1548,6 +1549,12 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "firmware": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "sensors": {
             "type": "array",

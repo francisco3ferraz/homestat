@@ -279,7 +279,7 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
 
 public record SessionView(string Username);
 
-public record DeviceView(string Id, string? Name, Guid? RoomId, bool Online, DateTimeOffset? LastSeenAt, List<SensorView> Sensors);
+public record DeviceView(string Id, string? Name, Guid? RoomId, bool Online, DateTimeOffset? LastSeenAt, string? Firmware, List<SensorView> Sensors);
 
 public record RoomView(Guid Id, string Name);
 

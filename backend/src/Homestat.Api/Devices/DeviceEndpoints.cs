@@ -13,7 +13,7 @@ public static class DeviceEndpoints
 
         devices.MapGet("/", (DeviceRegistry registry) => registry.ListAsync())
             .WithName("ListDevices")
-            .WithSummary("Lists every discovered Device with its Room, Sensors, Metrics, online state and last-seen time.");
+            .WithSummary("Lists every discovered Device with its Room, Sensors, Metrics, online state, last-seen time and the Firmware Release it reports running.");
 
         devices.MapDelete("/{id}", async Task<Results<NoContent, NotFound, ProblemHttpResult>> (
                 string id, DeviceRegistry registry, MetricCatalog metrics, [FromServices] MqttIngestion mqtt, CancellationToken cancellationToken) =>

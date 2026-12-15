@@ -12,7 +12,7 @@ All topics live under `homestat/devices/<id>/`:
 
 | Topic | Schema | Retained | QoS | When |
 | --- | --- | --- | --- | --- |
-| `homestat/devices/<id>/announce` | [`announce.schema.json`](schemas/announce.schema.json) | yes | 1 | On every connect, and again whenever the Device's Sensors change. The latest announce replaces the previous Sensor list. |
+| `homestat/devices/<id>/announce` | [`announce.schema.json`](schemas/announce.schema.json) | yes | 1 | On every connect, and again whenever the Device's Sensors change. The latest announce replaces the previous Sensor list and Firmware Release version. |
 | `homestat/devices/<id>/readings` | [`readings.schema.json`](schemas/readings.schema.json) | no | 0 | Numeric Metrics every `interval` seconds (default 30). Boolean Metrics on change, plus a heartbeat every `interval` seconds (default 60). One message may carry several Metrics. |
 | `homestat/devices/<id>/status` | [`status.schema.json`](schemas/status.schema.json) | yes | 1 | `{"state":"online"}` right after connecting. `{"state":"offline"}` is registered as the MQTT last-will (retained), so the broker publishes it on an abrupt disconnect. A Device that disconnects cleanly publishes it itself first. |
 

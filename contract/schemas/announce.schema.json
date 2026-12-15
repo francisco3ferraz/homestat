@@ -11,6 +11,12 @@
       "minLength": 1,
       "maxLength": 100
     },
+    "firmware": {
+      "description": "Version of the Firmware Release the Device is running, as `git describe` gave it. Absent when the Device doesn't say. At most 31 characters, the most ESP-IDF's app descriptor holds.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 31
+    },
     "sensors": {
       "type": "array",
       "items": { "$ref": "#/$defs/sensor" }

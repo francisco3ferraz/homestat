@@ -20,12 +20,13 @@ public sealed class DeviceRegistry(NpgsqlDataSource db, LiveEvents events, Alert
             "select exists (select 1 from devices where id = @id and discovered_at is not null for update)", new { id }, tx);
         // An announce leaves the online state alone: a Device publishes "online" in the same connection, which marks it.
         await conn.ExecuteAsync("""
-            insert into devices (id, announced_name, discovered_at, last_seen_at) values (@id, @name, @now, @seenAt)
+            insert into devices (id, announced_name, firmware, discovered_at, last_seen_at) values (@id, @name, @firmware, @now, @seenAt)
             on conflict (id) do update set
                 announced_name = excluded.announced_name,
+                firmware = excluded.firmware,
                 discovered_at = coalesce(devices.discovered_at, excluded.discovered_at),
                 last_seen_at = coalesce(excluded.last_seen_at, devices.last_seen_at)
-            """, new { id, name = announce.Name, now, seenAt }, tx);
+            """, new { id, name = announce.Name, firmware = announce.Firmware, now, seenAt }, tx);
         await conn.ExecuteAsync("delete from sensors where device_id = @id", new { id }, tx);
         await conn.ExecuteAsync(
             "insert into sensors (device_id, key, position) values (@id, @key, @position)",
@@ -302,7 +303,7 @@ public sealed class DeviceRegistry(NpgsqlDataSource db, LiveEvents events, Alert
     {
         await using var conn = await db.OpenConnectionAsync();
         var devices = await conn.QueryAsync<DeviceRow>("""
-            select id, coalesce(friendly_name, announced_name) as name, room_id as RoomId, online, last_seen_at as LastSeenAt from devices
+            select id, coalesce(friendly_name, announced_name) as name, room_id as RoomId, online, last_seen_at as LastSeenAt, firmware from devices
             where discovered_at is not null and (@id is null or id = @id)
             order by discovered_at, id
             """, new { id });
@@ -314,7 +315,7 @@ public sealed class DeviceRegistry(NpgsqlDataSource db, LiveEvents events, Alert
             """, new { id })).ToLookup(m => (m.DeviceId, m.SensorKey));
 
         return devices.Select(d => new Device(
-            d.Id, d.Name, d.RoomId, d.Online, AsUtc(d.LastSeenAt),
+            d.Id, d.Name, d.RoomId, d.Online, AsUtc(d.LastSeenAt), d.Firmware,
             sensors[d.Id].Select(s => new Sensor(s.Key,
                 metrics[(d.Id, s.Key)].Select(m => new SensorMetric(m.Key, m.Name, m.Unit, KindFromDb(m.Kind), m.IntervalSeconds)).ToList())).ToList()
         )).ToList();
@@ -336,7 +337,7 @@ public sealed class DeviceRegistry(NpgsqlDataSource db, LiveEvents events, Alert
 
     private sealed record ForgottenDevice(string Id);
 
-    private sealed record DeviceRow(string Id, string? Name, Guid? RoomId, bool Online, DateTime? LastSeenAt);
+    private sealed record DeviceRow(string Id, string? Name, Guid? RoomId, bool Online, DateTime? LastSeenAt, string? Firmware);
 
     private sealed record SensorRow(string DeviceId, string Key);
 

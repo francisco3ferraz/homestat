@@ -10,7 +10,7 @@ public enum MetricKind
     [JsonStringEnumMemberName("boolean")] Boolean,
 }
 
-public sealed record AnnounceMessage(string? Name, IReadOnlyList<AnnouncedSensor> Sensors);
+public sealed record AnnounceMessage(string? Name, string? Firmware, IReadOnlyList<AnnouncedSensor> Sensors);
 
 public sealed record AnnouncedSensor(string Key, IReadOnlyList<AnnouncedMetric> Metrics);
 
