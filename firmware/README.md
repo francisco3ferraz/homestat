@@ -21,7 +21,7 @@ cd esp-idf && ./install.sh esp32
 python tools/idf_tools.py install esp-clang cmake ninja
 ```
 
-`esp-clang` brings the `clang-format` the checks use. On Linux the installer leaves cmake and ninja to the system, and this installs ESP-IDF's own instead. Each new shell needs ESP-IDF on its path before building or running `scripts/check.sh firmware`:
+`esp-clang` brings the `clang-format` the checks use. On Linux the installer leaves cmake and ninja to the system, and this installs ESP-IDF's own instead. Each new shell needs ESP-IDF on its path before running `idf.py`; `scripts/check.sh firmware` exports it from `~/esp/esp-idf` by itself:
 
 ```sh
 . ~/esp/esp-idf/export.sh

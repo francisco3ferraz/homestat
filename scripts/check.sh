@@ -145,6 +145,11 @@ if want firmware-host && fresh firmware-host; then
 fi
 
 if want firmware && fresh firmware; then
+  # An agent's shell, and a commit made from an editor, start without ESP-IDF exported.
+  if ! command -v idf.py >/dev/null && [ -f "$HOME/esp/esp-idf/export.sh" ]; then
+    # shellcheck disable=SC1091
+    . "$HOME/esp/esp-idf/export.sh" >/dev/null
+  fi
   if ! command -v idf.py >/dev/null; then
     echo "check: export ESP-IDF (. ~/esp/esp-idf/export.sh) with its esp-clang tool installed; firmware/README.md says how." >&2
     exit 1
