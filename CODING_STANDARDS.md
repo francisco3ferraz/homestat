@@ -14,7 +14,7 @@ Flag any comment that:
 
 ## Domain names
 
-Code, tests, API fields and UI text use the terms in `GLOSSARY.md` (Device, Sensor, Metric, Reading, Unassigned Device…). Flag the terms it lists under _Avoid_.
+Code, tests, API fields, UI text, log messages and docs use the terms in `GLOSSARY.md` (Device, Sensor, Metric, Reading, Unassigned Device…). Flag the terms it lists under _Avoid_. "Board" stays fine for the physical circuit being wired, flashed or reset; a Device is what the platform sees.
 
 ## Backend tests
 

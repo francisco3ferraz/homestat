@@ -21,11 +21,14 @@ for f in $(git diff --cached --name-only); do
     # The dashboard's types come from the OpenAPI document the backend build writes.
     backend/*) add backend dashboard ;;
     dashboard/*) add dashboard ;;
+    # The contract test validates the firmware's expected messages.
+    firmware/test/expected/*) add firmware go ;;
+    firmware/*) add firmware ;;
     docs/* | *.md) ;;
     # Only the Compose stack uses these, and the backend tests start their own containers, so no section can fail
     # because of them; CI's smoke job runs the stack itself.
     compose.yaml | .env.example | .dockerignore | .gitignore | scripts/e2e.sh) compose=1 ;;
-    *) add go backend dashboard ;;
+    *) add go backend dashboard firmware ;;
   esac
 done
 
