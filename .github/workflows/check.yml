@@ -25,8 +25,16 @@ jobs:
           node-version: 26
           cache: npm
           cache-dependency-path: dashboard/package-lock.json
-      # The firmware section needs ESP-IDF, which only the dev machine has.
-      - run: scripts/check.sh go backend dashboard
+      # The firmware's ESP-IDF build stays on the dev machine; its formatting and host tests need only clang-format and
+      # Unity, at the versions ESP-IDF v5.5.7 ships: esp-clang's 19.1.2, and Unity from ESP-IDF's own submodule.
+      - name: Install clang-format and Unity
+        run: |
+          pipx install clang-format==19.1.2
+          clang-format --version
+          git clone --depth 1 --branch v5.5.7 --filter=blob:none --sparse https://github.com/espressif/esp-idf.git "$RUNNER_TEMP/esp-idf"
+          git -C "$RUNNER_TEMP/esp-idf" submodule update --init --depth 1 components/unity/unity
+          echo "IDF_PATH=$RUNNER_TEMP/esp-idf" >>"$GITHUB_ENV"
+      - run: scripts/check.sh go backend dashboard firmware-host
 
   smoke:
     runs-on: ubuntu-latest

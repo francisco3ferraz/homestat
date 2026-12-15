@@ -1,9 +1,10 @@
 #!/bin/sh
-# Usage: scripts/check.sh [go] [backend] [dashboard] [firmware]
+# Usage: scripts/check.sh [go] [backend] [dashboard] [firmware] [firmware-host]
 #        scripts/check.sh --inputs <section>...   prints the paths those sections read
 # With no arguments it runs every section. A section that already passed on exactly the files it reads is skipped,
 # so the pre-commit hook doesn't repeat a run that just passed; CHECK_FRESH=1 runs it anyway.
-# A new section also needs its paths mapped in .githooks/pre-commit and a place in .github/workflows/check.yml.
+# A new section also needs its paths mapped in .githooks/pre-commit and a place in .github/workflows/check.yml, unless
+# another section already runs it, as firmware runs firmware-host.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -17,7 +18,7 @@ inputs() {
       backend) echo backend contract deploy ;;
       # The dashboard's types come from the OpenAPI document the backend build writes.
       dashboard) echo dashboard backend/src/Homestat.Api/openapi.json ;;
-      firmware) echo firmware ;;
+      firmware | firmware-host) echo firmware ;;
     esac
   done
 }
@@ -49,15 +50,16 @@ fingerprint() {
 
 # Whether the section still has to run on these files; taken before it runs, as the build may rewrite some of them.
 fresh() {
-  eval "fingerprint_$1=$(fingerprint "$1")"
-  if [ "${CHECK_FRESH:-}" != 1 ] && grep -qx "$1 $(eval echo "\$fingerprint_$1")" "$passed" 2>/dev/null; then
+  section_fingerprint=$(fingerprint "$1")
+  if [ "${CHECK_FRESH:-}" != 1 ] && grep -qx "$1 $section_fingerprint" "$passed" 2>/dev/null; then
     echo "check: $1 already passed on these files; skipping (CHECK_FRESH=1 runs it)" >&2
     return 1
   fi
 }
 
+# Records the fingerprint fresh took for the same section, as each section's block calls the two in turn.
 record() {
-  echo "$1 $(eval echo "\$fingerprint_$1")" >>"$passed"
+  echo "$1 $section_fingerprint" >>"$passed"
 }
 
 if want go && fresh go; then
@@ -123,9 +125,10 @@ if want dashboard && fresh dashboard; then
   record dashboard
 fi
 
-if want firmware && fresh firmware; then
-  if ! command -v idf.py >/dev/null || ! command -v clang-format >/dev/null; then
-    echo "check: export ESP-IDF (. ~/esp/esp-idf/export.sh) with its esp-clang tool installed; firmware/README.md says how." >&2
+# The formatting and the core's tests need clang-format and Unity but not ESP-IDF, so CI runs them on their own.
+firmware_host() {
+  if ! command -v clang-format >/dev/null; then
+    echo "check: put clang-format 19 on the path, such as ESP-IDF's esp-clang; firmware/README.md says how." >&2
     exit 1
   fi
   (
@@ -133,6 +136,22 @@ if want firmware && fresh firmware; then
     # shellcheck disable=SC2046
     clang-format --dry-run --Werror $(git ls-files -co --exclude-standard -- '*.c' '*.h')
     test/run.sh
+  )
+}
+
+if want firmware-host && fresh firmware-host; then
+  firmware_host
+  record firmware-host
+fi
+
+if want firmware && fresh firmware; then
+  if ! command -v idf.py >/dev/null; then
+    echo "check: export ESP-IDF (. ~/esp/esp-idf/export.sh) with its esp-clang tool installed; firmware/README.md says how." >&2
+    exit 1
+  fi
+  firmware_host
+  (
+    cd firmware
     # The build prints every compiler command, kilobytes each, so a failure shows only the error lines.
     log=build/check-build.log
     if ! idf.py build >"$log" 2>&1; then
