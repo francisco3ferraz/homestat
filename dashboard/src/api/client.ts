@@ -23,5 +23,7 @@ export type Notification = components['schemas']['Notification']
 export type NotificationStatus = components['schemas']['NotificationStatus']
 export type NotificationSubject = components['schemas']['NotificationSubject']
 export type SystemStatus = components['schemas']['SystemStatus']
+export type FirmwareRelease = components['schemas']['FirmwareRelease']
+export type FirmwareReleaseState = components['schemas']['FirmwareReleaseState']
 
 export const api = createClient<paths>()
