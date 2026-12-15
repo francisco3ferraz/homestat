@@ -13,6 +13,8 @@ public static class FirmwareReleaseEndpoints
             .WithName("ListFirmwareReleases")
             .WithSummary("Lists every Firmware Release, newest upload first.");
 
+        // A Stream parameter is what makes the OpenAPI document give the body as raw bytes (format binary);
+        // Accepts<byte[]> would say base64.
         releases.MapPost("/", async Task<Results<Created<FirmwareRelease>, BadRequest<ProblemDetails>, Conflict<ProblemDetails>>> (Stream body, FirmwareReleaseStore store) =>
             {
                 using var buffer = new MemoryStream();
