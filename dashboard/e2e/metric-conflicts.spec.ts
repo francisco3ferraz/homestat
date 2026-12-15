@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-const simulator = process.env.SIM_CONTROL_URL ?? 'http://localhost:8081'
+const simulator = process.env.SIMULATOR_URL ?? 'http://localhost:8081'
 const bedroom = '02a0c1000003'
 
 // Runs against the shared Compose stack, so it puts the simulated Device's unit back afterwards.

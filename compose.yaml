@@ -21,8 +21,9 @@ services:
     volumes:
       - ./deploy/mosquitto:/mosquitto/config:ro
       - mosquitto-data:/mosquitto/data
+    # scripts/e2e.sh moves the published ports, so its stack runs beside this one.
     ports:
-      - "1883:1883"
+      - "${MQTT_PORT:-1883}:1883"
 
   timescaledb:
     <<: *restart
@@ -55,7 +56,7 @@ services:
       # "callmebot" sends real WhatsApp; "console" only logs each message.
       Notifier__Channel: ${NOTIFIER_CHANNEL:-console}
     ports:
-      - "8080:8080"
+      - "${HOMESTAT_PORT:-8080}:8080"
     depends_on:
       mosquitto:
         condition: service_started
@@ -75,7 +76,7 @@ services:
       SIM_CONTROL_ADDR: ":8081"
     ports:
       # The control API has no login, so it is published on this machine only.
-      - "127.0.0.1:8081:8081"
+      - "127.0.0.1:${SIM_CONTROL_PORT:-8081}:8081"
     depends_on:
       - mosquitto
 
