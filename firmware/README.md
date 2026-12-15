@@ -65,4 +65,6 @@ The monitor needs a terminal, so a script or an agent captures the log through `
 timeout 15 script -qec "idf.py -p /dev/ttyUSB0 monitor" serial.log >/dev/null; sed 's/\x1b\[[0-9;]*m//g' serial.log
 ```
 
+`scripts/device.sh <device-id>`, from the repo root, shows what the dev stack makes of the board: the backend's view of the Device, the broker's retained announce and status, and its last connections.
+
 `scripts/check.sh firmware` checks the formatting (`clang-format -i` fixes it), runs the core's tests on the PC and builds the firmware. CI has no ESP-IDF, so it runs `scripts/check.sh firmware-host`: the formatting and the core's tests without the build, with PyPI's `clang-format` 19.1.2 and Unity from a sparse clone of ESP-IDF v5.5.7 (`.github/workflows/check.yml`); bump both there when ESP-IDF moves. `test/run.sh` runs only the core's tests, in seconds, for a red-green loop; it needs `IDF_PATH` (for Unity), not the whole exported ESP-IDF.
