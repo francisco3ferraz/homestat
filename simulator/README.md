@@ -16,6 +16,7 @@ SIM_DEVICE_USERNAME=device SIM_DEVICE_PASSWORD=... go run ./cmd/simulator -broke
 
 - **Stopping.** Ctrl-C or SIGTERM disconnects every Device cleanly, and each one publishes `offline` first. Killing the process (SIGKILL) drops the connections, and the broker fires each Device's last-will.
 - **Broker trouble.** A Device that can't reach the broker retries with backoff (1 s doubling to 30 s). After losing its connection, it reconnects and announces itself again.
+- **Updates.** Every Device subscribes to its own `ota` topic on each connect, before it announces. Given an update command, it downloads the URL and checks the image's SHA-256. It then reads the version from the image's app descriptor, drops its connection as a resetting board does (so the broker publishes its last-will) and reconnects announcing that version. A failed download, a SHA-256 mismatch or a file that isn't an ESP32 app image is logged and leaves the Device as it was. The new version lasts until the simulator restarts.
 - **Home files.** [`homes/default.yaml`](homes/default.yaml) documents the format and the default profiles (temperature, humidity, motion, gas, wetness). Device IDs come from the file, so restarting reuses them.
 
 ## Control API
@@ -32,6 +33,7 @@ A small HTTP API makes the home misbehave on demand. It has no login, so it list
 | `POST /devices/{id}/sensors` | Adds a Sensor, written as in a home file: `{"key": "mq2", "metrics": [{"profile": "gas"}]}`. The Device announces again, then reports the new Metrics. |
 | `DELETE /devices/{id}/sensors/{key}` | Removes a Sensor. The Device announces again and stops reporting its Metrics. |
 | `PATCH /devices/{id}/metrics/{key}` | Announces a different `unit` or `kind` for a Metric, to raise a Metric Conflict: `{"unit": "°F"}`, `{"kind": "boolean"}` or `{"kind": "numeric", "unit": "lux"}`. A new kind restarts the Metric as a steady signal at 0 (or false). |
+| `POST /devices/{id}/roll-back-next-update` | Makes the Device's next update roll back, as a real one does when the new Firmware Release fails its health check: once the download and its SHA-256 check succeed, it reconnects announcing its old version. Only that one update rolls back; a download that fails first doesn't use it up. |
 
 A killed or disconnected Device keeps its changes and announces them when revived. Changes last until the simulator restarts.
 
@@ -45,4 +47,4 @@ curl -X POST localhost:8081/devices/02a0c1000002/metrics/gas/anomaly -d '{"value
 - `mqttconn/`: the real MQTT transport (Eclipse Paho, MQTT 3.1.1).
 - `cmd/simulator/`: the command.
 
-`go test ./...` runs everything. Device behaviour and the control API are tested against an in-memory broker with fake time (`testing/synctest`): control tests call the API and check what the broker received. The MQTT transport is tested against an in-process broker. Every message is checked against the contract schemas.
+`go test ./...` runs everything. Device behaviour and the control API are tested against an in-memory broker with fake time (`testing/synctest`): control tests call the API and check what the broker received. There, updates download from an HTTP handler served in memory, since real sockets don't belong in a synctest bubble. The MQTT transport is tested against an in-process broker, including one update downloaded from a real HTTP server. Every message is checked against the contract schemas.

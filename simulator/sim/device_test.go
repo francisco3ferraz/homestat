@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"net/http"
 	"slices"
 	"testing"
 	"testing/synctest"
@@ -36,7 +37,7 @@ func TestDeviceAnnouncesAndGoesOnlineOnConnect(t *testing.T) {
 		broker := newFakeBroker(t)
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan struct{})
-		go func() { sim.New(mustLoad(t, kitchen), broker, creds, quiet).Run(ctx); close(done) }()
+		go func() { sim.New(mustLoad(t, kitchen), broker, creds, http.DefaultClient, quiet).Run(ctx); close(done) }()
 		synctest.Wait()
 
 		dials := broker.Dials()
@@ -103,7 +104,7 @@ devices:
   - {id: a4cf12000001, name: Kitchen, firmware: v0.3.0-2-g1a2b3c4}
   - {id: a4cf12000002, name: Hallway}
 `)
-		go func() { sim.New(home, broker, creds, quiet).Run(ctx); close(done) }()
+		go func() { sim.New(home, broker, creds, http.DefaultClient, quiet).Run(ctx); close(done) }()
 		synctest.Wait()
 
 		for id, want := range map[string]string{
@@ -156,7 +157,7 @@ func runFor(t *testing.T, home sim.Home, d time.Duration) *fakeBroker {
 	broker := newFakeBroker(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
-	go func() { sim.New(home, broker, creds, quiet).Run(ctx); close(done) }()
+	go func() { sim.New(home, broker, creds, http.DefaultClient, quiet).Run(ctx); close(done) }()
 	time.Sleep(d)
 	synctest.Wait()
 	cancel()
@@ -297,7 +298,7 @@ func TestDeviceRetriesUntilTheBrokerAcceptsIt(t *testing.T) {
 		broker.refuse = 3
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan struct{})
-		go func() { sim.New(mustLoad(t, kitchen), broker, creds, quiet).Run(ctx); close(done) }()
+		go func() { sim.New(mustLoad(t, kitchen), broker, creds, http.DefaultClient, quiet).Run(ctx); close(done) }()
 		time.Sleep(time.Minute)
 		synctest.Wait()
 
@@ -322,7 +323,7 @@ func TestDeviceReconnectsAndReannouncesAfterLosingTheBroker(t *testing.T) {
 		broker := newFakeBroker(t)
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan struct{})
-		go func() { sim.New(mustLoad(t, kitchen), broker, creds, quiet).Run(ctx); close(done) }()
+		go func() { sim.New(mustLoad(t, kitchen), broker, creds, http.DefaultClient, quiet).Run(ctx); close(done) }()
 		time.Sleep(10 * time.Second)
 		broker.dropAll()
 		time.Sleep(10 * time.Second)

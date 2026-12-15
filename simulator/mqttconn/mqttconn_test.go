@@ -2,8 +2,13 @@ package mqttconn_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
 	"fmt"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -127,7 +132,10 @@ func TestSimulatedHomeOverMQTT(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
-	go func() { sim.New(h, mqttconn.Dialer{BrokerURL: url}, deviceCreds, quiet).Run(ctx); close(done) }()
+	go func() {
+		sim.New(h, mqttconn.Dialer{BrokerURL: url}, deviceCreds, http.DefaultClient, quiet).Run(ctx)
+		close(done)
+	}()
 
 	const base = "homestat/devices/a4cf12000101/"
 	live.waitFor(t, "announce", on(base+"announce"))
@@ -153,6 +161,58 @@ func TestSimulatedHomeOverMQTT(t *testing.T) {
 			t.Errorf("message on %s violates contract: %v\n%s", m.topic, err, m.payload)
 		}
 	}
+}
+
+func TestSimulatedDeviceTakesAnUpdateOverMQTT(t *testing.T) {
+	// An ESP32 app image as ESP-IDF's esp_app_format.h and esp_app_desc.h lay it out: the 24-byte image header
+	// (magic 0xE9, chip ID 0 for the ESP32), the first segment's 8-byte header, then the app descriptor (magic
+	// 0xABCD5432, then the 32-byte version at offset 16).
+	image := make([]byte, 24+8+256)
+	image[0], image[1] = 0xE9, 1
+	binary.LittleEndian.PutUint32(image[28:], 256)
+	binary.LittleEndian.PutUint32(image[32:], 0xABCD5432)
+	copy(image[48:], "v1.1.0")
+	sum := sha256.Sum256(image)
+	releases := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/fw/1" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Write(image)
+	}))
+	t.Cleanup(releases.Close)
+
+	url, _ := startBroker(t)
+	live := observe(t, url)
+	h, err := sim.LoadHome([]byte(`devices: [{id: a4cf12000105, name: Hall, firmware: v1.0.0}]`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		sim.New(h, mqttconn.Dialer{BrokerURL: url}, deviceCreds, releases.Client(), quiet).Run(ctx)
+		close(done)
+	}()
+	t.Cleanup(func() { cancel(); <-done })
+	const base = "homestat/devices/a4cf12000105/"
+	live.waitFor(t, "announce", func(m received) bool {
+		return m.topic == base+"announce" && m.payload == `{"name":"Hall","firmware":"v1.0.0","sensors":[]}`
+	})
+
+	backend := paho.NewClient(paho.NewClientOptions().AddBroker(url).SetClientID("backend").SetUsername("observer").SetPassword("observer"))
+	if tok := backend.Connect(); tok.Wait() && tok.Error() != nil {
+		t.Fatal(tok.Error())
+	}
+	t.Cleanup(func() { backend.Disconnect(0) })
+	command := fmt.Sprintf(`{"url":"%s/fw/1","sha256":"%s"}`, releases.URL, hex.EncodeToString(sum[:]))
+	if tok := backend.Publish(base+"ota", 1, false, command); tok.Wait() && tok.Error() != nil {
+		t.Fatal(tok.Error())
+	}
+
+	live.waitFor(t, "announce of the new version", func(m received) bool {
+		return m.topic == base+"announce" && m.payload == `{"name":"Hall","firmware":"v1.1.0","sensors":[]}`
+	})
 }
 
 func dialDevice(t *testing.T, url, id string, creds sim.Credentials) (sim.Conn, error) {

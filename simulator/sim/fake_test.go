@@ -89,11 +89,70 @@ func (b *fakeBroker) dropAll() {
 	}
 }
 
+// subscription records how many messages the broker had received when the client subscribed, to check the order.
+type subscription struct {
+	ClientID string
+	Topic    string
+	QoS      byte
+	After    int
+}
+
+func (b *fakeBroker) Subscriptions() []subscription {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	var out []subscription
+	for _, c := range b.conns {
+		for topic, s := range c.subs {
+			out = append(out, subscription{c.opts.ClientID, topic, s.qos, s.after})
+		}
+	}
+	return out
+}
+
+// send delivers a message to every open connection subscribed to its topic, as the backend publishing it would.
+// Like the real transport, it drops the message for a subscriber still busy with the last one.
+func (b *fakeBroker) send(topic string, payload []byte) {
+	if err := contract.Validate(kindOf(topic), payload); err != nil {
+		b.t.Fatalf("test sends a message on %s that violates the contract: %v\n%s", topic, err, payload)
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for _, c := range b.conns {
+		if s, ok := c.subs[topic]; ok && !c.closed {
+			select {
+			case s.ch <- payload:
+			default:
+			}
+		}
+	}
+}
+
+type fakeSub struct {
+	qos   byte
+	after int
+	ch    chan []byte
+}
+
 type fakeConn struct {
 	broker *fakeBroker
 	opts   sim.DialOptions
 	lost   chan struct{}
 	closed bool
+	subs   map[string]fakeSub
+}
+
+func (c *fakeConn) Subscribe(topic string, qos byte) (<-chan []byte, error) {
+	c.broker.mu.Lock()
+	defer c.broker.mu.Unlock()
+	if c.closed {
+		return nil, sim.ErrClosed
+	}
+	if c.subs == nil {
+		c.subs = map[string]fakeSub{}
+	}
+	s := fakeSub{qos: qos, after: len(c.broker.messages), ch: make(chan []byte, 1)}
+	c.subs[topic] = s
+	return s.ch, nil
 }
 
 func (c *fakeConn) Publish(m sim.Message) error {

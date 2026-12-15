@@ -3,6 +3,7 @@ package sim_test
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -25,8 +26,13 @@ type running struct {
 // start must be called inside a synctest bubble. The home stops when the test ends.
 func start(t *testing.T, home string) *running {
 	t.Helper()
+	return startWith(t, home, http.DefaultClient, quiet)
+}
+
+func startWith(t *testing.T, home string, downloads *http.Client, log *slog.Logger) *running {
+	t.Helper()
 	broker := newFakeBroker(t)
-	s := sim.New(mustLoad(t, home), broker, creds, quiet)
+	s := sim.New(mustLoad(t, home), broker, creds, downloads, log)
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() { s.Run(ctx); close(done) }()

@@ -71,7 +71,8 @@ func run() error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	simulator := sim.New(home, mqttconn.Dialer{BrokerURL: cfg.BrokerURL}, cfg.Creds, slog.Default())
+	downloads := &http.Client{Timeout: 2 * time.Minute}
+	simulator := sim.New(home, mqttconn.Dialer{BrokerURL: cfg.BrokerURL}, cfg.Creds, downloads, slog.Default())
 	listener, err := net.Listen("tcp", cfg.ControlAddr)
 	if err != nil {
 		return fmt.Errorf("control api: %w", err)
