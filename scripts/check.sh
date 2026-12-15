@@ -11,7 +11,8 @@ cd "$(dirname "$0")/.."
 inputs() {
   for s in "$@"; do
     case "$s" in
-      go) echo contract simulator go.work go.work.sum ;;
+      # The contract test validates the firmware's expected messages.
+      go) echo contract simulator go.work go.work.sum firmware/test/expected ;;
       # The backend tests run the contract's golden examples and the Mosquitto config.
       backend) echo backend contract deploy ;;
       # The dashboard's types come from the OpenAPI document the backend build writes.

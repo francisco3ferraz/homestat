@@ -2,9 +2,35 @@
 
 // The firmware's pure logic. It makes no ESP-IDF calls, so the host tests build it with plain gcc.
 
+#include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #define CORE_DEVICE_ID_LEN 12
 
 // Writes the Device ID for a MAC address: 12 lowercase hex digits, no separators, then a NUL.
 void core_device_id(const uint8_t mac[6], char id[CORE_DEVICE_ID_LEN + 1]);
+
+// Sized for the longest: "homestat/devices/" + Device ID + "/readings" + NUL.
+#define CORE_TOPIC_SIZE (17 + CORE_DEVICE_ID_LEN + 9 + 1)
+
+typedef struct {
+    char announce[CORE_TOPIC_SIZE];
+    char readings[CORE_TOPIC_SIZE];
+    char status[CORE_TOPIC_SIZE];
+} core_topics_t;
+
+// Writes a Device's three topics, homestat/devices/<id>/announce, .../readings and .../status.
+void core_topics(const char id[CORE_DEVICE_ID_LEN + 1], core_topics_t *topics);
+
+typedef enum { CORE_OFFLINE, CORE_ONLINE } core_state_t;
+
+// The payload builders write a NUL-terminated JSON message into buf. When it doesn't fit they return false and leave
+// buf empty, never a truncated message.
+
+// Writes the status payload, {"state":"online"} or {"state":"offline"}.
+bool core_status(core_state_t state, char *buf, size_t size);
+
+// Writes the announce: the SHT31 Sensor with the temperature (°C) and humidity (%) Metrics, both every 30 s, and no
+// name, so the Admin names the Device when placing it in a Room.
+bool core_announce(char *buf, size_t size);

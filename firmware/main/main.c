@@ -1,8 +1,127 @@
+#include <stdlib.h>
+#include <string.h>
+
 #include "core.h"
+#include "esp_event.h"
 #include "esp_log.h"
 #include "esp_mac.h"
+#include "esp_netif.h"
+#include "esp_wifi.h"
+#include "mqtt_client.h"
+#include "nvs_flash.h"
 
 static const char *TAG = "homestat";
+
+// Wi-Fi takes a value that fills its field exactly without a NUL, so the limits are the field sizes.
+_Static_assert(sizeof(CONFIG_HOMESTAT_WIFI_SSID) - 1 <= sizeof(((wifi_sta_config_t *)0)->ssid),
+               "CONFIG_HOMESTAT_WIFI_SSID is longer than 32 bytes");
+_Static_assert(sizeof(CONFIG_HOMESTAT_WIFI_PASSWORD) - 1 <= sizeof(((wifi_sta_config_t *)0)->password),
+               "CONFIG_HOMESTAT_WIFI_PASSWORD is longer than 64 bytes");
+
+static core_topics_t topics;
+static char announce[256];
+static char online[32];
+static char offline[32];
+
+// The values are checked at startup, not at build time, so the checks can still build a clone without them.
+static bool config_complete(void) {
+    const struct {
+        const char *name;
+        const char *value;
+    } required[] = {
+        {"CONFIG_HOMESTAT_WIFI_SSID", CONFIG_HOMESTAT_WIFI_SSID},
+        {"CONFIG_HOMESTAT_WIFI_PASSWORD", CONFIG_HOMESTAT_WIFI_PASSWORD},
+        {"CONFIG_HOMESTAT_BROKER_URI", CONFIG_HOMESTAT_BROKER_URI},
+        {"CONFIG_HOMESTAT_DEVICE_PASSWORD", CONFIG_HOMESTAT_DEVICE_PASSWORD},
+    };
+    bool complete = true;
+    for (size_t i = 0; i < sizeof required / sizeof required[0]; i++) {
+        if (required[i].value[0] == '\0') {
+            ESP_LOGE(TAG, "%s is empty: set it in firmware/sdkconfig.secrets, delete sdkconfig and flash again",
+                     required[i].name);
+            complete = false;
+        }
+    }
+    return complete;
+}
+
+// Reconnects after every drop, forever, so a router reboot heals without anyone touching the Device.
+static void on_wifi(void *arg, esp_event_base_t base, int32_t event_id, void *data) {
+    if (event_id == WIFI_EVENT_STA_DISCONNECTED) {
+        ESP_LOGW(TAG, "Wi-Fi disconnected (reason %d); reconnecting", ((wifi_event_sta_disconnected_t *)data)->reason);
+    }
+    ESP_ERROR_CHECK(esp_wifi_connect());
+}
+
+static void start_wifi(void) {
+    // NVS holds only Wi-Fi's own cache. Data an earlier firmware or partition layout left there can make it unreadable,
+    // and erasing it loses nothing.
+    esp_err_t err = nvs_flash_init();
+    if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+        ESP_LOGW(TAG, "Erasing NVS (%s)", esp_err_to_name(err));
+        ESP_ERROR_CHECK(nvs_flash_erase());
+        err = nvs_flash_init();
+    }
+    ESP_ERROR_CHECK(err);
+    ESP_ERROR_CHECK(esp_netif_init());
+    ESP_ERROR_CHECK(esp_event_loop_create_default());
+    esp_netif_create_default_wifi_sta();
+    wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
+    ESP_ERROR_CHECK(esp_wifi_init(&init));
+    ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_STA_START, on_wifi, NULL));
+    ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, on_wifi, NULL));
+    wifi_config_t config = {0};
+    memcpy(config.sta.ssid, CONFIG_HOMESTAT_WIFI_SSID, sizeof(CONFIG_HOMESTAT_WIFI_SSID) - 1);
+    memcpy(config.sta.password, CONFIG_HOMESTAT_WIFI_PASSWORD, sizeof(CONFIG_HOMESTAT_WIFI_PASSWORD) - 1);
+    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
+    ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &config));
+    ESP_ERROR_CHECK(esp_wifi_start());
+}
+
+static void on_mqtt(void *arg, esp_event_base_t base, int32_t event_id, void *data) {
+    esp_mqtt_client_handle_t client = ((esp_mqtt_event_handle_t)data)->client;
+    switch (event_id) {
+    case MQTT_EVENT_CONNECTED:
+        ESP_LOGI(TAG, "Connected to the broker");
+        // Announce first: the backend must know the Device's Sensors before it sees the Device online.
+        if (esp_mqtt_client_publish(client, topics.announce, announce, 0, 1, 1) < 0 ||
+            esp_mqtt_client_publish(client, topics.status, online, 0, 1, 1) < 0) {
+            // A failed write drops the connection, so the client reconnects and this runs again.
+            ESP_LOGE(TAG, "Publishing the announce and online failed");
+        }
+        break;
+    case MQTT_EVENT_DISCONNECTED:
+        ESP_LOGW(TAG, "Disconnected from the broker; reconnecting");
+        break;
+    }
+}
+
+// The client's automatic reconnect retries the broker forever, and connects again whenever Wi-Fi comes back.
+static void start_mqtt(const char *id) {
+    const esp_mqtt_client_config_t config = {
+        .broker.address.uri = CONFIG_HOMESTAT_BROKER_URI,
+        .credentials =
+            {
+                .username = "device",
+                .client_id = id,
+                .authentication.password = CONFIG_HOMESTAT_DEVICE_PASSWORD,
+            },
+        .session.last_will =
+            {
+                .topic = topics.status,
+                .msg = offline,
+                .qos = 1,
+                .retain = 1,
+            },
+    };
+    esp_mqtt_client_handle_t client = esp_mqtt_client_init(&config);
+    if (client == NULL) {
+        ESP_LOGE(TAG, "The MQTT client rejected its configuration; check CONFIG_HOMESTAT_BROKER_URI");
+        abort();
+    }
+    ESP_ERROR_CHECK(esp_mqtt_client_register_event(client, ESP_EVENT_ANY_ID, on_mqtt, NULL));
+    ESP_ERROR_CHECK(esp_mqtt_client_start(client));
+}
 
 void app_main(void) {
     uint8_t mac[6];
@@ -10,4 +129,16 @@ void app_main(void) {
     char id[CORE_DEVICE_ID_LEN + 1];
     core_device_id(mac, id);
     ESP_LOGI(TAG, "Device ID %s", id);
+    if (!config_complete()) {
+        return;
+    }
+    core_topics(id, &topics);
+    // The buffers are sized for these fixed messages, so a failure is a bug in the firmware itself.
+    if (!core_announce(announce, sizeof announce) || !core_status(CORE_ONLINE, online, sizeof online) ||
+        !core_status(CORE_OFFLINE, offline, sizeof offline)) {
+        ESP_LOGE(TAG, "A message buffer is too small");
+        abort();
+    }
+    start_wifi();
+    start_mqtt(id);
 }
