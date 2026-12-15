@@ -3,6 +3,7 @@
 #include <sys/time.h>
 
 #include "core.h"
+#include "driver/i2c_master.h"
 #include "esp_event.h"
 #include "esp_log.h"
 #include "esp_mac.h"
@@ -128,11 +129,47 @@ static esp_mqtt_client_handle_t start_mqtt(const char *id) {
     return client;
 }
 
-// Fed to the core in place of an SHT31 read: a fixed frame of 25.0 °C and 50.0 %, with valid CRCs.
-static const uint8_t STAND_IN_SHT31_FRAME[6] = {0x66, 0x66, 0x93, 0x80, 0x00, 0xa2};
+// The SHT31's single-shot, high-repeatability measurement without clock stretching.
+static const uint8_t SHT31_MEASURE[2] = {0x24, 0x00};
+
+static i2c_master_dev_handle_t start_sht31(void) {
+    const i2c_master_bus_config_t bus_config = {
+        .i2c_port = -1,
+        .sda_io_num = CONFIG_HOMESTAT_I2C_SDA,
+        .scl_io_num = CONFIG_HOMESTAT_I2C_SCL,
+        .clk_source = I2C_CLK_SRC_DEFAULT,
+        .glitch_ignore_cnt = 7,
+        .flags.enable_internal_pullup = true,
+    };
+    i2c_master_bus_handle_t bus;
+    ESP_ERROR_CHECK(i2c_new_master_bus(&bus_config, &bus));
+    const i2c_device_config_t sht31_config = {
+        .dev_addr_length = I2C_ADDR_BIT_LEN_7,
+        .device_address = 0x44,
+        .scl_speed_hz = 100000,
+    };
+    i2c_master_dev_handle_t sht31;
+    ESP_ERROR_CHECK(i2c_master_bus_add_device(bus, &sht31_config, &sht31));
+    return sht31;
+}
+
+static esp_err_t read_sht31(i2c_master_dev_handle_t sht31, uint8_t frame[6]) {
+    esp_err_t err = i2c_master_transmit(sht31, SHT31_MEASURE, sizeof SHT31_MEASURE, 100);
+    if (err != ESP_OK) {
+        return err;
+    }
+    // The SHT31 NACKs a read until the measurement is done, at most 15 ms later.
+    vTaskDelay(pdMS_TO_TICKS(20));
+    return i2c_master_receive(sht31, frame, 6, 100);
+}
+
+typedef struct {
+    esp_mqtt_client_handle_t client;
+    i2c_master_dev_handle_t sht31;
+} readings_task_t;
 
 static void publish_readings(void *arg) {
-    esp_mqtt_client_handle_t client = arg;
+    const readings_task_t *task = arg;
     // A Reading before the clock is set would be dated 1970. Until then the Device sends nothing, so the backend
     // shows it Offline after 2 minutes; the warning says why over serial.
     esp_err_t err;
@@ -145,11 +182,14 @@ static void publish_readings(void *arg) {
     for (;;) {
         struct timeval now;
         gettimeofday(&now, NULL);
+        uint8_t frame[6];
+        esp_err_t sht31_err = read_sht31(task->sht31, frame);
         char payload[128];
-        if (!core_readings(STAND_IN_SHT31_FRAME, (int64_t)now.tv_sec * 1000 + now.tv_usec / 1000, payload,
-                           sizeof payload)) {
+        if (sht31_err != ESP_OK) {
+            ESP_LOGE(TAG, "Skipped a Reading: the SHT31 did not answer (%s)", esp_err_to_name(sht31_err));
+        } else if (!core_readings(frame, (int64_t)now.tv_sec * 1000 + now.tv_usec / 1000, payload, sizeof payload)) {
             ESP_LOGE(TAG, "Skipped a Reading: the SHT31 frame failed its CRC check");
-        } else if (esp_mqtt_client_publish(client, topics.readings, payload, 0, 0, 0) < 0) {
+        } else if (esp_mqtt_client_publish(task->client, topics.readings, payload, 0, 0, 0) < 0) {
             // At QoS 0 the client keeps nothing to resend, so a Reading due while disconnected is dropped.
             ESP_LOGW(TAG, "Dropped a Reading: the broker connection is down");
         }
@@ -176,9 +216,12 @@ void app_main(void) {
     start_wifi();
     esp_sntp_config_t sntp = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
     ESP_ERROR_CHECK(esp_netif_sntp_init(&sntp));
-    esp_mqtt_client_handle_t client = start_mqtt(id);
+    // Static: the readings task keeps using it after app_main returns.
+    static readings_task_t task;
+    task.sht31 = start_sht31();
+    task.client = start_mqtt(id);
     // The announce and online go out on connect from the MQTT task; only Readings wait for the clock.
-    if (xTaskCreate(publish_readings, "readings", 4096, client, 5, NULL) != pdPASS) {
+    if (xTaskCreate(publish_readings, "readings", 4096, &task, 5, NULL) != pdPASS) {
         ESP_LOGE(TAG, "Could not start the readings task");
         abort();
     }
