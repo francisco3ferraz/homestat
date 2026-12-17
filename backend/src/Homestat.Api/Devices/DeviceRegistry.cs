@@ -139,8 +139,8 @@ public sealed class DeviceRegistry(
                 if (since is null)
                     return;
                 await conn.ExecuteAsync("update devices set offline_notified = true where id = @id", new { id }, tx);
-                var text = OfflineNotificationTexts.Offline(await OfflineSubjectAsync(conn, tx, id), clock.GetUtcNow() - AsUtc(since)!.Value);
-                var queued = await NotifyAdminsAsync(conn, tx, id, NotificationSubject.DeviceOffline, text);
+                var text = OfflineNotificationTexts.Offline(await NotifiedDevice.QueryAsync(conn, tx, id), clock.GetUtcNow() - AsUtc(since)!.Value);
+                var queued = await notifications.EnqueueToAdminsAsync(conn, tx, NotificationSubject.DeviceOffline, text, deviceId: id);
                 await tx.CommitAsync();
                 notifications.Announce(queued);
             });
@@ -160,27 +160,8 @@ public sealed class DeviceRegistry(
         await conn.ExecuteAsync("update devices set offline_since = null, offline_notified = false where id = @id", new { id }, tx);
         if (!was.Notified)
             return [];
-        var text = OfflineNotificationTexts.BackOnline(await OfflineSubjectAsync(conn, tx, id), clock.GetUtcNow() - AsUtc(was.OfflineSince)!.Value);
-        return await NotifyAdminsAsync(conn, tx, id, NotificationSubject.DeviceOnline, text);
-    }
-
-    private static Task<OfflineNotificationTexts.Subject> OfflineSubjectAsync(NpgsqlConnection conn, NpgsqlTransaction tx, string id) =>
-        conn.QuerySingleAsync<OfflineNotificationTexts.Subject>("""
-            select coalesce(d.friendly_name, d.announced_name, d.id) as Device, r.name as Room
-            from devices d left join rooms r on r.id = d.room_id
-            where d.id = @id
-            """, new { id }, tx);
-
-    // A Notification about a Device going offline or coming back goes to whoever is an Admin when it is sent.
-    private async Task<IReadOnlyList<Notification>> NotifyAdminsAsync(
-        NpgsqlConnection conn, NpgsqlTransaction tx, string id, NotificationSubject subject, string text)
-    {
-        var admins = await conn.QueryAsync<(Guid Id, string Name)>(
-            "select id, name from persons where is_admin order by lower(name), id", transaction: tx);
-        var queued = new List<Notification>();
-        foreach (var (personId, name) in admins)
-            queued.Add(await notifications.EnqueueAsync(conn, tx, personId, name, subject, text, deviceId: id));
-        return queued;
+        var text = OfflineNotificationTexts.BackOnline(await NotifiedDevice.QueryAsync(conn, tx, id), clock.GetUtcNow() - AsUtc(was.OfflineSince)!.Value);
+        return await notifications.EnqueueToAdminsAsync(conn, tx, NotificationSubject.DeviceOnline, text, deviceId: id);
     }
 
     public Task<PlaceResult> PlaceAsync(string id, Guid roomId) => OneChangeAtATimeAsync(id, async () =>
