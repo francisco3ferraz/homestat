@@ -40,6 +40,10 @@ A spec rewritten for a new view keeps every behaviour the old one checked, or th
 
 The SSE stream and REST agree. Whatever an event announces, the matching REST call shows, and an event fires only when what REST shows has changed. Flag events for things REST hides (such as an undiscovered Device), events for echoes that change nothing, and changes REST shows that no event announces.
 
+## Background work
+
+A rule that acts after time passes (the Offline Device notice, a Rollout passing) counts only time the backend was listening, as `PresenceMonitor` does. Flag one that could act on time that passed while the backend was down, and a change that a cancelled request could leave half-done.
+
 ## Secrets and defaults
 
 A credential that guards something reachable beyond this machine (the dashboard login, the broker, anything Tailscale exposes) comes from the environment with no working default in Compose, or the backend refuses that default outside Development. Flag a new credential that silently falls back to a value written in the repo.
@@ -50,4 +54,4 @@ The platform runs on one old Linux laptop, lid closed, with no desktop or browse
 
 ## Commits
 
-Each commit is one cohesive piece of related logic: a feature together with its tests, schema and wiring, small enough to review in one sitting. A pure module whose ticket stops short of wiring it in may land before the code that uses it. Flag both extremes: a whole ticket in one commit, and a stream of tiny commits (a one-line config tweak or a single review fix on its own) that belong with the logic they change.
+Each commit is one cohesive piece of related logic: a feature together with its tests, schema and wiring, small enough to review in one sitting. A pure module whose ticket stops short of wiring it in may land before the code that uses it. A change to the API's shape lands in one commit with the dashboard code its generated types break. Flag both extremes: a whole ticket in one commit, and a stream of tiny commits (a one-line config tweak or a single review fix on its own) that belong with the logic they change.
