@@ -13,6 +13,9 @@ public sealed class RolloutTests(Infrastructure infra)
     // The SHA-256 of FirmwareImage.Build("v1.2.0"), worked out with Python's hashlib from the same layout, apart from this code.
     private const string V120Sha256 = "64306a237bcb35e11689af49056d92209a4798668746dbef36c956a1070c450e";
 
+    // What the Test Device reports while it stays online.
+    private const string Temperature = """{"temperature":21}""";
+
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -85,9 +88,9 @@ public sealed class RolloutTests(Infrastructure infra)
         app.Clock.SetUtcNow(onRelease);
         await RebootIntoAsync(app, testDevice, "v1.2.0");
         await app.WaitForFirmwareReleaseAsync(release.Id, r => r.Rollout!.OnReleaseSince == onRelease);
-        await TalkUntilAsync(app, testDevice, onRelease + PassAfter - TimeSpan.FromSeconds(1));
+        await app.TalkUntilAsync(testDevice, Temperature, onRelease + PassAfter - TimeSpan.FromSeconds(1));
         Assert.Equal("rollout-in-progress", (await app.GetFirmwareReleaseAsync(release.Id)).State);
-        await TalkUntilAsync(app, testDevice, onRelease + PassAfter);
+        await app.TalkUntilAsync(testDevice, Temperature, onRelease + PassAfter);
 
         var passed = await app.WaitForFirmwareReleaseAsync(release.Id, r => r.State == "passed");
         Assert.Equal(release with { State = "passed", Current = true, Rollout = new RolloutView(testDevice.Id, Start, onRelease, onRelease + PassAfter) }, passed);
@@ -106,7 +109,7 @@ public sealed class RolloutTests(Infrastructure infra)
         await RebootIntoAsync(app, testDevice, "v1.2.0");
         await app.WaitForFirmwareReleaseAsync(release.Id, r => r.Rollout!.OnReleaseSince == firstOnRelease);
 
-        await TalkUntilAsync(app, testDevice, firstOnRelease.AddMinutes(6));
+        await app.TalkUntilAsync(testDevice, Temperature, firstOnRelease.AddMinutes(6));
         testDevice.Drop();
         await app.WaitForFirmwareReleaseAsync(release.Id, r => r.Rollout!.OnReleaseSince is null);
         var backOnRelease = firstOnRelease.AddMinutes(8);
@@ -114,9 +117,9 @@ public sealed class RolloutTests(Infrastructure infra)
         await testDevice.AnnounceAsync(Announce("v1.2.0"));
         await testDevice.StatusAsync("online");
         await app.WaitForFirmwareReleaseAsync(release.Id, r => r.Rollout!.OnReleaseSince == backOnRelease);
-        await TalkUntilAsync(app, testDevice, firstOnRelease + PassAfter);
+        await app.TalkUntilAsync(testDevice, Temperature, firstOnRelease + PassAfter);
         Assert.Equal("rollout-in-progress", (await app.GetFirmwareReleaseAsync(release.Id)).State);
-        await TalkUntilAsync(app, testDevice, backOnRelease + PassAfter);
+        await app.TalkUntilAsync(testDevice, Temperature, backOnRelease + PassAfter);
 
         var passed = await app.WaitForFirmwareReleaseAsync(release.Id, r => r.State == "passed");
         Assert.Equal(new RolloutView(testDevice.Id, Start, backOnRelease, backOnRelease + PassAfter), passed.Rollout);
@@ -134,7 +137,7 @@ public sealed class RolloutTests(Infrastructure infra)
         var onRelease = Start.AddMinutes(1);
         app.Clock.SetUtcNow(onRelease);
         await RebootIntoAsync(app, testDevice, "v1.2.0");
-        await TalkUntilAsync(app, testDevice, onRelease.AddMinutes(5));
+        await app.TalkUntilAsync(testDevice, Temperature, onRelease.AddMinutes(5));
 
         // Back after the pass would have been due.
         var backAt = onRelease + PassAfter + TimeSpan.FromMinutes(1);
@@ -142,7 +145,7 @@ public sealed class RolloutTests(Infrastructure infra)
 
         await restarted.WaitForFirmwareReleaseAsync(release.Id, r => r.Rollout!.OnReleaseSince == backAt);
         Assert.Equal("rollout-in-progress", (await restarted.GetFirmwareReleaseAsync(release.Id)).State);
-        await TalkUntilAsync(restarted, testDevice, backAt + PassAfter);
+        await restarted.TalkUntilAsync(testDevice, Temperature, backAt + PassAfter);
         var passed = await restarted.WaitForFirmwareReleaseAsync(release.Id, r => r.State == "passed");
         Assert.Equal(new RolloutView(testDevice.Id, Start, backAt, backAt + PassAfter), passed.Rollout);
     }
@@ -160,7 +163,7 @@ public sealed class RolloutTests(Infrastructure infra)
         var onRelease = Start.AddMinutes(1);
         app.Clock.SetUtcNow(onRelease);
         await RebootIntoAsync(app, testDevice, "v1.2.0");
-        await TalkUntilAsync(app, testDevice, onRelease + PassAfter);
+        await app.TalkUntilAsync(testDevice, Temperature, onRelease + PassAfter);
         await app.WaitForFirmwareReleaseAsync(release.Id, r => r.State == "passed");
 
         await events.WaitForAsync("firmware-release-changed", e => e.As<FirmwareReleaseView>().State == "passed");
@@ -308,19 +311,8 @@ public sealed class RolloutTests(Infrastructure infra)
         Assert.True(started.IsSuccessStatusCode, await started.Content.ReadAsStringAsync());
         await Eventually.Get(() => Task.FromResult(testDevice.UpdateCommands.Count > commands ? testDevice : null), "the update command");
         await RebootIntoAsync(app, testDevice, release.Version);
-        await TalkUntilAsync(app, testDevice, app.Clock.GetUtcNow() + PassAfter);
+        await app.TalkUntilAsync(testDevice, Temperature, app.Clock.GetUtcNow() + PassAfter);
         await app.WaitForFirmwareReleaseAsync(release.Id, r => r.State == "passed");
-    }
-
-    // Moves the clock on to the given time a minute at a time, the Device sending Readings at each step, as a real one
-    // does every 30 s: the backend takes a Device quiet for 2 minutes to be offline.
-    private static async Task TalkUntilAsync(HomestatApp app, FakeDevice device, DateTimeOffset until)
-    {
-        while (app.Clock.GetUtcNow() < until)
-        {
-            var next = app.Clock.GetUtcNow().AddMinutes(1);
-            await app.PublishReadingsAsync(device, next < until ? next : until, """{"temperature":21}""");
-        }
     }
 
     private static async Task AssertRefusedAsync(HttpResponseMessage response, HttpStatusCode status, string detail)

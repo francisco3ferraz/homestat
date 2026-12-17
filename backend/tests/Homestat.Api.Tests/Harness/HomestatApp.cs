@@ -167,6 +167,18 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
 
     public Task<HttpResponseMessage> ForgetDeviceAsync(string id) => Api.DeleteAsync($"/api/devices/{id}");
 
+    // The backend takes a Device quiet for 2 minutes to be offline, so a test that moves the clock further while a Device
+    // must stay online moves it with this, the Device sending Readings each minute as a real one does every 30 s.
+    /// <summary>Moves the clock on to <paramref name="until"/> a minute at a time, the Device publishing <paramref name="values"/> at each step.</summary>
+    public async Task TalkUntilAsync(FakeDevice device, string values, DateTimeOffset until)
+    {
+        while (Clock.GetUtcNow() < until)
+        {
+            var next = Clock.GetUtcNow().AddMinutes(1);
+            await PublishReadingsAsync(device, next < until ? next : until, values);
+        }
+    }
+
     // The backend stamps a Reading's receive time when it takes the message off the broker, not when the test publishes
     // it, so moving the clock again before the Reading is stored races. This waits on the latest Readings, which only
     // show a discovered Device's Readings that aren't held: to publish a held Reading, add a Metric that isn't held to
