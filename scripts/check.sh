@@ -112,7 +112,8 @@ if want backend && fresh backend; then
     } 2>&1 | tee "$log"
     if [ "$(cat TestResults/check-tests.exit)" != 0 ]; then
       echo "check: backend tests failed; full output in backend/$log. Failed:" >&2
-      grep '^failed ' "$log" >&2 || true
+      # Each failure with the lines after it, which hold its message, such as what a wait gave up on.
+      grep -A3 '^failed ' "$log" >&2 || true
       exit 1
     fi
   )

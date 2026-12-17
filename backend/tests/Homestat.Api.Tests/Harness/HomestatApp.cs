@@ -133,12 +133,15 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
     public async Task<DeviceView?> GetDeviceAsync(string id) =>
         (await GetDevicesAsync()).SingleOrDefault(d => d.Id == id);
 
-    public Task<DeviceView> WaitForDeviceAsync(string id, Func<DeviceView, bool>? until = null) =>
-        Eventually.Get(async () =>
+    public Task<DeviceView> WaitForDeviceAsync(string id, Func<DeviceView, bool>? until = null)
+    {
+        DeviceView? last = null;
+        return Eventually.Get(async () =>
         {
-            var device = await GetDeviceAsync(id);
+            var device = last = await GetDeviceAsync(id);
             return device is not null && (until is null || until(device)) ? device : null;
-        }, $"device {id}");
+        }, $"device {id}", () => $"{last} at {Clock.GetUtcNow():O}");
+    }
 
     public async Task<List<RoomView>> GetRoomsAsync() =>
         (await Api.GetFromJsonAsync<List<RoomView>>("/api/rooms"))!;
@@ -194,12 +197,16 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
     public async Task<List<ReadingView>> GetLatestReadingsAsync() =>
         (await Api.GetFromJsonAsync<List<ReadingView>>("/api/readings/latest"))!;
 
-    public Task<List<ReadingView>> WaitForLatestReadingsAsync(string deviceId, Func<List<ReadingView>, bool> until) =>
-        Eventually.Get(async () =>
-        {
-            var readings = (await GetLatestReadingsAsync()).Where(r => r.DeviceId == deviceId).ToList();
-            return until(readings) ? readings : null;
-        }, $"the latest Readings of device {deviceId}");
+    public Task<List<ReadingView>> WaitForLatestReadingsAsync(string deviceId, Func<List<ReadingView>, bool> until)
+    {
+        List<ReadingView> last = [];
+        return Eventually.Get(async () =>
+            {
+                var readings = last = (await GetLatestReadingsAsync()).Where(r => r.DeviceId == deviceId).ToList();
+                return until(readings) ? readings : null;
+            }, $"the latest Readings of device {deviceId}",
+            () => $"[{string.Join(", ", last.Select(r => $"{r.Metric} received {r.ReceivedAt:O}"))}] at {Clock.GetUtcNow():O}");
+    }
 
     public Task<HttpResponseMessage> GetHistoryResponseAsync(string deviceId, string metric, DateTimeOffset from, DateTimeOffset to) =>
         Api.GetAsync($"/api/readings/history?device={deviceId}&metric={metric}&from={Uri.EscapeDataString(from.ToString("O"))}&to={Uri.EscapeDataString(to.ToString("O"))}");
@@ -306,8 +313,12 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
 
     public async Task<FirmwareReleaseView> GetFirmwareReleaseAsync(Guid id) => (await GetFirmwareReleasesAsync()).Single(r => r.Id == id);
 
-    public Task<FirmwareReleaseView> WaitForFirmwareReleaseAsync(Guid id, Func<FirmwareReleaseView, bool> until) =>
-        Eventually.Get(async () => await GetFirmwareReleaseAsync(id) is var release && until(release) ? release : null, $"firmware release {id}");
+    public Task<FirmwareReleaseView> WaitForFirmwareReleaseAsync(Guid id, Func<FirmwareReleaseView, bool> until)
+    {
+        FirmwareReleaseView? last = null;
+        return Eventually.Get(async () => (last = await GetFirmwareReleaseAsync(id)) is var release && until(release) ? release : null,
+            $"firmware release {id}", () => $"{last} at {Clock.GetUtcNow():O}");
+    }
 
     public Task<HttpResponseMessage> StartRolloutAsync(Guid releaseId, string testDeviceId) =>
         Api.PostAsJsonAsync($"/api/firmware-releases/{releaseId}/rollout", new { testDeviceId });

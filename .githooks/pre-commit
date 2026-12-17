@@ -70,4 +70,12 @@ unset GIT_INDEX_FILE
 trap 'git -C "$root" worktree remove --force "$tree" >/dev/null 2>&1 || rm -rf "$tree"; rm -f "$patch"' EXIT
 git worktree add --quiet --detach "$tree" HEAD
 # Its node_modules is its own: TypeScript keeps build state there, which a shared one would mix up between the trees.
-(cd "$tree" && { [ ! -s "$patch" ] || git apply --index --binary "$patch"; } && scripts/check.sh $sections)
+if ! (cd "$tree" && { [ ! -s "$patch" ] || git apply --index --binary "$patch"; } && scripts/check.sh $sections); then
+  # The worktree is removed on exit, so the backend tests' full output is kept beside the real tree.
+  if [ -f "$tree/backend/TestResults/check-tests.log" ]; then
+    mkdir -p "$root/backend/TestResults"
+    cp "$tree/backend/TestResults/check-tests.log" "$root/backend/TestResults/pre-commit-tests.log"
+    echo "pre-commit: the staged snapshot's backend test output is in backend/TestResults/pre-commit-tests.log" >&2
+  fi
+  exit 1
+fi
