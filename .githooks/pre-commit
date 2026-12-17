@@ -43,8 +43,10 @@ if git diff --cached --name-only | grep -q '^backend/src/Homestat.Api/Storage/Mi
 fi
 
 if [ -n "$compose" ]; then
-  # Compose refuses to parse without the settings it requires, so it gets placeholders.
-  ADMIN_PASSWORD=x MQTT_DEVICE_PASSWORD=x MQTT_BACKEND_PASSWORD=x DEVICE_BACKEND_URL=x docker compose --profile simulator config -q
+  # Compose refuses to parse without the settings it requires (each ${NAME:?...}), so every one gets a placeholder.
+  required=$(grep -o '\${[A-Z_]*:?' compose.yaml | sed 's/^\${//; s/:?$/=x/' | sort -u)
+  # shellcheck disable=SC2086
+  env $required docker compose --profile simulator config -q
   sh -n scripts/e2e.sh
 fi
 

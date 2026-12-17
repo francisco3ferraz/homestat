@@ -94,6 +94,14 @@ if want backend && fresh backend; then
       echo "check: backend/src/Homestat.Api/openapi.json changed in the build; commit it with the change that caused it." >&2
       exit 1
     fi
+    # The event stream's summary is how a client learns its event types, so it names every one the backend sends.
+    undocumented=$(grep -o '= "[a-z-]*";' src/Homestat.Api/Live/LiveEventTypes.cs | tr -d '="; ' | while read -r type; do
+      grep -q "$type" src/Homestat.Api/openapi.json || echo "$type"
+    done)
+    if [ -n "$undocumented" ]; then
+      echo "check: the StreamEvents summary (Live/LiveEventEndpoints.cs) doesn't name these event types:" $undocumented >&2
+      exit 1
+    fi
     # The full output is kept, so a failure that a rerun doesn't repeat can still be named afterwards.
     mkdir -p TestResults
     log=TestResults/check-tests.log
