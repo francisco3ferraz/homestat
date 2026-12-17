@@ -8,6 +8,7 @@ public sealed class RolloutMonitor(Rollouts rollouts, TimeProvider clock, ILogge
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        await rollouts.RestartWaitAsync();
         using var timer = new PeriodicTimer(Every, clock);
         while (await timer.WaitForNextTickAsync(stoppingToken))
         {

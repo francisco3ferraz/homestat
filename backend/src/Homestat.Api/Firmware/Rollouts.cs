@@ -112,6 +112,28 @@ public sealed class Rollouts(NpgsqlDataSource db, FirmwareReleaseStore releases,
         }
     }
 
+    /// <summary>
+    /// Starts the Rollout in progress's wait again from now, when the backend starts: it heard nothing while it was down,
+    /// so it can't tell whether the Test Device dropped offline then.
+    /// </summary>
+    public async Task RestartWaitAsync()
+    {
+        await _changing.WaitAsync();
+        try
+        {
+            await using var conn = await db.OpenConnectionAsync();
+            var restarted = await conn.ExecuteScalarAsync<Guid?>(
+                "update rollouts set on_release_since = @now where passed_at is null and on_release_since < @now returning release_id",
+                new { now = clock.GetUtcNow() });
+            if (restarted is { } releaseId)
+                await releases.PublishChangedAsync(releaseId);
+        }
+        finally
+        {
+            _changing.Release();
+        }
+    }
+
     /// <summary>Passes the Rollout in progress once its Test Device has been online running the Release for the pass duration.</summary>
     public async Task PassDueAsync()
     {

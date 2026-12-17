@@ -31,18 +31,19 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
     private readonly string? _unset;
     private HttpClient? _downloads;
 
-    public FakeTimeProvider Clock { get; } = new(Start);
+    public FakeTimeProvider Clock { get; }
     public LogRecorder Logs { get; } = new();
     public FakeNotifier Notifier { get; } = new();
     /// <summary>A client logged in as the admin.</summary>
     public HttpClient Api { get; private set; } = null!;
 
-    private HomestatApp(Infrastructure infra, string connectionString, FakeCallMeBot? callMeBot = null, string? unset = null)
+    private HomestatApp(Infrastructure infra, string connectionString, FakeCallMeBot? callMeBot = null, string? unset = null, DateTimeOffset? at = null)
     {
         _infra = infra;
         _connectionString = connectionString;
         _callMeBot = callMeBot;
         _unset = unset;
+        Clock = new FakeTimeProvider(at ?? Start);
     }
 
     /// <param name="callMeBot">Send Notifications through the real CallMeBot adapter to this stand-in, instead of to <see cref="Notifier"/>.</param>
@@ -55,13 +56,14 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
     }
 
     // A new backend on the same database, as after a restart: the broker replays its retained messages to it.
-    // whileDown runs between stopping the old backend and starting the new one.
-    public async Task<HomestatApp> RestartAsync(Func<Task>? whileDown = null)
+    // whileDown runs between stopping the old backend and starting the new one, whose clock starts at `at`
+    // (by default HomestatApp.Start, like any new backend's).
+    public async Task<HomestatApp> RestartAsync(Func<Task>? whileDown = null, DateTimeOffset? at = null)
     {
         await DisposeAsync();
         if (whileDown is not null)
             await whileDown();
-        var app = new HomestatApp(_infra, _connectionString, _callMeBot);
+        var app = new HomestatApp(_infra, _connectionString, _callMeBot, at: at);
         await app.ConnectAsync();
         return app;
     }

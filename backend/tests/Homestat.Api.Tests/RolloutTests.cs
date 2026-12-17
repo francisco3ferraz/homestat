@@ -122,6 +122,31 @@ public sealed class RolloutTests(Infrastructure infra)
         Assert.Equal(new RolloutView(testDevice.Id, Start, backOnRelease, backOnRelease + PassAfter), passed.Rollout);
     }
 
+    // The backend can't know whether the Test Device dropped while it was down, so the wait starts again from when it is back.
+    [Fact]
+    public async Task A_restarted_backend_starts_the_wait_again_from_when_it_is_back()
+    {
+        var app = await HomestatApp.StartAsync(infra);
+        var release = await app.UploadedFirmwareReleaseAsync("v1.2.0");
+        await using var testDevice = await OnlineDeviceAsync(app, "v1.1.0");
+        (await app.StartRolloutAsync(release.Id, testDevice.Id)).EnsureSuccessStatusCode();
+        await testDevice.WaitForUpdateCommandAsync();
+        var onRelease = Start.AddMinutes(1);
+        app.Clock.SetUtcNow(onRelease);
+        await RebootIntoAsync(app, testDevice, "v1.2.0");
+        await TalkUntilAsync(app, testDevice, onRelease.AddMinutes(5));
+
+        // Back after the pass would have been due.
+        var backAt = onRelease + PassAfter + TimeSpan.FromMinutes(1);
+        await using var restarted = await app.RestartAsync(at: backAt);
+
+        await restarted.WaitForFirmwareReleaseAsync(release.Id, r => r.Rollout!.OnReleaseSince == backAt);
+        Assert.Equal("rollout-in-progress", (await restarted.GetFirmwareReleaseAsync(release.Id)).State);
+        await TalkUntilAsync(restarted, testDevice, backAt + PassAfter);
+        var passed = await restarted.WaitForFirmwareReleaseAsync(release.Id, r => r.State == "passed");
+        Assert.Equal(new RolloutView(testDevice.Id, Start, backAt, backAt + PassAfter), passed.Rollout);
+    }
+
     [Fact]
     public async Task A_rollouts_progress_goes_out_on_the_event_stream()
     {
