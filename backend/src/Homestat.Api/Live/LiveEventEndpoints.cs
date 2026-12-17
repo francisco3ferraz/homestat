@@ -36,7 +36,8 @@ public static class LiveEventEndpoints
                 metric-changed (Metric), metric-conflict-raised and metric-conflict-resolved (MetricConflict), alert-pending, alert-fired, alert-resolved and
                 alert-cancelled (Alert; a cancelled Alert leaves the Alert log), alert-rule-created and
                 alert-rule-changed (AlertRule), alert-rule-deleted ({ id }; also for a forgotten Device's Device Rules),
-                system-status-changed (SystemStatus, whenever any of its fields changes), resync.
+                system-status-changed (SystemStatus, whenever any of its fields changes), firmware-release-uploaded and
+                firmware-release-changed (FirmwareRelease; a change to its Rollout or to whether it is the Current Release), resync.
                 """)
             .Produces<string>(StatusCodes.Status200OK, "text/event-stream");
 

@@ -16,6 +16,9 @@ public sealed partial class MessageRouter(DeviceRegistry devices, MetricCatalog 
     {
         try
         {
+            // The backend's own update commands come back to it on the same subscription as everything Devices say.
+            if (topic.EndsWith("/ota", StringComparison.Ordinal))
+                return;
             var match = TopicPattern().Match(topic);
             if (!match.Success || !Enum.TryParse<MessageKind>(match.Groups["kind"].Value, ignoreCase: true, out var kind))
             {

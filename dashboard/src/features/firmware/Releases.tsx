@@ -1,17 +1,24 @@
-import type { FormEvent } from 'react'
-import type { FirmwareReleaseState } from '../../api/client'
-import { primaryButton } from '../../components/buttons'
+import { useState, type FormEvent } from 'react'
+import type { Device, FirmwareRelease, FirmwareReleaseState } from '../../api/client'
+import { button, primaryButton } from '../../components/buttons'
 import PageHeading from '../../components/PageHeading'
 import { useHomeData } from '../../home/context'
 import { formatTime } from '../../lib/time'
+import { deviceName } from '../devices/device'
+import RolloutDialog from './RolloutDialog'
 
 const states: Record<FirmwareReleaseState, string> = {
   'never-rolled-out': 'Never rolled out',
+  'rollout-in-progress': 'Rollout in progress',
+  passed: 'Passed',
 }
 
-/** Every Firmware Release, uploaded here from the firmware's build folder. */
+/** Every Firmware Release, uploaded here from the firmware's build folder, with how its latest Rollout went. */
 export default function Releases() {
-  const { releases, error, uploadRelease } = useHomeData()
+  const { releases, devices, error, uploadRelease } = useHomeData()
+  const [rollingOut, setRollingOut] = useState<FirmwareRelease>()
+  // Only one Rollout runs at a time.
+  const canStart = !releases?.some((r) => r.state === 'rollout-in-progress')
 
   async function upload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -39,7 +46,7 @@ export default function Releases() {
     <>
       <PageHeading
         title="Firmware"
-        note="Each upload is a Firmware Release: the firmware's build/homestat.bin, built from committed code. Its version is read from the build."
+        note="Each upload is a Firmware Release: the firmware's build/homestat.bin, built from committed code. Its version is read from the build. A Rollout tries it on one Test Device before it becomes the Current Release."
         action={uploadForm}
       />
       {releases === undefined ? (
@@ -57,19 +64,36 @@ export default function Releases() {
                     <th className="px-5 py-2 font-normal">Uploaded</th>
                     <th className="px-5 py-2 font-normal">SHA-256</th>
                     <th className="px-5 py-2 font-normal">State</th>
+                    <th className="px-5 py-2 font-normal">
+                      <span className="sr-only">Actions</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
                   {releases.map((release) => (
-                    <tr key={release.id} className="border-t border-line">
-                      <td className="px-5 py-2.5 font-medium">{release.version}</td>
+                    <tr key={release.id} className="border-t border-line align-top">
+                      <td className="px-5 py-2.5 font-medium whitespace-nowrap">
+                        {release.version}
+                        {release.current && (
+                          <span className="ml-2 rounded-full border border-ok/40 px-2 py-0.5 text-xs font-normal text-ok">Current</span>
+                        )}
+                      </td>
                       <td className="px-5 py-2.5 whitespace-nowrap text-muted tabular-nums">
                         <time dateTime={release.uploadedAt}>{formatTime(release.uploadedAt)}</time>
                       </td>
                       <td className="px-5 py-2.5 font-mono text-muted" title={release.sha256}>
                         {release.sha256.slice(0, 12)}…
                       </td>
-                      <td className="px-5 py-2.5">{states[release.state]}</td>
+                      <td className="min-w-64 px-5 py-2.5">
+                        {states[release.state]} <RolloutProgress release={release} devices={devices} />
+                      </td>
+                      <td className="px-5 py-2.5 text-right">
+                        {canStart && (
+                          <button type="button" onClick={() => setRollingOut(release)} className={`${button} whitespace-nowrap`}>
+                            Start Rollout
+                          </button>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -78,6 +102,20 @@ export default function Releases() {
           )}
         </section>
       )}
+      {rollingOut && <RolloutDialog release={rollingOut} onClose={() => setRollingOut(undefined)} />}
     </>
   )
+}
+
+/** How a Release's latest Rollout is going, after the word for its state: waiting for its Test Device, running on it since when, or passed. */
+function RolloutProgress({ release, devices }: { release: FirmwareRelease; devices?: Device[] }) {
+  const rollout = release.rollout
+  if (!rollout) return null
+  const device = devices?.find((d) => d.id === rollout.testDeviceId)
+  const name = device ? deviceName(device) : rollout.testDeviceId
+  let progress
+  if (rollout.passedAt) progress = `on ${name}, ${formatTime(rollout.passedAt)}`
+  else if (rollout.onReleaseSince) progress = `${name} has run ${release.version} since ${formatTime(rollout.onReleaseSince)}`
+  else progress = `waiting for ${name} to run it`
+  return <span className="block text-xs text-muted">{progress}</span>
 }

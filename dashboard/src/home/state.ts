@@ -173,7 +173,7 @@ export function applyChange(state: HomeState, change: HomeChange): HomeState {
     case 'status':
       return { ...state, status: change.status }
     case 'release':
-      // A Release is new only when just uploaded, so it is the newest.
+      // A Release not yet listed was just uploaded, so it is the newest.
       return { ...state, releases: upsert(state.releases, change.release, (r) => r.id === change.release.id, 'first') }
   }
 }

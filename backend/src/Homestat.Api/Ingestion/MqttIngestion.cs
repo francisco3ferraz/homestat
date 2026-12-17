@@ -1,4 +1,6 @@
 using System.Buffers;
+using System.Text.Json;
+using Homestat.Api.Firmware;
 using Homestat.Api.Status;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
@@ -111,6 +113,30 @@ public sealed class MqttIngestion(IOptions<MqttOptions> options, MessageRouter r
             return false;
         }
     }
+
+    /// <summary>Publishes an update command to a Device, at QoS 1 and not retained: a Device offline now never gets it.</summary>
+    /// <returns>False when the broker can't be reached.</returns>
+    public async Task<bool> SendUpdateCommandAsync(string deviceId, UpdateCommand command, CancellationToken cancellationToken)
+    {
+        if (_client is not { IsConnected: true } client)
+            return false;
+        var message = new MqttApplicationMessageBuilder()
+            .WithTopic($"homestat/devices/{deviceId}/ota")
+            .WithPayload(JsonSerializer.SerializeToUtf8Bytes(command, JsonOptions))
+            .WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce)
+            .Build();
+        try
+        {
+            return (await client.PublishAsync(message, cancellationToken)).IsSuccess;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            log.LogWarning(ex, "Couldn't send Device {DeviceId} an update command", deviceId);
+            return false;
+        }
+    }
+
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default) =>
         Task.FromResult(_subscribed

@@ -7,36 +7,70 @@ namespace Homestat.Api.Firmware;
 
 public sealed class FirmwareReleaseStore(NpgsqlDataSource db, LiveEvents events, TimeProvider clock)
 {
-    private const string Columns = "id, version, sha256, uploaded_at as uploadedAt";
+    public Task<IReadOnlyList<FirmwareRelease>> ListAsync() => QueryAsync(null);
 
-    public async Task<IReadOnlyList<FirmwareRelease>> ListAsync()
-    {
-        await using var conn = await db.OpenConnectionAsync();
-        var rows = await conn.QueryAsync<Row>($"select {Columns} from firmware_releases order by uploaded_at desc, id");
-        return rows.Select(r => r.ToRelease()).ToList();
-    }
+    public async Task<FirmwareRelease?> GetAsync(Guid id) => (await QueryAsync(id)).SingleOrDefault();
 
     /// <returns>The new Release, or null when one with that version is already uploaded.</returns>
     public async Task<FirmwareRelease?> UploadAsync(string version, byte[] image)
     {
-        await using var conn = await db.OpenConnectionAsync();
-        try
+        Guid id;
+        await using (var conn = await db.OpenConnectionAsync())
         {
-            var row = await conn.QuerySingleAsync<Row>(
-                $"insert into firmware_releases (version, sha256, image, uploaded_at) values (@version, @sha256, @image, @uploadedAt) returning {Columns}",
-                new { version, sha256 = Convert.ToHexStringLower(SHA256.HashData(image)), image, uploadedAt = clock.GetUtcNow() });
-            var release = row.ToRelease();
-            events.Publish(LiveEventTypes.FirmwareReleaseUploaded, release);
-            return release;
+            try
+            {
+                id = await conn.ExecuteScalarAsync<Guid>(
+                    "insert into firmware_releases (version, sha256, image, uploaded_at) values (@version, @sha256, @image, @uploadedAt) returning id",
+                    new { version, sha256 = Convert.ToHexStringLower(SHA256.HashData(image)), image, uploadedAt = clock.GetUtcNow() });
+            }
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
+            {
+                return null;
+            }
         }
-        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
-        {
-            return null;
-        }
+        var release = (await GetAsync(id))!;
+        events.Publish(LiveEventTypes.FirmwareReleaseUploaded, release);
+        return release;
     }
 
-    private sealed record Row(Guid Id, string Version, string Sha256, DateTime UploadedAt)
+    /// <summary>Tells the event stream about a change to a Release's Rollout or to whether it is the Current Release.</summary>
+    public async Task PublishChangedAsync(Guid id) => events.Publish(LiveEventTypes.FirmwareReleaseChanged, (await GetAsync(id))!);
+
+    /// <param name="id">Null for every Release.</param>
+    private async Task<IReadOnlyList<FirmwareRelease>> QueryAsync(Guid? id)
     {
-        public FirmwareRelease ToRelease() => new(Id, Version, Sha256, new DateTimeOffset(UploadedAt, TimeSpan.Zero), FirmwareReleaseState.NeverRolledOut);
+        await using var conn = await db.OpenConnectionAsync();
+        var rows = await conn.QueryAsync<Row>("""
+            select f.id, f.version, f.sha256, f.uploaded_at as UploadedAt,
+                r.test_device_id as TestDeviceId, r.started_at as StartedAt, r.on_release_since as OnReleaseSince, r.passed_at as PassedAt,
+                coalesce(f.id = current_release.release_id, false) as Current
+            from firmware_releases f
+            left join lateral (select * from rollouts where release_id = f.id order by id desc limit 1) r on true
+            left join (select release_id from rollouts where passed_at is not null order by passed_at desc, id desc limit 1) current_release on true
+            where @id is null or f.id = @id
+            order by f.uploaded_at desc, f.id
+            """, new { id });
+        return rows.Select(r => r.ToRelease()).ToList();
+    }
+
+    private sealed record Row(
+        Guid Id, string Version, string Sha256, DateTime UploadedAt,
+        string? TestDeviceId, DateTime? StartedAt, DateTime? OnReleaseSince, DateTime? PassedAt, bool Current)
+    {
+        public FirmwareRelease ToRelease()
+        {
+            var rollout = TestDeviceId is null ? null : new Rollout(TestDeviceId, Utc(StartedAt!.Value), Utc(OnReleaseSince), Utc(PassedAt));
+            var state = rollout switch
+            {
+                null => FirmwareReleaseState.NeverRolledOut,
+                { PassedAt: null } => FirmwareReleaseState.RolloutInProgress,
+                _ => FirmwareReleaseState.Passed,
+            };
+            return new FirmwareRelease(Id, Version, Sha256, Utc(UploadedAt), state, Current, rollout);
+        }
+
+        private static DateTimeOffset Utc(DateTime value) => new(DateTime.SpecifyKind(value, DateTimeKind.Utc));
+
+        private static DateTimeOffset? Utc(DateTime? value) => value is { } v ? Utc(v) : null;
     }
 }

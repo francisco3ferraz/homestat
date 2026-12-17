@@ -19,7 +19,7 @@ public sealed class FirmwareReleaseTests(Infrastructure infra)
         var release = (await response.Content.ReadFromJsonAsync<FirmwareReleaseView>(TestContext.Current.CancellationToken))!;
         // The SHA-256 was worked out with Python's hashlib from the same layout, apart from this code.
         Assert.Equal(
-            new FirmwareReleaseView(release.Id, "v1.2.0", "64306a237bcb35e11689af49056d92209a4798668746dbef36c956a1070c450e", HomestatApp.Start, "never-rolled-out"),
+            new FirmwareReleaseView(release.Id, "v1.2.0", "64306a237bcb35e11689af49056d92209a4798668746dbef36c956a1070c450e", HomestatApp.Start, "never-rolled-out", false, null),
             release);
         Assert.Equal([release], await app.GetFirmwareReleasesAsync());
     }

@@ -13,10 +13,11 @@ public sealed class AdminLoginTests(SharedApp shared) : IClassFixture<SharedApp>
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     // Every operation the API documents, so an endpoint added later is covered without a row of its own here. Logging
-    // in is open too, but answers 401 to a request without the credential, so logging out is the one that shows;
-    // anything else answering without a login was opened by mistake.
+    // in is open too, but answers 401 to a request without the credential, so logging out is the one that shows. A
+    // Device downloads a Firmware Release with no login, by the one-time token in its update command. Anything else
+    // answering without a login was opened by mistake.
     [Fact]
-    public async Task Only_logging_out_answers_without_logging_in()
+    public async Task Only_logging_out_and_downloading_a_release_answer_without_logging_in()
     {
         using var document = JsonDocument.Parse(await App.Api.GetStringAsync("/openapi/v1.json", Cancel));
         using var client = App.NewClient();
@@ -32,7 +33,7 @@ public sealed class AdminLoginTests(SharedApp shared) : IClassFixture<SharedApp>
                     open.Add($"{operation.Name.ToUpperInvariant()} {path.Name}");
             }
 
-        Assert.Equal(["POST /api/logout"], open);
+        Assert.Equal(["GET /api/firmware/download/{deviceId}/{token}", "POST /api/logout"], open.Order());
     }
 
     [Fact]

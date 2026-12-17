@@ -55,6 +55,12 @@ services:
       Admin__Password: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env (see .env.example)}
       # "callmebot" sends real WhatsApp; "console" only logs each message.
       Notifier__Channel: ${NOTIFIER_CHANNEL:-console}
+      # Update commands point Devices here to download a Firmware Release.
+      Firmware__DownloadBaseUrl: ${DEVICE_BACKEND_URL:?set DEVICE_BACKEND_URL in .env (see .env.example)}
+      # A Rollout passes once its Test Device has been online on the Release this long, and fails if it hasn't passed
+      # this long after its update command. scripts/e2e.sh shortens them.
+      Firmware__RolloutPassAfter: ${ROLLOUT_PASS_AFTER:-00:10:00}
+      Firmware__RolloutFailAfter: ${ROLLOUT_FAIL_AFTER:-00:20:00}
     ports:
       - "${HOMESTAT_PORT:-8080}:8080"
     depends_on:

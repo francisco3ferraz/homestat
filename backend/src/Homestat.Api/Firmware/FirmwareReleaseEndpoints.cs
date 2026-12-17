@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using Homestat.Api.Ingestion;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 
@@ -32,8 +34,43 @@ public static class FirmwareReleaseEndpoints
             .WithName("UploadFirmwareRelease")
             .WithSummary("Uploads a firmware build, the raw .bin, as a Firmware Release. Its version is read from the build itself; a version built from uncommitted changes (ending in -dirty) or already uploaded is refused.");
 
+        releases.MapPost("/{id:guid}/rollout", async Task<Results<Ok<FirmwareRelease>, NotFound, ValidationProblem, Conflict<ProblemDetails>, ProblemHttpResult>> (
+                Guid id, StartRolloutRequest request, Rollouts rollouts, [FromServices] MqttIngestion mqtt, CancellationToken cancellationToken) =>
+                await rollouts.StartAsync(id, request.TestDeviceId, (deviceId, command) => mqtt.SendUpdateCommandAsync(deviceId, command, cancellationToken)) switch
+                {
+                    Rollouts.StartResult.Started started => TypedResults.Ok(started.Release),
+                    Rollouts.StartResult.NoSuchRelease => TypedResults.NotFound(),
+                    Rollouts.StartResult.NoSuchDevice => TypedResults.ValidationProblem(
+                        new Dictionary<string, string[]> { ["testDeviceId"] = ["There is no such Device."] }),
+                    Rollouts.StartResult.Refused refused => TypedResults.Conflict(new ProblemDetails { Detail = refused.Reason }),
+                    Rollouts.StartResult.BrokerUnreachable => TypedResults.Problem(
+                        "Can't reach the MQTT broker to send the update command; try again.", statusCode: StatusCodes.Status503ServiceUnavailable),
+                    var other => throw new UnreachableException($"Unhandled {other}"),
+                })
+            .WithName("StartRollout")
+            .WithSummary("""
+                Starts a Rollout of the Release on one Test Device, sending it the update command. Refused while another
+                Rollout is in progress, and for a Test Device that is offline or reports no Firmware Release. It passes once
+                the Test Device has been online running the Release for the pass duration, and the Release becomes the Current Release.
+                """);
+
+        // Devices have no login: the one-time token in the update command is what lets one download.
+        app.MapGet("/api/firmware/download/{deviceId}/{token}", async Task<Results<FileContentHttpResult, NotFound>> (string deviceId, string token, Rollouts rollouts) =>
+                await rollouts.DownloadAsync(deviceId, token) is { } image
+                    ? TypedResults.File(image, "application/octet-stream")
+                    : TypedResults.NotFound())
+            .AllowAnonymous()
+            .WithTags("Firmware")
+            .WithName("DownloadFirmwareRelease")
+            .WithSummary("""
+                Downloads the Firmware Release an update command sent this Device, with no login. The token works once,
+                for that Device only, until 10 minutes after the command; otherwise 404.
+                """);
+
         return app;
     }
 
     private static BadRequest<ProblemDetails> Refused(string detail) => TypedResults.BadRequest(new ProblemDetails { Detail = detail });
 }
+
+public sealed record StartRolloutRequest(string TestDeviceId);

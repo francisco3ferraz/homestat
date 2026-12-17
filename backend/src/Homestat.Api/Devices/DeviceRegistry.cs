@@ -2,13 +2,15 @@ using System.Collections.Concurrent;
 using Dapper;
 using Homestat.Api.Alerts;
 using Homestat.Api.Contract;
+using Homestat.Api.Firmware;
 using Homestat.Api.Live;
 using Homestat.Api.Notifications;
 using Npgsql;
 
 namespace Homestat.Api.Devices;
 
-public sealed class DeviceRegistry(NpgsqlDataSource db, LiveEvents events, AlertService alerts, NotificationQueue notifications, TimeProvider clock)
+public sealed class DeviceRegistry(
+    NpgsqlDataSource db, LiveEvents events, AlertService alerts, NotificationQueue notifications, Rollouts rollouts, TimeProvider clock)
 {
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _changing = new();
 
@@ -291,11 +293,14 @@ public sealed class DeviceRegistry(NpgsqlDataSource db, LiveEvents events, Alert
             return true;
         });
 
-    // Every change to a discovered Device goes out on the event stream with the Device as it now is.
+    // Every change to a discovered Device goes out on the event stream with the Device as it now is, and to the
+    // Rollout in progress, in case it is the Test Device.
     private async Task PublishAsync(string type, string id)
     {
-        if ((await QueryAsync(id)).SingleOrDefault() is { } device)
-            events.Publish(type, device);
+        if ((await QueryAsync(id)).SingleOrDefault() is not { } device)
+            return;
+        events.Publish(type, device);
+        await rollouts.DeviceChangedAsync(device);
     }
 
     /// <param name="id">Null for every Device.</param>

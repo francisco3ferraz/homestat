@@ -70,7 +70,8 @@ public sealed class Infrastructure : IAsyncLifetime
     public async ValueTask InitializeAsync() =>
         await Task.WhenAll(_ownsDatabase ? _postgres.StartAsync() : Task.CompletedTask, _mosquitto.StartAsync());
 
-    public FakeDevice Device(string? id = null) => new(id ?? FakeDevice.NewId(), MqttHost, MqttPort, DevicePassword);
+    /// <param name="downloads">Reaches the backend under test, for a Device that downloads its update commands' URLs.</param>
+    public FakeDevice Device(string? id = null, HttpClient? downloads = null) => new(id ?? FakeDevice.NewId(), MqttHost, MqttPort, DevicePassword, downloads);
 
     public async Task<string> CreateDatabaseAsync()
     {

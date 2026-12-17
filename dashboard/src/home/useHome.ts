@@ -181,10 +181,12 @@ export function useHome(onLoggedOut: () => void) {
       receive({ type: 'status', status })
     })
     source.addEventListener('alert-rule-deleted', (event) => receive({ type: 'rule-deleted', id: JSON.parse(event.data).id }))
-    source.addEventListener('firmware-release-uploaded', (event) => {
-      const release: FirmwareRelease = JSON.parse(event.data)
-      receive({ type: 'release', release })
-    })
+    for (const type of ['firmware-release-uploaded', 'firmware-release-changed']) {
+      source.addEventListener(type, (event) => {
+        const release: FirmwareRelease = JSON.parse(event.data)
+        receive({ type: 'release', release })
+      })
+    }
     source.onopen = () => {
       setLive(true)
       // Readings missed while reconnecting are replayed all at once; counting afresh lets them age out of the minute
@@ -300,6 +302,8 @@ export function useHome(onLoggedOut: () => void) {
         }),
         'upload the Firmware Release',
       ),
+    startRollout: (id: string, testDeviceId: string) =>
+      act(api.POST('/api/firmware-releases/{id}/rollout', { params: { path: { id } }, body: { testDeviceId } }), 'start the Rollout'),
   }
 }
 

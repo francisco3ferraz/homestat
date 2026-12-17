@@ -19,9 +19,17 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
     public const string AdminUsername = "admin";
     public const string AdminPassword = "test-admin-password";
 
+    /// <summary>The backend's address as Devices see it, which update commands point them at.</summary>
+    public const string DownloadBaseUrl = "http://homestat.test:8080";
+
+    public static readonly TimeSpan RolloutPassAfter = TimeSpan.FromMinutes(10);
+    public static readonly TimeSpan RolloutFailAfter = TimeSpan.FromMinutes(20);
+
     private readonly Infrastructure _infra;
     private readonly string _connectionString;
     private readonly FakeCallMeBot? _callMeBot;
+    private readonly string? _unset;
+    private HttpClient? _downloads;
 
     public FakeTimeProvider Clock { get; } = new(Start);
     public LogRecorder Logs { get; } = new();
@@ -29,17 +37,19 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
     /// <summary>A client logged in as the admin.</summary>
     public HttpClient Api { get; private set; } = null!;
 
-    private HomestatApp(Infrastructure infra, string connectionString, FakeCallMeBot? callMeBot = null)
+    private HomestatApp(Infrastructure infra, string connectionString, FakeCallMeBot? callMeBot = null, string? unset = null)
     {
         _infra = infra;
         _connectionString = connectionString;
         _callMeBot = callMeBot;
+        _unset = unset;
     }
 
     /// <param name="callMeBot">Send Notifications through the real CallMeBot adapter to this stand-in, instead of to <see cref="Notifier"/>.</param>
-    public static async Task<HomestatApp> StartAsync(Infrastructure infra, FakeCallMeBot? callMeBot = null)
+    /// <param name="unset">A setting the backend is started without, such as "Firmware:DownloadBaseUrl".</param>
+    public static async Task<HomestatApp> StartAsync(Infrastructure infra, FakeCallMeBot? callMeBot = null, string? unset = null)
     {
-        var app = new HomestatApp(infra, await infra.CreateDatabaseAsync(), callMeBot);
+        var app = new HomestatApp(infra, await infra.CreateDatabaseAsync(), callMeBot, unset);
         await app.ConnectAsync();
         return app;
     }
@@ -69,6 +79,11 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
             builder.UseSetting("Notifier:Channel", "callmebot");
         // A test never reaches the real CallMeBot: without a stand-in, the CallMeBot channel gets a port nothing listens on.
         builder.UseSetting("Notifier:CallMeBotUrl", _callMeBot?.Url ?? "http://127.0.0.1:9/whatsapp.php");
+        builder.UseSetting("Firmware:DownloadBaseUrl", DownloadBaseUrl);
+        builder.UseSetting("Firmware:RolloutPassAfter", RolloutPassAfter.ToString());
+        builder.UseSetting("Firmware:RolloutFailAfter", RolloutFailAfter.ToString());
+        if (_unset is not null)
+            builder.UseSetting(_unset, null);
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<TimeProvider>(Clock);
@@ -92,8 +107,9 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
         (await LogInAsync(Api)).EnsureSuccessStatusCode();
     }
 
-    // Pass an ID to reconnect as a Device seen before, as a rebooted Device does.
-    public FakeDevice Device(string? id = null) => _infra.Device(id);
+    // Pass an ID to reconnect as a Device seen before, as a rebooted Device does. It downloads from this backend
+    // without logging in, as a Device does: the test server answers whatever host an update command's URL names.
+    public FakeDevice Device(string? id = null) => _infra.Device(id, _downloads ??= CreateClient());
 
     // The Metric Catalog defines a new Metric just after the Device is discovered, so this waits for both: a test can make
     // rules on the Metrics, or announce them differently from another Device, as soon as it returns.
@@ -267,6 +283,21 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
     public async Task<List<FirmwareReleaseView>> GetFirmwareReleasesAsync() =>
         (await Api.GetFromJsonAsync<List<FirmwareReleaseView>>("/api/firmware-releases"))!;
 
+    public async Task<FirmwareReleaseView> UploadedFirmwareReleaseAsync(string version)
+    {
+        var response = await UploadFirmwareReleaseAsync(FirmwareImage.Build(version));
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<FirmwareReleaseView>())!;
+    }
+
+    public async Task<FirmwareReleaseView> GetFirmwareReleaseAsync(Guid id) => (await GetFirmwareReleasesAsync()).Single(r => r.Id == id);
+
+    public Task<FirmwareReleaseView> WaitForFirmwareReleaseAsync(Guid id, Func<FirmwareReleaseView, bool> until) =>
+        Eventually.Get(async () => await GetFirmwareReleaseAsync(id) is var release && until(release) ? release : null, $"firmware release {id}");
+
+    public Task<HttpResponseMessage> StartRolloutAsync(Guid releaseId, string testDeviceId) =>
+        Api.PostAsJsonAsync($"/api/firmware-releases/{releaseId}/rollout", new { testDeviceId });
+
     public Task<EventStream> OpenEventsAsync(string? lastEventId = null) => EventStream.OpenAsync(Api, lastEventId);
 
     private Task WaitUntilHealthyAsync() =>
@@ -279,6 +310,7 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
     public override async ValueTask DisposeAsync()
     {
         Api.Dispose();
+        _downloads?.Dispose();
         await base.DisposeAsync();
     }
 }
@@ -319,7 +351,9 @@ public record NotificationQueueView(int Queued, int Retrying, int FailedLast24Ho
 
 public record BackendView(string Version, DateTimeOffset StartedAt);
 
-public record FirmwareReleaseView(Guid Id, string Version, string Sha256, DateTimeOffset UploadedAt, string State);
+public record FirmwareReleaseView(Guid Id, string Version, string Sha256, DateTimeOffset UploadedAt, string State, bool Current, RolloutView? Rollout);
+
+public record RolloutView(string TestDeviceId, DateTimeOffset StartedAt, DateTimeOffset? OnReleaseSince, DateTimeOffset? PassedAt);
 
 public record ProblemView(string Detail);
 
