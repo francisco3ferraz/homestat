@@ -22,6 +22,7 @@ function crumbsFor(pathname: string, home: Pick<Home, 'devices' | 'alerts' | 'me
     const alert = home.alerts?.find((a) => a.id === id)
     return [{ label: 'Alerts', to: '/alerts' }, { label: alert ? describeRule(alert, home.metrics) : 'Alert' }]
   }
+  if (section === 'firmware' && id === undefined) return [{ label: 'Firmware' }]
   const settingsPage = settingsPages.find((p) => p.path === id)
   if (rest.length === 0 && section === 'settings' && settingsPage) {
     return [{ label: 'Settings', to: settingsHome }, { label: settingsPage.title }]

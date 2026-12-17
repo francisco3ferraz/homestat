@@ -10,6 +10,7 @@ test('The Admin uploads a firmware build, sees it listed newest first, and sees 
   await page.goto('/')
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Firmware' }).click()
   await expect(page).toHaveURL(/\/firmware$/)
+  await expect(page.getByRole('navigation', { name: 'Breadcrumbs' })).toHaveText('Firmware')
 
   await uploadRelease(page, version)
 
