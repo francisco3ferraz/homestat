@@ -11,6 +11,7 @@ const states: Record<FirmwareReleaseState, string> = {
   'never-rolled-out': 'Never rolled out',
   'rollout-in-progress': 'Rollout in progress',
   passed: 'Passed',
+  failed: 'Failed',
 }
 
 /** Every Firmware Release, uploaded here from the firmware's build folder, with how its latest Rollout went. */
@@ -85,10 +86,12 @@ export default function Releases() {
                         {release.sha256.slice(0, 12)}…
                       </td>
                       <td className="min-w-64 px-5 py-2.5">
-                        {states[release.state]} <RolloutProgress release={release} devices={devices} />
+                        <span className={release.state === 'failed' ? 'font-medium text-fire' : undefined}>{states[release.state]}</span>{' '}
+                        <RolloutProgress release={release} devices={devices} />
                       </td>
                       <td className="px-5 py-2.5 text-right">
-                        {canStart && (
+                        {/* A Release whose Rollout failed is known to be bad; a fixed build is a new upload. */}
+                        {canStart && release.state !== 'failed' && (
                           <button type="button" onClick={() => setRollingOut(release)} className={`${button} whitespace-nowrap`}>
                             Start Rollout
                           </button>
@@ -107,14 +110,21 @@ export default function Releases() {
   )
 }
 
-/** How a Release's latest Rollout is going, after the word for its state: waiting for its Test Device, running on it since when, or passed. */
+/**
+ * How a Release's latest Rollout is going, after the word for its state: waiting for its Test Device, running on it
+ * since when, passed, or failed and why.
+ */
 function RolloutProgress({ release, devices }: { release: FirmwareRelease; devices?: Device[] }) {
   const rollout = release.rollout
   if (!rollout) return null
   const device = devices?.find((d) => d.id === rollout.testDeviceId)
   const name = device ? deviceName(device) : rollout.testDeviceId
   let progress
-  if (rollout.passedAt) progress = `on ${name}, ${formatTime(rollout.passedAt)}`
+  if (rollout.failedAt)
+    progress = rollout.wentBackTo
+      ? `${name} went back to ${rollout.wentBackTo}, ${formatTime(rollout.failedAt)}`
+      : `it didn't pass in time on ${name}, ${formatTime(rollout.failedAt)}`
+  else if (rollout.passedAt) progress = `on ${name}, ${formatTime(rollout.passedAt)}`
   else if (rollout.onReleaseSince) progress = `${name} has run ${release.version} since ${formatTime(rollout.onReleaseSince)}`
   else progress = `waiting for ${name} to run it`
   return <span className="block text-xs text-muted">{progress}</span>

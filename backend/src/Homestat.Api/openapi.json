@@ -1362,7 +1362,7 @@
         "tags": [
           "Firmware"
         ],
-        "summary": "Starts a Rollout of the Release on one Test Device, sending it the update command. Refused while another\nRollout is in progress, and for a Test Device that is offline or reports no Firmware Release. It passes once\nthe Test Device has been online running the Release for the pass duration, and the Release becomes the Current Release.",
+        "summary": "Starts a Rollout of the Release on one Test Device, sending it the update command. Refused while another\nRollout is in progress, for a Release whose Rollout failed, and for a Test Device that is offline or reports\nno Firmware Release. It passes once the Test Device has been online running the Release for the pass\nduration, and the Release becomes the Current Release. It fails, and every Admin gets a rollout-failed\nNotification, when the Test Device comes back on another version, or when it hasn't passed by the fail\nduration after the command.",
         "operationId": "StartRollout",
         "parameters": [
           {
@@ -1782,7 +1782,8 @@
         "enum": [
           "never-rolled-out",
           "rollout-in-progress",
-          "passed"
+          "passed",
+          "failed"
         ]
       },
       "HistoryResolution": {
@@ -2086,7 +2087,8 @@
           "alert-resolved",
           "alert-reminder",
           "device-offline",
-          "device-online"
+          "device-online",
+          "rollout-failed"
         ]
       },
       "Person": {
@@ -2329,7 +2331,9 @@
           "testDeviceId",
           "startedAt",
           "onReleaseSince",
-          "passedAt"
+          "passedAt",
+          "failedAt",
+          "wentBackTo"
         ],
         "type": "object",
         "properties": {
@@ -2353,6 +2357,19 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "failedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "wentBackTo": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

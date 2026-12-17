@@ -50,6 +50,10 @@ public sealed class DeviceRegistry(
             })), tx);
         await tx.CommitAsync();
         await PublishAsync(wasDiscovered ? LiveEventTypes.DeviceChanged : LiveEventTypes.DeviceDiscovered, id);
+        // The broker's replay of a retained announce may date from before an update command, so it can't show the Device
+        // went back. A Device that goes back while the backend is down therefore fails its Rollout only when time runs out.
+        if (seenAt is { } announcedAt)
+            await rollouts.AnnouncedAsync(id, announce.Firmware, announcedAt);
     });
 
     public Task RecordStatusAsync(string id, bool online, DateTimeOffset? seenAt) => OneChangeAtATimeAsync(id, async () =>

@@ -378,7 +378,9 @@ public record BackendView(string Version, DateTimeOffset StartedAt);
 
 public record FirmwareReleaseView(Guid Id, string Version, string Sha256, DateTimeOffset UploadedAt, string State, bool Current, RolloutView? Rollout);
 
-public record RolloutView(string TestDeviceId, DateTimeOffset StartedAt, DateTimeOffset? OnReleaseSince, DateTimeOffset? PassedAt);
+public record RolloutView(
+    string TestDeviceId, DateTimeOffset StartedAt, DateTimeOffset? OnReleaseSince, DateTimeOffset? PassedAt,
+    DateTimeOffset? FailedAt = null, string? WentBackTo = null);
 
 public record ProblemView(string Detail);
 

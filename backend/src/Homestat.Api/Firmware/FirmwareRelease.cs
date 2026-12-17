@@ -12,7 +12,10 @@ public sealed record FirmwareRelease(
 /// Since when the Test Device has been online running the Release; null while it isn't, which is waiting for the Test
 /// Device. The Rollout passes once this has lasted the pass duration.
 /// </param>
-public sealed record Rollout(string TestDeviceId, DateTimeOffset StartedAt, DateTimeOffset? OnReleaseSince, DateTimeOffset? PassedAt);
+/// <param name="FailedAt">When it failed: its Test Device came back on another version, or it hadn't passed by the fail duration.</param>
+/// <param name="WentBackTo">The version its Test Device came back on, when that failed it; null when it failed for not passing in time.</param>
+public sealed record Rollout(
+    string TestDeviceId, DateTimeOffset StartedAt, DateTimeOffset? OnReleaseSince, DateTimeOffset? PassedAt, DateTimeOffset? FailedAt, string? WentBackTo);
 
 [JsonConverter(typeof(JsonStringEnumConverter<FirmwareReleaseState>))]
 public enum FirmwareReleaseState
@@ -21,4 +24,6 @@ public enum FirmwareReleaseState
     [JsonStringEnumMemberName("rollout-in-progress")] RolloutInProgress,
     /// <summary>Its latest Rollout passed.</summary>
     [JsonStringEnumMemberName("passed")] Passed,
+    /// <summary>Its Rollout failed, so it can never be rolled out again.</summary>
+    [JsonStringEnumMemberName("failed")] Failed,
 }

@@ -43,6 +43,7 @@ public sealed class FirmwareReleaseStore(NpgsqlDataSource db, LiveEvents events,
         var rows = await conn.QueryAsync<Row>("""
             select f.id, f.version, f.sha256, f.uploaded_at as UploadedAt,
                 r.test_device_id as TestDeviceId, r.started_at as StartedAt, r.on_release_since as OnReleaseSince, r.passed_at as PassedAt,
+                r.failed_at as FailedAt, r.went_back_to as WentBackTo,
                 coalesce(f.id = current_release.release_id, false) as Current
             from firmware_releases f
             left join lateral (select * from rollouts where release_id = f.id order by id desc limit 1) r on true
@@ -55,14 +56,17 @@ public sealed class FirmwareReleaseStore(NpgsqlDataSource db, LiveEvents events,
 
     private sealed record Row(
         Guid Id, string Version, string Sha256, DateTime UploadedAt,
-        string? TestDeviceId, DateTime? StartedAt, DateTime? OnReleaseSince, DateTime? PassedAt, bool Current)
+        string? TestDeviceId, DateTime? StartedAt, DateTime? OnReleaseSince, DateTime? PassedAt, DateTime? FailedAt, string? WentBackTo, bool Current)
     {
         public FirmwareRelease ToRelease()
         {
-            var rollout = TestDeviceId is null ? null : new Rollout(TestDeviceId, Utc(StartedAt!.Value), Utc(OnReleaseSince), Utc(PassedAt));
+            var rollout = TestDeviceId is null
+                ? null
+                : new Rollout(TestDeviceId, Utc(StartedAt!.Value), Utc(OnReleaseSince), Utc(PassedAt), Utc(FailedAt), WentBackTo);
             var state = rollout switch
             {
                 null => FirmwareReleaseState.NeverRolledOut,
+                { FailedAt: not null } => FirmwareReleaseState.Failed,
                 { PassedAt: null } => FirmwareReleaseState.RolloutInProgress,
                 _ => FirmwareReleaseState.Passed,
             };

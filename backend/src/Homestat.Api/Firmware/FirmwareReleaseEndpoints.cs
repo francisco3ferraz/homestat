@@ -50,8 +50,11 @@ public static class FirmwareReleaseEndpoints
             .WithName("StartRollout")
             .WithSummary("""
                 Starts a Rollout of the Release on one Test Device, sending it the update command. Refused while another
-                Rollout is in progress, and for a Test Device that is offline or reports no Firmware Release. It passes once
-                the Test Device has been online running the Release for the pass duration, and the Release becomes the Current Release.
+                Rollout is in progress, for a Release whose Rollout failed, and for a Test Device that is offline or reports
+                no Firmware Release. It passes once the Test Device has been online running the Release for the pass
+                duration, and the Release becomes the Current Release. It fails, and every Admin gets a rollout-failed
+                Notification, when the Test Device comes back on another version, or when it hasn't passed by the fail
+                duration after the command.
                 """);
 
         // Devices have no login: the one-time token in the update command is what lets one download.

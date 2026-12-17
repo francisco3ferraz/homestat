@@ -195,6 +195,155 @@ public sealed class RolloutTests(Infrastructure infra)
         Assert.Equal(releases[1], noLongerCurrent.As<FirmwareReleaseView>());
     }
 
+    // Firmware that fails its health check first boots the Release and announces it; a simulated Device told to roll
+    // back comes straight back on its old version.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_test_device_that_comes_back_on_another_version_after_the_command_fails_the_rollout_at_once(bool ranTheReleaseFirst)
+    {
+        await using var app = await HomestatApp.StartAsync(infra);
+        var household = await HouseholdAsync(app);
+        var release = await app.UploadedFirmwareReleaseAsync("v1.2.0");
+        await using var testDevice = await OnlineDeviceAsync(app, "v1.1.0");
+        (await app.PlaceDeviceAsync(testDevice.Id, household.Room.Id)).EnsureSuccessStatusCode();
+        (await app.StartRolloutAsync(release.Id, testDevice.Id)).EnsureSuccessStatusCode();
+        await testDevice.WaitForUpdateCommandAsync();
+        if (ranTheReleaseFirst)
+        {
+            app.Clock.SetUtcNow(Start.AddMinutes(1));
+            await RebootIntoAsync(app, testDevice, release);
+            await app.TalkUntilAsync(testDevice, Temperature, Start.AddMinutes(4));
+        }
+        await using var events = await app.OpenEventsAsync();
+
+        var wentBack = Start.AddMinutes(5);
+        app.Clock.SetUtcNow(wentBack);
+        testDevice.Drop();
+        await app.WaitForDeviceAsync(testDevice.Id, d => !d.Online);
+        await testDevice.AnnounceAsync(Announce("v1.1.0"));
+
+        var failed = await app.WaitForFirmwareReleaseAsync(release.Id, r => r.State == "failed");
+        Assert.Equal(release with { State = "failed", Rollout = new RolloutView(testDevice.Id, Start, null, null, wentBack, "v1.1.0") }, failed);
+        var announced = await events.WaitForAsync("firmware-release-changed", e => e.As<FirmwareReleaseView>().State == "failed");
+        Assert.Equal(failed, announced.As<FirmwareReleaseView>());
+        var told = await RolloutFailedNotificationsAsync(app, 1);
+        Assert.Equal(
+            [(household.Admin.Id, "Homestat: the Rollout of Firmware Release v1.2.0 failed: its Test Device, Bedside in Parents' room, went back to v1.1.0.")],
+            told.Select(n => (n.PersonId!.Value, n.Text)));
+    }
+
+    // It fails at the same moment whether the Test Device never runs the Release or runs it too late to pass in time.
+    [Theory]
+    [InlineData(null)]
+    [InlineData(15)]
+    public async Task A_rollout_that_has_not_passed_by_the_fail_duration_after_the_command_fails_exactly_then(int? onReleaseAfterMinutes)
+    {
+        await using var app = await HomestatApp.StartAsync(infra);
+        var household = await HouseholdAsync(app);
+        var release = await app.UploadedFirmwareReleaseAsync("v1.2.0");
+        await using var testDevice = await OnlineDeviceAsync(app, "v1.1.0");
+        (await app.StartRolloutAsync(release.Id, testDevice.Id)).EnsureSuccessStatusCode();
+        await testDevice.WaitForUpdateCommandAsync();
+        DateTimeOffset? onRelease = onReleaseAfterMinutes is { } minutes ? Start.AddMinutes(minutes) : null;
+        if (onRelease is { } since)
+        {
+            await app.TalkUntilAsync(testDevice, Temperature, since);
+            await RebootIntoAsync(app, testDevice, release);
+        }
+
+        var failAt = Start + HomestatApp.RolloutFailAfter;
+        await app.TalkUntilAsync(testDevice, Temperature, failAt - TimeSpan.FromSeconds(1));
+        Assert.Equal("rollout-in-progress", (await app.GetFirmwareReleaseAsync(release.Id)).State);
+        await app.TalkUntilAsync(testDevice, Temperature, failAt);
+
+        var failed = await app.WaitForFirmwareReleaseAsync(release.Id, r => r.State == "failed");
+        Assert.Equal(release with { State = "failed", Rollout = new RolloutView(testDevice.Id, Start, onRelease, null, failAt) }, failed);
+        var told = await RolloutFailedNotificationsAsync(app, 1);
+        Assert.Equal(
+            [(household.Admin.Id, "Homestat: the Rollout of Firmware Release v1.2.0 failed: it didn't pass within 20 min on its Test Device, the Unassigned Device Bedside.")],
+            told.Select(n => (n.PersonId!.Value, n.Text)));
+    }
+
+    // The backend heard nothing while it was down, so the Test Device gets the whole fail duration from when it is back.
+    [Fact]
+    public async Task A_restarted_backend_counts_the_fail_duration_from_when_it_is_back()
+    {
+        var app = await HomestatApp.StartAsync(infra);
+        var release = await app.UploadedFirmwareReleaseAsync("v1.2.0");
+        await using var testDevice = await OnlineDeviceAsync(app, "v1.1.0");
+        (await app.StartRolloutAsync(release.Id, testDevice.Id)).EnsureSuccessStatusCode();
+        await testDevice.WaitForUpdateCommandAsync();
+
+        var backAt = Start + HomestatApp.RolloutFailAfter + TimeSpan.FromMinutes(5);
+        await using var restarted = await app.RestartAsync(at: backAt);
+
+        await restarted.TalkUntilAsync(testDevice, Temperature, backAt + HomestatApp.RolloutFailAfter - TimeSpan.FromSeconds(1));
+        Assert.Equal("rollout-in-progress", (await restarted.GetFirmwareReleaseAsync(release.Id)).State);
+        await restarted.TalkUntilAsync(testDevice, Temperature, backAt + HomestatApp.RolloutFailAfter);
+        var failed = await restarted.WaitForFirmwareReleaseAsync(release.Id, r => r.State == "failed");
+        Assert.Equal(new RolloutView(testDevice.Id, Start, null, null, backAt + HomestatApp.RolloutFailAfter), failed.Rollout);
+    }
+
+    // The broker replays the Test Device's last announce, made before the command, to a backend that starts again.
+    [Fact]
+    public async Task A_restarted_backend_does_not_take_the_replayed_announce_for_the_test_device_going_back()
+    {
+        var app = await HomestatApp.StartAsync(infra);
+        var release = await app.UploadedFirmwareReleaseAsync("v1.2.0");
+        await using var testDevice = await OnlineDeviceAsync(app, "v1.1.0");
+        (await app.StartRolloutAsync(release.Id, testDevice.Id)).EnsureSuccessStatusCode();
+        await testDevice.WaitForUpdateCommandAsync();
+
+        var backAt = Start.AddMinutes(1);
+        await using var restarted = await app.RestartAsync(at: backAt);
+        await RebootIntoAsync(restarted, testDevice, release);
+        await restarted.TalkUntilAsync(testDevice, Temperature, backAt + PassAfter);
+
+        var passed = await restarted.WaitForFirmwareReleaseAsync(release.Id, r => r.State != "rollout-in-progress");
+        Assert.Equal("passed", passed.State);
+    }
+
+    [Fact]
+    public async Task A_release_whose_rollout_failed_can_never_be_rolled_out_again()
+    {
+        await using var app = await HomestatApp.StartAsync(infra);
+        var failed = await app.UploadedFirmwareReleaseAsync("v1.2.0");
+        var next = await app.UploadedFirmwareReleaseAsync("v1.3.0");
+        await using var testDevice = await OnlineDeviceAsync(app, "v1.1.0");
+        (await app.StartRolloutAsync(failed.Id, testDevice.Id)).EnsureSuccessStatusCode();
+        await testDevice.WaitForUpdateCommandAsync();
+        testDevice.Drop();
+        await app.WaitForDeviceAsync(testDevice.Id, d => !d.Online);
+        await testDevice.AnnounceAsync(Announce("v1.1.0"));
+        await testDevice.StatusAsync("online");
+        var failedView = await app.WaitForFirmwareReleaseAsync(failed.Id, r => r.State == "failed");
+        await app.WaitForDeviceAsync(testDevice.Id, d => d.Online);
+
+        var again = await app.StartRolloutAsync(failed.Id, testDevice.Id);
+
+        await AssertRefusedAsync(again, HttpStatusCode.Conflict, "Firmware Release v1.2.0 failed its Rollout, so it can never be rolled out again. Upload a fixed build.");
+        Assert.Equal(failedView, await app.GetFirmwareReleaseAsync(failed.Id));
+        Assert.Single(testDevice.UpdateCommands);
+        Assert.Equal(HttpStatusCode.OK, (await app.StartRolloutAsync(next.Id, testDevice.Id)).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_rollout_of_an_older_release_passes_and_makes_it_the_current_release_again()
+    {
+        await using var app = await HomestatApp.StartAsync(infra);
+        var older = await app.UploadedFirmwareReleaseAsync("v1.2.0");
+        app.Clock.Advance(TimeSpan.FromMinutes(1));
+        var newer = await app.UploadedFirmwareReleaseAsync("v1.3.0");
+        await using var testDevice = await OnlineDeviceAsync(app, "v1.1.0");
+        await PassRolloutAsync(app, newer, testDevice);
+
+        await PassRolloutAsync(app, older, testDevice);
+
+        Assert.Equal([("v1.3.0", "passed", false), ("v1.2.0", "passed", true)],
+            (await app.GetFirmwareReleasesAsync()).Select(r => (r.Version, r.State, r.Current)));
+    }
+
     [Fact]
     public async Task Starting_a_rollout_is_refused_while_another_is_in_progress()
     {
@@ -315,6 +464,26 @@ public sealed class RolloutTests(Infrastructure infra)
         await app.TalkUntilAsync(testDevice, Temperature, app.Clock.GetUtcNow() + PassAfter);
         await app.WaitForFirmwareReleaseAsync(release.Id, r => r.State == "passed");
     }
+
+    /// <summary>Waits for at least <paramref name="count"/> Notifications that a Rollout failed, and returns them newest first.</summary>
+    private static Task<List<NotificationView>> RolloutFailedNotificationsAsync(HomestatApp app, int count) =>
+        Eventually.Get(async () =>
+        {
+            // Every backend under test shares one broker, so other tests' Devices go offline here too.
+            var found = (await app.GetNotificationsAsync()).Where(n => n.Subject == "rollout-failed").ToList();
+            return found.Count >= count ? found : null;
+        }, $"{count} Notifications that a Rollout failed");
+
+    // Mum is subscribed to the Room; only I am an Admin.
+    private static async Task<Household> HouseholdAsync(HomestatApp app)
+    {
+        var room = await app.CreateRoomAsync("Parents' room");
+        await app.CreatePersonAsync(new { name = "Mum", phone = "+34600000001", apiKey = "1111111", roomIds = new[] { room.Id } });
+        var admin = await app.CreatePersonAsync(new { name = "Me", phone = "+34600000003", apiKey = "3333333", isAdmin = true });
+        return new Household(room, admin);
+    }
+
+    private sealed record Household(RoomView Room, PersonView Admin);
 
     private static async Task AssertRefusedAsync(HttpResponseMessage response, HttpStatusCode status, string detail)
     {

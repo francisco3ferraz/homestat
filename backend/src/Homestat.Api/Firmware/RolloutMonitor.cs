@@ -1,9 +1,12 @@
 namespace Homestat.Api.Firmware;
 
-/// <summary>Passes a Rollout once its Test Device has stayed online on the Release long enough, while nothing else happens.</summary>
+/// <summary>
+/// Passes a Rollout once its Test Device has stayed online on the Release long enough, and fails one that hasn't passed
+/// in time, while nothing else happens.
+/// </summary>
 public sealed class RolloutMonitor(Rollouts rollouts, TimeProvider clock, ILogger<RolloutMonitor> log) : BackgroundService
 {
-    // Often, as the end-to-end tests pass Rollouts after a few seconds; the check is one small query.
+    // Often, as the end-to-end tests pass Rollouts after a few seconds; the checks are small queries.
     private static readonly TimeSpan Every = TimeSpan.FromSeconds(1);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -15,10 +18,11 @@ public sealed class RolloutMonitor(Rollouts rollouts, TimeProvider clock, ILogge
             try
             {
                 await rollouts.PassDueAsync();
+                await rollouts.FailDueAsync();
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
-                log.LogError(ex, "Failed to check whether the Rollout in progress has passed");
+                log.LogError(ex, "Failed to check whether the Rollout in progress has passed or failed");
             }
         }
     }

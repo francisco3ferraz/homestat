@@ -1,14 +1,18 @@
 using System.Security.Cryptography;
 using Dapper;
 using Homestat.Api.Devices;
+using Homestat.Api.Notifications;
 using Npgsql;
 
 namespace Homestat.Api.Firmware;
 
-/// <summary>Starts Rollouts, follows their Test Devices and passes them, and serves the downloads update commands point at.</summary>
-public sealed class Rollouts(NpgsqlDataSource db, FirmwareReleaseStore releases, RolloutSettings settings, TimeProvider clock)
+/// <summary>Starts Rollouts, follows their Test Devices, passes or fails them, and serves the downloads update commands point at.</summary>
+public sealed class Rollouts(
+    NpgsqlDataSource db, FirmwareReleaseStore releases, NotificationQueue notifications, RolloutSettings settings, TimeProvider clock)
 {
     private static readonly TimeSpan TokenLifetime = TimeSpan.FromMinutes(10);
+
+    private const string InProgress = "r.passed_at is null and r.failed_at is null";
 
     // Every change to a Rollout and the event announcing it run one at a time, so the stream's last word on a Release
     // is never out of date.
@@ -33,8 +37,11 @@ public sealed class Rollouts(NpgsqlDataSource db, FirmwareReleaseStore releases,
             if (device is not { } testDevice)
                 return new StartResult.NoSuchDevice();
             if (await conn.ExecuteScalarAsync<string?>(
-                    "select f.version from rollouts r join firmware_releases f on f.id = r.release_id where r.passed_at is null") is { } inProgress)
+                    $"select f.version from rollouts r join firmware_releases f on f.id = r.release_id where {InProgress}") is { } inProgress)
                 return new StartResult.Refused($"A Rollout of {inProgress} is in progress; only one Rollout runs at a time.");
+            if (await conn.ExecuteScalarAsync<bool>(
+                    "select exists (select 1 from rollouts where release_id = @releaseId and failed_at is not null)", new { releaseId }))
+                return new StartResult.Refused($"Firmware Release {version} failed its Rollout, so it can never be rolled out again. Upload a fixed build.");
             if (!testDevice.Online)
                 return new StartResult.Refused("That Device is offline, so it would miss the update command.");
             if (testDevice.Firmware is null)
@@ -53,7 +60,7 @@ public sealed class Rollouts(NpgsqlDataSource db, FirmwareReleaseStore releases,
                     "insert into download_tokens (token, device_id, release_id, expires_at) values (@token, @testDeviceId, @releaseId, @expiresAt)",
                     new { token, testDeviceId, releaseId, expiresAt = now + TokenLifetime }, tx);
                 rolloutId = await conn.ExecuteScalarAsync<long>(
-                    "insert into rollouts (release_id, test_device_id, started_at) values (@releaseId, @testDeviceId, @now) returning id",
+                    "insert into rollouts (release_id, test_device_id, started_at, fail_wait_since) values (@releaseId, @testDeviceId, @now, @now) returning id",
                     new { releaseId, testDeviceId, now }, tx);
                 await tx.CommitAsync();
             }
@@ -92,10 +99,10 @@ public sealed class Rollouts(NpgsqlDataSource db, FirmwareReleaseStore releases,
         try
         {
             await using var conn = await db.OpenConnectionAsync();
-            var rollout = await conn.QuerySingleOrDefaultAsync<(long Id, Guid ReleaseId, string Version, DateTime? OnReleaseSince)?>("""
+            var rollout = await conn.QuerySingleOrDefaultAsync<(long Id, Guid ReleaseId, string Version, DateTime? OnReleaseSince)?>($"""
                 select r.id, r.release_id, f.version, r.on_release_since
                 from rollouts r join firmware_releases f on f.id = r.release_id
-                where r.test_device_id = @id and r.passed_at is null
+                where r.test_device_id = @id and {InProgress}
                 """, new { id = device.Id });
             if (rollout is not { } r)
                 return;
@@ -113,8 +120,38 @@ public sealed class Rollouts(NpgsqlDataSource db, FirmwareReleaseStore releases,
     }
 
     /// <summary>
-    /// Starts the Rollout in progress's wait again from now, when the backend starts: it heard nothing while it was down,
-    /// so it can't tell whether the Test Device dropped offline then.
+    /// Fails the Test Device's Rollout in progress when the Device, announcing at <paramref name="announcedAt"/>, says it
+    /// runs another version than the Release's: it went back to its old firmware.
+    /// </summary>
+    /// <param name="firmware">The version it announced; null when it doesn't say, which shows nothing.</param>
+    public async Task AnnouncedAsync(string deviceId, string? firmware, DateTimeOffset announcedAt)
+    {
+        if (firmware is null)
+            return;
+        await _changing.WaitAsync();
+        try
+        {
+            await using var conn = await db.OpenConnectionAsync();
+            // An announce made before the command, and only handled after it, still shows the old version.
+            var rollout = await conn.QuerySingleOrDefaultAsync<(long Id, Guid ReleaseId, string Version)?>($"""
+                select r.id, r.release_id, f.version
+                from rollouts r join firmware_releases f on f.id = r.release_id
+                where r.test_device_id = @deviceId and {InProgress} and r.started_at <= @announcedAt
+                """, new { deviceId, announcedAt });
+            if (rollout is not { } r || firmware == r.Version)
+                return;
+            await FailAsync(conn, r.Id, r.ReleaseId, clock.GetUtcNow(), firmware,
+                testDevice => RolloutNotificationTexts.WentBack(r.Version, testDevice, firmware));
+        }
+        finally
+        {
+            _changing.Release();
+        }
+    }
+
+    /// <summary>
+    /// Starts the Rollout in progress's waits again from now, when the backend starts: it heard nothing while it was down,
+    /// so it can't tell whether the Test Device dropped offline then, nor give it the time to come back on the Release.
     /// </summary>
     public async Task RestartWaitAsync()
     {
@@ -122,9 +159,10 @@ public sealed class Rollouts(NpgsqlDataSource db, FirmwareReleaseStore releases,
         try
         {
             await using var conn = await db.OpenConnectionAsync();
+            var now = clock.GetUtcNow();
+            await conn.ExecuteAsync($"update rollouts r set fail_wait_since = @now where {InProgress} and fail_wait_since < @now", new { now });
             var restarted = await conn.ExecuteScalarAsync<Guid?>(
-                "update rollouts set on_release_since = @now where passed_at is null and on_release_since < @now returning release_id",
-                new { now = clock.GetUtcNow() });
+                $"update rollouts r set on_release_since = @now where {InProgress} and on_release_since < @now returning release_id", new { now });
             if (restarted is { } releaseId)
                 await releases.PublishChangedAsync(releaseId);
         }
@@ -134,7 +172,10 @@ public sealed class Rollouts(NpgsqlDataSource db, FirmwareReleaseStore releases,
         }
     }
 
-    /// <summary>Passes the Rollout in progress once its Test Device has been online running the Release for the pass duration.</summary>
+    /// <summary>
+    /// Passes the Rollout in progress once its Test Device has been online running the Release for the pass duration,
+    /// unless the fail duration ran out first.
+    /// </summary>
     public async Task PassDueAsync()
     {
         await _changing.WaitAsync();
@@ -144,11 +185,11 @@ public sealed class Rollouts(NpgsqlDataSource db, FirmwareReleaseStore releases,
             var wasCurrent = await conn.ExecuteScalarAsync<Guid?>(
                 "select release_id from rollouts where passed_at is not null order by passed_at desc, id desc limit 1");
             // It passed when the pass duration ran out, which the check may only notice a moment later.
-            var passed = await conn.ExecuteScalarAsync<Guid?>("""
-                update rollouts set passed_at = on_release_since + @passAfter
-                where passed_at is null and on_release_since <= @due
+            var passed = await conn.ExecuteScalarAsync<Guid?>($"""
+                update rollouts r set passed_at = on_release_since + @passAfter
+                where {InProgress} and on_release_since <= @due and on_release_since + @passAfter <= fail_wait_since + @failAfter
                 returning release_id
-                """, new { passAfter = settings.PassAfter, due = clock.GetUtcNow() - settings.PassAfter });
+                """, new { passAfter = settings.PassAfter, failAfter = settings.FailAfter, due = clock.GetUtcNow() - settings.PassAfter });
             if (passed is not { } releaseId)
                 return;
             await releases.PublishChangedAsync(releaseId);
@@ -159,6 +200,52 @@ public sealed class Rollouts(NpgsqlDataSource db, FirmwareReleaseStore releases,
         {
             _changing.Release();
         }
+    }
+
+    /// <summary>Fails the Rollout in progress once the fail duration has run out without it passing.</summary>
+    public async Task FailDueAsync()
+    {
+        await _changing.WaitAsync();
+        try
+        {
+            await using var conn = await db.OpenConnectionAsync();
+            var rollout = await conn.QuerySingleOrDefaultAsync<(long Id, Guid ReleaseId, string Version, DateTime FailWaitSince)?>($"""
+                select r.id, r.release_id, f.version, r.fail_wait_since
+                from rollouts r join firmware_releases f on f.id = r.release_id
+                where {InProgress} and r.fail_wait_since <= @due
+                """, new { due = clock.GetUtcNow() - settings.FailAfter });
+            if (rollout is not { } r)
+                return;
+            // It failed when the fail duration ran out, which the check may only notice a moment later.
+            var failedAt = new DateTimeOffset(DateTime.SpecifyKind(r.FailWaitSince, DateTimeKind.Utc)) + settings.FailAfter;
+            await FailAsync(conn, r.Id, r.ReleaseId, failedAt, wentBackTo: null,
+                testDevice => RolloutNotificationTexts.DidNotPass(r.Version, testDevice, settings.FailAfter));
+        }
+        finally
+        {
+            _changing.Release();
+        }
+    }
+
+    /// <summary>Records a Rollout's failure, tells every Admin why, and announces the change.</summary>
+    /// <param name="wentBackTo">The version its Test Device went back to; null when it didn't pass in time.</param>
+    private async Task FailAsync(
+        NpgsqlConnection conn, long rolloutId, Guid releaseId, DateTimeOffset failedAt, string? wentBackTo, Func<NotifiedDevice, string> text)
+    {
+        IReadOnlyList<Notification> queued;
+        await using (var tx = await conn.BeginTransactionAsync())
+        {
+            var testDeviceId = await conn.ExecuteScalarAsync<string>("""
+                update rollouts set failed_at = @failedAt, went_back_to = @wentBackTo
+                where id = @rolloutId
+                returning test_device_id
+                """, new { rolloutId, failedAt, wentBackTo }, tx);
+            queued = await notifications.EnqueueToAdminsAsync(
+                conn, tx, NotificationSubject.RolloutFailed, text(await NotifiedDevice.QueryAsync(conn, tx, testDeviceId!)));
+            await tx.CommitAsync();
+        }
+        notifications.Announce(queued);
+        await releases.PublishChangedAsync(releaseId);
     }
 
     /// <summary>Uses up a download token.</summary>
