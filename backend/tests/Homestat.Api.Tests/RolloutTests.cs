@@ -86,7 +86,7 @@ public sealed class RolloutTests(Infrastructure infra)
 
         var onRelease = Start.AddMinutes(1);
         app.Clock.SetUtcNow(onRelease);
-        await RebootIntoAsync(app, testDevice, "v1.2.0");
+        await RebootIntoAsync(app, testDevice, release);
         await app.WaitForFirmwareReleaseAsync(release.Id, r => r.Rollout!.OnReleaseSince == onRelease);
         await app.TalkUntilAsync(testDevice, Temperature, onRelease + PassAfter - TimeSpan.FromSeconds(1));
         Assert.Equal("rollout-in-progress", (await app.GetFirmwareReleaseAsync(release.Id)).State);
@@ -106,7 +106,7 @@ public sealed class RolloutTests(Infrastructure infra)
         await testDevice.WaitForUpdateCommandAsync();
         var firstOnRelease = Start.AddMinutes(1);
         app.Clock.SetUtcNow(firstOnRelease);
-        await RebootIntoAsync(app, testDevice, "v1.2.0");
+        await RebootIntoAsync(app, testDevice, release);
         await app.WaitForFirmwareReleaseAsync(release.Id, r => r.Rollout!.OnReleaseSince == firstOnRelease);
 
         await app.TalkUntilAsync(testDevice, Temperature, firstOnRelease.AddMinutes(6));
@@ -136,7 +136,7 @@ public sealed class RolloutTests(Infrastructure infra)
         await testDevice.WaitForUpdateCommandAsync();
         var onRelease = Start.AddMinutes(1);
         app.Clock.SetUtcNow(onRelease);
-        await RebootIntoAsync(app, testDevice, "v1.2.0");
+        await RebootIntoAsync(app, testDevice, release);
         await app.TalkUntilAsync(testDevice, Temperature, onRelease.AddMinutes(5));
 
         // Back after the pass would have been due.
@@ -162,7 +162,7 @@ public sealed class RolloutTests(Infrastructure infra)
         await testDevice.WaitForUpdateCommandAsync();
         var onRelease = Start.AddMinutes(1);
         app.Clock.SetUtcNow(onRelease);
-        await RebootIntoAsync(app, testDevice, "v1.2.0");
+        await RebootIntoAsync(app, testDevice, release);
         await app.TalkUntilAsync(testDevice, Temperature, onRelease + PassAfter);
         await app.WaitForFirmwareReleaseAsync(release.Id, r => r.State == "passed");
 
@@ -294,14 +294,15 @@ public sealed class RolloutTests(Infrastructure infra)
     }
 
     // As a Device that takes an update does: it resets, so the broker publishes its last-will, then connects again
-    // announcing the new version.
-    private static async Task RebootIntoAsync(HomestatApp app, FakeDevice device, string version)
+    // announcing the new version. The backend shows the Device online a moment before its Rollout notes the time, so
+    // this waits for the Rollout: moving the clock sooner would start the wait late.
+    private static async Task RebootIntoAsync(HomestatApp app, FakeDevice device, FirmwareReleaseView release)
     {
         device.Drop();
         await app.WaitForDeviceAsync(device.Id, d => !d.Online);
-        await device.AnnounceAsync(Announce(version));
+        await device.AnnounceAsync(Announce(release.Version));
         await device.StatusAsync("online");
-        await app.WaitForDeviceAsync(device.Id, d => d.Online && d.Firmware == version);
+        await app.WaitForFirmwareReleaseAsync(release.Id, r => r.Rollout?.OnReleaseSince is not null);
     }
 
     private static async Task PassRolloutAsync(HomestatApp app, FirmwareReleaseView release, FakeDevice testDevice)
@@ -310,7 +311,7 @@ public sealed class RolloutTests(Infrastructure infra)
         var started = await app.StartRolloutAsync(release.Id, testDevice.Id);
         Assert.True(started.IsSuccessStatusCode, await started.Content.ReadAsStringAsync());
         await Eventually.Get(() => Task.FromResult(testDevice.UpdateCommands.Count > commands ? testDevice : null), "the update command");
-        await RebootIntoAsync(app, testDevice, release.Version);
+        await RebootIntoAsync(app, testDevice, release);
         await app.TalkUntilAsync(testDevice, Temperature, app.Clock.GetUtcNow() + PassAfter);
         await app.WaitForFirmwareReleaseAsync(release.Id, r => r.State == "passed");
     }
