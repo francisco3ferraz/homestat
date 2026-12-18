@@ -15,6 +15,7 @@
 #include "freertos/task.h"
 #include "mqtt_client.h"
 #include "nvs_flash.h"
+#include "update.h"
 
 static const char *TAG = "homestat";
 
@@ -89,13 +90,24 @@ static void on_mqtt(void *arg, esp_event_base_t base, int32_t event_id, void *da
     switch (event_id) {
     case MQTT_EVENT_CONNECTED:
         ESP_LOGI(TAG, "Connected to the broker");
-        // Announce first: the backend must know the Device's Sensors before it sees the Device online.
-        if (esp_mqtt_client_publish(client, topics.announce, announce, 0, 1, 1) < 0 ||
+        // Subscribe first: the backend may send an update as soon as it sees the Device online. Then announce: it must
+        // know the Device's Sensors before that too.
+        if (esp_mqtt_client_subscribe_single(client, topics.ota, 1) < 0 ||
+            esp_mqtt_client_publish(client, topics.announce, announce, 0, 1, 1) < 0 ||
             esp_mqtt_client_publish(client, topics.status, online, 0, 1, 1) < 0) {
             // A failed write drops the connection, so the client reconnects and this runs again.
-            ESP_LOGE(TAG, "Publishing the announce and online failed");
+            ESP_LOGE(TAG, "Subscribing to updates or publishing the announce and online failed");
         }
         break;
+    case MQTT_EVENT_DATA: {
+        // The one subscription is to updates. A message too long for the client's buffer comes in parts; the first is
+        // enough to refuse it.
+        const esp_mqtt_event_t *message = data;
+        if (message->current_data_offset == 0) {
+            update_on_command(message->data, message->data_len, message->total_data_len);
+        }
+        break;
+    }
     case MQTT_EVENT_DISCONNECTED:
         ESP_LOGW(TAG, "Disconnected from the broker; reconnecting");
         break;
@@ -193,12 +205,15 @@ static void publish_readings(void *arg) {
         } else if (esp_mqtt_client_publish(task->client, topics.readings, payload, 0, 0, 0) < 0) {
             // At QoS 0 the client keeps nothing to resend, so a Reading due while disconnected is dropped.
             ESP_LOGW(TAG, "Dropped a Reading: the broker connection is down");
+        } else {
+            update_proved();
         }
         vTaskDelayUntil(&wake, pdMS_TO_TICKS(CORE_READINGS_INTERVAL_S * 1000));
     }
 }
 
 void app_main(void) {
+    update_start();
     uint8_t mac[6];
     ESP_ERROR_CHECK(esp_read_mac(mac, ESP_MAC_WIFI_STA));
     char id[CORE_DEVICE_ID_LEN + 1];

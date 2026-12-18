@@ -1,6 +1,6 @@
 # Homestat firmware
 
-Firmware for an ESP32-WROOM-32E Device, in C on ESP-IDF v5.5 ([ADR 0005](../docs/adr/0005-firmware-in-c-on-esp-idf.md)). It speaks the [MQTT contract](../contract/README.md). On boot it logs its Device ID, its MAC address as 12 lowercase hex digits, and the version of the Firmware Release it runs: ESP-IDF's default project version, which `git describe` gives at build time (`v0.3.0-2-g1a2b3c4`, with `-dirty` when built from uncommitted code). It then joins the Wi-Fi, connects to the broker as `device` with its Device ID as client ID, and announces that version and its SHT31 and goes online, again on every reconnect. Once its clock is set from `pool.ntp.org` it publishes a Reading of temperature and humidity every 30 s; a Reading due while it is disconnected is dropped. Each Reading is a single-shot measurement of the SHT31 over I²C. When the SHT31 doesn't answer or its data fails the checksum, the Device logs an error and skips that Reading.
+Firmware for an ESP32-WROOM-32E Device, in C on ESP-IDF v5.5 ([ADR 0005](../docs/adr/0005-firmware-in-c-on-esp-idf.md)). It speaks the [MQTT contract](../contract/README.md). On boot it logs its Device ID, its MAC address as 12 lowercase hex digits, and the version of the Firmware Release it runs: ESP-IDF's default project version, which `git describe` gives at build time (`v0.3.0-2-g1a2b3c4`, with `-dirty` when built from uncommitted code). It then joins the Wi-Fi, connects to the broker as `device` with its Device ID as client ID, and announces that version and its SHT31 and goes online, again on every reconnect. Once its clock is set from `pool.ntp.org` it publishes a Reading of temperature and humidity every 30 s; a Reading due while it is disconnected is dropped. Each Reading is a single-shot measurement of the SHT31 over I²C. When the SHT31 doesn't answer or its data fails the checksum, the Device logs an error and skips that Reading. It takes new Firmware Releases over the air, as [Update over the air](#update-over-the-air) describes.
 
 | Path | What |
 | --- | --- |
@@ -66,5 +66,49 @@ timeout 15 script -qec "idf.py -p /dev/ttyUSB0 monitor" serial.log >/dev/null; s
 ```
 
 `scripts/device.sh <device-id>`, from the repo root, shows what the dev stack makes of the board: the backend's view of the Device, the broker's retained announce and status, and its last connections.
+
+## Update over the air
+
+On an update command the Device downloads the Release into the app slot it isn't running from, checks its SHA-256 against the command's and restarts into it. The new Release has 5 minutes from boot to get online and send one good Reading, and then marks itself valid. If it doesn't, or restarts for any reason before that, the bootloader goes back to the previous Release. A Reading needs the clock, so a Device that can't reach `pool.ntp.org` in those 5 minutes goes back too.
+
+### The last USB flash
+
+A Device whose firmware predates over-the-air updates needs one more flash over USB. An update replaces only the app, and going back to the previous Release needs a bootloader built with app rollback on, so flash everything, not just the app:
+
+```sh
+rm -f sdkconfig
+idf.py -p /dev/ttyUSB0 flash
+```
+
+Deleting `sdkconfig` picks up the update settings in `sdkconfig.defaults`, and drops anything set only through `idf.py menuconfig`; the build stops if they are missing.
+
+### Build a Release
+
+Commit first: the dashboard refuses a version ending in `-dirty`, and one that is already uploaded. Then build, and check the version:
+
+```sh
+idf.py build
+git describe --always --tags --dirty
+```
+
+Upload `build/homestat.bin` on the dashboard's Firmware page and start its Rollout. The image holds the Wi-Fi and broker passwords from `sdkconfig`, so build it with the home's settings and don't share it.
+
+### See why an update was refused
+
+The dashboard shows only that the Device came back on another version, or didn't come back in time. The reason is in the serial log, on the lines tagged `update`. Start the monitor before the Rollout: opening it restarts the board, which makes a Release that hasn't marked itself valid yet go back.
+
+| Log line | What happened |
+| --- | --- |
+| `Refused an update command: malformed…` or `…is too long` | The command isn't one the contract allows, or its URL is over 255 characters |
+| `Ignored an update command` | Another update was still downloading |
+| `Refused the update: the download didn't start` | The Device can't reach `DEVICE_BACKEND_URL` (`ESP_ERR_HTTP_CONNECT`), or the link was already used or over 10 minutes old (`File not found(404)` on the line before) |
+| `Refused the update: the download failed` | The connection dropped, the file isn't an ESP32 image, or the running Release hasn't marked itself valid yet (`ESP_ERR_OTA_ROLLBACK_INVALID_STATE`) |
+| `Refused the update: its SHA-256 is…` | What arrived isn't what the backend sent |
+| `Refused the update: the image isn't bootable` | The image is damaged or incomplete |
+| `This Release sent no good Reading within 5 minutes` | The Release went back by itself; the lines before say what was missing: the broker, the clock or the SHT31 |
+
+After a refusal the Device keeps running its Release, without a restart.
+
+## Checks
 
 `scripts/check.sh firmware` checks the formatting (`clang-format -i` fixes it), runs the core's tests on the PC and builds the firmware. CI has no ESP-IDF, so it runs `scripts/check.sh firmware-host`: the formatting and the core's tests without the build, with PyPI's `clang-format` 19.1.2 and Unity from a sparse clone of ESP-IDF v5.5.7 (`.github/workflows/check.yml`); bump both there when ESP-IDF moves. `test/run.sh` runs only the core's tests, in seconds, for a red-green loop; it needs `IDF_PATH` (for Unity), not the whole exported ESP-IDF.

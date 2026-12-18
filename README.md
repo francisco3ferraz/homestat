@@ -8,7 +8,7 @@ A self-hosted home monitoring platform: Devices around the house announce their 
 | `backend/` | .NET 10 backend (`Homestat.Api`), its black-box tests, and the Aspire AppHost |
 | `dashboard/` | React dashboard, with API types generated from the backend's OpenAPI document |
 | `simulator/` | Go simulator of a home full of Devices |
-| `firmware/` | ESP32 Device firmware in C on ESP-IDF, flashed over USB |
+| `firmware/` | ESP32 Device firmware in C on ESP-IDF, flashed over USB once and then updated from the dashboard |
 | `deploy/` | Broker configuration |
 | `docs/` | [Deploy notes](docs/deploy.md) for the old laptop it runs on, reached over Tailscale, and ADRs |
 
