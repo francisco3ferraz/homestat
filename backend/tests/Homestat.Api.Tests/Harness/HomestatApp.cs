@@ -323,6 +323,10 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
     public Task<HttpResponseMessage> StartRolloutAsync(Guid releaseId, string testDeviceId) =>
         Api.PostAsJsonAsync($"/api/firmware-releases/{releaseId}/rollout", new { testDeviceId });
 
+    public Task<HttpResponseMessage> UpdateDeviceAsync(string id) => Api.PostAsync($"/api/devices/{id}/update", null);
+
+    public Task<HttpResponseMessage> UpdateOutdatedDevicesAsync() => Api.PostAsync("/api/devices/update-outdated", null);
+
     public Task<EventStream> OpenEventsAsync(string? lastEventId = null) => EventStream.OpenAsync(Api, lastEventId);
 
     private Task WaitUntilHealthyAsync() =>

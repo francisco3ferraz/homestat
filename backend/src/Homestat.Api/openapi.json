@@ -295,6 +295,67 @@
         }
       }
     },
+    "/api/devices/{id}/update": {
+      "post": {
+        "tags": [
+          "Firmware"
+        ],
+        "summary": "Sends an Outdated Device the Current Release's update command. Refused while a Rollout is in progress, when\nthere is no Current Release, and for a Device that is offline, reports no Firmware Release or already runs\nthe Current Release. Whether it took the update isn't tracked: it stops being Outdated once it announces the\nCurrent Release.",
+        "operationId": "UpdateDevice",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/devices/update-outdated": {
+      "post": {
+        "tags": [
+          "Firmware"
+        ],
+        "summary": "Sends every online Outdated Device the Current Release's update command. Refused while a Rollout is in\nprogress and when there is no Current Release.",
+        "operationId": "UpdateOutdatedDevices",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/firmware/download/{deviceId}/{token}": {
       "get": {
         "tags": [
@@ -1362,7 +1423,7 @@
         "tags": [
           "Firmware"
         ],
-        "summary": "Starts a Rollout of the Release on one Test Device, sending it the update command. Refused while another\nRollout is in progress, for a Release whose Rollout failed, and for a Test Device that is offline or reports\nno Firmware Release. It passes once the Test Device has been online running the Release for the pass\nduration, and the Release becomes the Current Release. It fails, and every Admin gets a rollout-failed\nNotification, when the Test Device comes back on another version, or when it hasn't passed by the fail\nduration after the command.",
+        "summary": "Starts a Rollout of the Release on one Test Device, sending it the update command. Refused while another\nRollout is in progress, for a Release whose Rollout failed, for the Current Release, and for a Test Device that is offline or reports\nno Firmware Release. It passes once the Test Device has been online running the Release for the pass\nduration, and the Release becomes the Current Release. It fails, and every Admin gets a rollout-failed\nNotification, when the Test Device comes back on another version, or when it hasn't passed by the fail\nduration after the command.",
         "operationId": "StartRollout",
         "parameters": [
           {

@@ -357,6 +357,23 @@ public sealed class RolloutTests(Infrastructure infra)
     }
 
     [Fact]
+    public async Task Starting_a_rollout_of_the_current_release_is_refused()
+    {
+        await using var app = await HomestatApp.StartAsync(infra);
+        var release = await app.UploadedFirmwareReleaseAsync("v1.2.0");
+        await using var testDevice = await OnlineDeviceAsync(app, "v1.1.0");
+        await PassRolloutAsync(app, release, testDevice);
+        var current = await app.GetFirmwareReleaseAsync(release.Id);
+        await using var outdated = await OnlineDeviceAsync(app, "v1.1.0");
+
+        var response = await app.StartRolloutAsync(release.Id, outdated.Id);
+
+        await AssertRefusedAsync(response, HttpStatusCode.Conflict, "Firmware Release v1.2.0 is already the Current Release; update the Outdated Devices to it instead.");
+        Assert.Equal(current, await app.GetFirmwareReleaseAsync(release.Id));
+        Assert.Empty(outdated.UpdateCommands);
+    }
+
+    [Fact]
     public async Task Starting_a_rollout_is_refused_for_an_offline_test_device()
     {
         await using var app = await HomestatApp.StartAsync(infra);

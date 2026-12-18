@@ -6,13 +6,18 @@ using Npgsql;
 
 namespace Homestat.Api.Firmware;
 
-/// <summary>Starts Rollouts, follows their Test Devices, passes or fails them, and serves the downloads update commands point at.</summary>
+/// <summary>
+/// Starts Rollouts, follows their Test Devices, passes or fails them, updates Outdated Devices once one has passed, and
+/// serves the downloads update commands point at.
+/// </summary>
 public sealed class Rollouts(
     NpgsqlDataSource db, FirmwareReleaseStore releases, NotificationQueue notifications, RolloutSettings settings, TimeProvider clock)
 {
     private static readonly TimeSpan TokenLifetime = TimeSpan.FromMinutes(10);
 
     private const string InProgress = "r.passed_at is null and r.failed_at is null";
+
+    private const string Offline = "That Device is offline, so it would miss the update command.";
 
     // Every change to a Rollout and the event announcing it run one at a time, so the stream's last word on a Release
     // is never out of date.
@@ -36,29 +41,28 @@ public sealed class Rollouts(
                 "select online, firmware from devices where id = @testDeviceId and discovered_at is not null", new { testDeviceId });
             if (device is not { } testDevice)
                 return new StartResult.NoSuchDevice();
-            if (await conn.ExecuteScalarAsync<string?>(
-                    $"select f.version from rollouts r join firmware_releases f on f.id = r.release_id where {InProgress}") is { } inProgress)
+            if (await InProgressVersionAsync(conn) is { } inProgress)
                 return new StartResult.Refused($"A Rollout of {inProgress} is in progress; only one Rollout runs at a time.");
             if (await conn.ExecuteScalarAsync<bool>(
                     "select exists (select 1 from rollouts where release_id = @releaseId and failed_at is not null)", new { releaseId }))
                 return new StartResult.Refused($"Firmware Release {version} failed its Rollout, so it can never be rolled out again. Upload a fixed build.");
+            // If it failed this time, the Release every Device should be running would be one known to be bad.
+            if (await conn.ExecuteScalarAsync<Guid?>($"select id from {FirmwareReleaseStore.CurrentRelease} current_release") == releaseId)
+                return new StartResult.Refused($"Firmware Release {version} is already the Current Release; update the Outdated Devices to it instead.");
             if (!testDevice.Online)
-                return new StartResult.Refused("That Device is offline, so it would miss the update command.");
+                return new StartResult.Refused(Offline);
             if (testDevice.Firmware is null)
                 return new StartResult.Refused("That Device reports no Firmware Release, so it can't show that it took this one.");
             if (testDevice.Firmware == version)
                 return new StartResult.Refused($"That Device already runs {version}, so it can't show that it took it.");
 
             var now = clock.GetUtcNow();
-            var token = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
+            string token;
+            UpdateCommand command;
             long rolloutId;
             await using (var tx = await conn.BeginTransactionAsync())
             {
-                // Expired tokens are of no more use to anyone.
-                await conn.ExecuteAsync("delete from download_tokens where expires_at <= @now", new { now }, tx);
-                await conn.ExecuteAsync(
-                    "insert into download_tokens (token, device_id, release_id, expires_at) values (@token, @testDeviceId, @releaseId, @expiresAt)",
-                    new { token, testDeviceId, releaseId, expiresAt = now + TokenLifetime }, tx);
+                (token, command) = await IssueCommandAsync(conn, tx, testDeviceId, releaseId, sha256, now);
                 rolloutId = await conn.ExecuteScalarAsync<long>(
                     "insert into rollouts (release_id, test_device_id, started_at, fail_wait_since) values (@releaseId, @testDeviceId, @now, @now) returning id",
                     new { releaseId, testDeviceId, now }, tx);
@@ -66,11 +70,10 @@ public sealed class Rollouts(
             }
 
             // Sent once the token is stored, as the Device may download as soon as it hears.
-            var url = $"{settings.DownloadBaseUrl.AbsoluteUri.TrimEnd('/')}/api/firmware/download/{testDeviceId}/{token}";
             var sent = false;
             try
             {
-                sent = await send(testDeviceId, new UpdateCommand(url, sha256));
+                sent = await send(testDeviceId, command);
             }
             finally
             {
@@ -87,6 +90,99 @@ public sealed class Rollouts(
         {
             _changing.Release();
         }
+    }
+
+    /// <summary>Sends one online Outdated Device the Current Release's update command.</summary>
+    /// <param name="send">As <see cref="StartAsync"/> takes it.</param>
+    public async Task<UpdateResult> UpdateDeviceAsync(string deviceId, Func<string, UpdateCommand, Task<bool>> send)
+    {
+        // Held until it is sent, so no Rollout starts in between.
+        await _changing.WaitAsync();
+        try
+        {
+            await using var conn = await db.OpenConnectionAsync();
+            var device = await conn.QuerySingleOrDefaultAsync<(bool Online, string? Firmware)?>(
+                "select online, firmware from devices where id = @deviceId and discovered_at is not null", new { deviceId });
+            if (device is not var (online, firmware))
+                return new UpdateResult.NoSuchDevice();
+            var (refusal, current) = await ReleaseToUpdateToAsync(conn);
+            if (current is null)
+                return new UpdateResult.Refused(refusal!);
+            if (!online)
+                return new UpdateResult.Refused(Offline);
+            if (firmware is null)
+                return new UpdateResult.Refused("That Device reports no Firmware Release, so it can't be updated from here.");
+            if (firmware == current.Version)
+                return new UpdateResult.Refused($"That Device already runs the Current Release, {current.Version}.");
+            return await SendUpdatesAsync(conn, [deviceId], current, send);
+        }
+        finally
+        {
+            _changing.Release();
+        }
+    }
+
+    /// <summary>Sends every online Outdated Device the Current Release's update command.</summary>
+    /// <param name="send">As <see cref="StartAsync"/> takes it.</param>
+    public async Task<UpdateResult> UpdateOutdatedDevicesAsync(Func<string, UpdateCommand, Task<bool>> send)
+    {
+        await _changing.WaitAsync();
+        try
+        {
+            await using var conn = await db.OpenConnectionAsync();
+            var (refusal, current) = await ReleaseToUpdateToAsync(conn);
+            if (current is null)
+                return new UpdateResult.Refused(refusal!);
+            var outdated = await conn.QueryAsync<string>(
+                "select id from devices where discovered_at is not null and online and firmware <> @version", new { version = current.Version });
+            return await SendUpdatesAsync(conn, outdated, current, send);
+        }
+        finally
+        {
+            _changing.Release();
+        }
+    }
+
+    /// <returns>The Current Release, or why no Device can be updated to it now.</returns>
+    private static async Task<(string? Refusal, ReleaseToSend? Current)> ReleaseToUpdateToAsync(NpgsqlConnection conn)
+    {
+        if (await InProgressVersionAsync(conn) is { } inProgress)
+            return ($"A Rollout of {inProgress} is in progress; no other Device can be updated until it ends.", null);
+        var current = await conn.QuerySingleOrDefaultAsync<ReleaseToSend>(
+            $"select id, version, sha256 from {FirmwareReleaseStore.CurrentRelease} current_release");
+        return current is null ? ("There is no Current Release to update to; a Rollout has to pass first.", null) : (null, current);
+    }
+
+    private async Task<UpdateResult> SendUpdatesAsync(
+        NpgsqlConnection conn, IEnumerable<string> deviceIds, ReleaseToSend release, Func<string, UpdateCommand, Task<bool>> send)
+    {
+        var commands = new List<(string DeviceId, UpdateCommand Command)>();
+        await using (var tx = await conn.BeginTransactionAsync())
+        {
+            foreach (var deviceId in deviceIds)
+                commands.Add((deviceId, (await IssueCommandAsync(conn, tx, deviceId, release.Id, release.Sha256, clock.GetUtcNow())).Command));
+            await tx.CommitAsync();
+        }
+        foreach (var (deviceId, command) in commands)
+            if (!await send(deviceId, command))
+                return new UpdateResult.BrokerUnreachable();
+        return new UpdateResult.Sent();
+    }
+
+    private static Task<string?> InProgressVersionAsync(NpgsqlConnection conn) => conn.ExecuteScalarAsync<string?>(
+        $"select f.version from rollouts r join firmware_releases f on f.id = r.release_id where {InProgress}");
+
+    /// <summary>Makes a Device's update command for a Release, with a new one-time token. Send it once the transaction commits.</summary>
+    private async Task<(string Token, UpdateCommand Command)> IssueCommandAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, string deviceId, Guid releaseId, string sha256, DateTimeOffset now)
+    {
+        // Expired tokens are of no more use to anyone.
+        await conn.ExecuteAsync("delete from download_tokens where expires_at <= @now", new { now }, tx);
+        var token = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
+        await conn.ExecuteAsync(
+            "insert into download_tokens (token, device_id, release_id, expires_at) values (@token, @deviceId, @releaseId, @expiresAt)",
+            new { token, deviceId, releaseId, expiresAt = now + TokenLifetime }, tx);
+        return (token, new UpdateCommand($"{settings.DownloadBaseUrl.AbsoluteUri.TrimEnd('/')}/api/firmware/download/{deviceId}/{token}", sha256));
     }
 
     /// <summary>
@@ -279,6 +375,19 @@ public sealed class Rollouts(
 
         public sealed record BrokerUnreachable : StartResult;
     }
+
+    public abstract record UpdateResult
+    {
+        public sealed record Sent : UpdateResult;
+
+        public sealed record NoSuchDevice : UpdateResult;
+
+        public sealed record Refused(string Reason) : UpdateResult;
+
+        public sealed record BrokerUnreachable : UpdateResult;
+    }
+
+    private sealed record ReleaseToSend(Guid Id, string Version, string Sha256);
 }
 
 /// <summary>The update command the contract's ota.schema.json defines.</summary>
