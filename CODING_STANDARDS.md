@@ -30,6 +30,8 @@ The Rule Engine (`backend/src/Homestat.RuleEngine`) is the one other seam. It's 
 
 Fake Devices behave like real firmware: the shared `device` credential, the Device ID as client ID, and the retain flags and QoS that `contract/README.md` gives each topic.
 
+The tests run at the same time on one shared broker, so every backend under test sees every test's Devices. A test of anything that publishes to all Devices, such as updating every Outdated Device, runs on a broker of its own (`infra.WithOwnBrokerAsync()`). Flag one on the shared broker: it would reach other tests' Devices and fail those tests at random.
+
 ## End-to-end tests
 
 An e2e spec drives the path its change adds. When a view gains a second way to get its data, such as fetching an Alert the loaded home doesn't hold, the spec reaches that way too. Flag a spec that only walks the path the view already had.

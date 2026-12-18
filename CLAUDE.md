@@ -30,6 +30,10 @@ Staging part of a file's changes, such as a ticket's own hunks beside the fake S
 
 Backend tests run from `backend/`, where `global.json` selects the test runner: `dotnet test --project tests/Homestat.Api.Tests -- --filter-class "*DiscoveryTests"` runs one class. New tests build on `tests/Homestat.Api.Tests/Harness`. The Rule Engine's own suite needs no Docker: `dotnet test --project tests/Homestat.RuleEngine.Tests`.
 
+## Commits
+
+Working a ticket, commit each slice when its tests pass, before starting the next; the pre-commit hook checks it. Review then runs on the commits since the ticket began, and its fixes go on top.
+
 ## Review
 
 `CODING_STANDARDS.md` holds the judgement-call rules: comments, domain names, black-box backend tests, commit size. Review against it with `mattpocock-skills:code-review`, which also checks the ticket.
