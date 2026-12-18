@@ -44,6 +44,10 @@ The SSE stream and REST agree. Whatever an event announces, the matching REST ca
 
 A rule that acts after time passes (the Offline Device notice, a Rollout passing) counts only time the backend was listening, as `PresenceMonitor` does. Flag one that could act on time that passed while the backend was down, and a change that a cancelled request could leave half-done.
 
+## Replayed messages
+
+The broker replays every retained message (each Device's `announce` and `status`) when the backend subscribes, and the backend gets it with no `seenAt`. A replay may be older than what the backend already knows, so it updates stored state at most and decides nothing: no Notification, no Rollout outcome, no Device back online. Flag code that acts on an announce or status without checking that the Device sent it now.
+
 ## Secrets and defaults
 
 A credential that guards something reachable beyond this machine (the dashboard login, the broker, anything Tailscale exposes) comes from the environment with no working default in Compose, or the backend refuses that default outside Development. Flag a new credential that silently falls back to a value written in the repo.

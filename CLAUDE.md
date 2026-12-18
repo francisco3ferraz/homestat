@@ -26,8 +26,10 @@ Single-context: one root `GLOSSARY.md` plus `docs/adr/`. See `docs/agents/domain
 
 Iterating on one dashboard spec without rebuilding: `dashboard/e2e/README.md`.
 
+Staging part of a file's changes, such as a ticket's own hunks beside the fake SHT31: `scripts/stage-hunks.sh --drop <text> <file>...` leaves out every hunk that mentions the text.
+
 Backend tests run from `backend/`, where `global.json` selects the test runner: `dotnet test --project tests/Homestat.Api.Tests -- --filter-class "*DiscoveryTests"` runs one class. New tests build on `tests/Homestat.Api.Tests/Harness`. The Rule Engine's own suite needs no Docker: `dotnet test --project tests/Homestat.RuleEngine.Tests`.
 
 ## Review
 
-`CODING_STANDARDS.md` holds the judgement-call rules: comments, domain names, black-box backend tests, commit size. Review against it.
+`CODING_STANDARDS.md` holds the judgement-call rules: comments, domain names, black-box backend tests, commit size. Review against it with `mattpocock-skills:code-review`, which also checks the ticket.
