@@ -38,4 +38,4 @@ All Devices share one MQTT username and password. The broker lets that credentia
 
 ## Golden examples
 
-`examples/valid/<kind>/*.json` must validate against `schemas/<kind>.schema.json`, and every file in `examples/invalid/<kind>/` must be rejected. `go test ./...` in this folder checks both. Other implementations (the backend's ingestion, later the firmware's tests) should run the same examples.
+`examples/valid/<kind>/*.json` must validate against `schemas/<kind>.schema.json`, and every file in `examples/invalid/<kind>/` must be rejected. `go test ./...` in this folder checks both. Other implementations (the backend's ingestion, the firmware's update commands) should run the same examples.

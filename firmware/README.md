@@ -84,12 +84,14 @@ Deleting `sdkconfig` picks up the update settings in `sdkconfig.defaults`, and d
 
 ### Build a Release
 
-Commit first: the dashboard refuses a version ending in `-dirty`, and one that is already uploaded. Then build, and check the version:
+Commit first: the dashboard refuses a version ending in `-dirty`, and one that is already uploaded. Then build, and check the version the image carries:
 
 ```sh
-idf.py build
-git describe --always --tags --dirty
+idf.py reconfigure build
+grep project_version build/project_description.json
 ```
+
+`reconfigure` matters: ESP-IDF reads the version from Git only when it configures, so a plain `idf.py build` can keep an older one.
 
 Upload `build/homestat.bin` on the dashboard's Firmware page and start its Rollout. The image holds the Wi-Fi and broker passwords from `sdkconfig`, so build it with the home's settings and don't share it.
 
@@ -101,8 +103,10 @@ The dashboard shows only that the Device came back on another version, or didn't
 | --- | --- |
 | `Refused an update command: malformed…` or `…is too long` | The command isn't one the contract allows, or its URL is over 255 characters |
 | `Ignored an update command` | Another update was still downloading |
-| `Refused the update: the download didn't start` | The Device can't reach `DEVICE_BACKEND_URL` (`ESP_ERR_HTTP_CONNECT`), or the link was already used or over 10 minutes old (`File not found(404)` on the line before) |
-| `Refused the update: the download failed` | The connection dropped, the file isn't an ESP32 image, or the running Release hasn't marked itself valid yet (`ESP_ERR_OTA_ROLLBACK_INVALID_STATE`) |
+| `Refused the update: the download didn't start` | The Device can't reach `DEVICE_BACKEND_URL` (`ESP_ERR_HTTP_CONNECT`), or the link was already used or over 10 minutes old (`File not found(404)` just above) |
+| `Refused the update: the download failed` | The connection dropped, the download took over 10 minutes (`ESP_ERR_HTTPS_OTA_IN_PROGRESS`), the file isn't an ESP32 image, or the running Release hasn't marked itself valid yet (`ESP_ERR_OTA_ROLLBACK_INVALID_STATE`) |
+| `Refused the update: reading it back failed` | The flash couldn't be read; the board may be failing |
+| `Refused the update: not enough memory to start it` | The running Release had too little free memory for the download; restart the Device and try again |
 | `Refused the update: its SHA-256 is…` | What arrived isn't what the backend sent |
 | `Refused the update: the image isn't bootable` | The image is damaged or incomplete |
 | `This Release sent no good Reading within 5 minutes` | The Release went back by itself; the lines before say what was missing: the broker, the clock or the SHT31 |

@@ -19,6 +19,7 @@
 #endif
 
 #define PROVE_WITHIN_MIN 5
+#define DOWNLOAD_WITHIN_MIN 10
 
 static const char *TAG = "update";
 
@@ -35,9 +36,13 @@ static void go_back(void *arg) {
 
 void update_start(void) {
     esp_ota_img_states_t state;
-    // A Device flashed over USB has no state for its slot, and nothing to prove.
-    if (esp_ota_get_state_partition(esp_ota_get_running_partition(), &state) != ESP_OK ||
-        state != ESP_OTA_IMG_PENDING_VERIFY) {
+    esp_err_t err = esp_ota_get_state_partition(esp_ota_get_running_partition(), &state);
+    // With its OTA data lost, the bootloader falls back to a slot without a state: nothing to go back to, so keep it.
+    if (err == ESP_ERR_NOT_FOUND) {
+        return;
+    }
+    ESP_ERROR_CHECK(err);
+    if (state != ESP_OTA_IMG_PENDING_VERIFY) {
         return;
     }
     ESP_LOGW(TAG, "First boot of this Release; it has %d minutes to get online and send a good Reading",
@@ -99,9 +104,11 @@ static bool install(const core_update_t *update) {
         ESP_LOGE(TAG, "Refused the update: the download didn't start (%s)", esp_err_to_name(err));
         return false;
     }
+    // A backend that hangs with the connection open would otherwise keep the Device from taking any later update.
+    const int64_t deadline = esp_timer_get_time() + DOWNLOAD_WITHIN_MIN * 60 * 1000000LL;
     do {
         err = esp_https_ota_perform(ota);
-    } while (err == ESP_ERR_HTTPS_OTA_IN_PROGRESS);
+    } while (err == ESP_ERR_HTTPS_OTA_IN_PROGRESS && esp_timer_get_time() < deadline);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "Refused the update: the download failed (%s)", esp_err_to_name(err));
         esp_https_ota_abort(ota);

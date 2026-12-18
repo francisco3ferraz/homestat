@@ -292,6 +292,7 @@ static void update_takes_a_url_of_255_characters_and_refuses_256(void) {
     snprintf(command, sizeof command, "{\"url\":\"%.255s\",\"sha256\":\"" SHA256 "\"}", url);
     TEST_ASSERT_TRUE(parse_update(command, &update));
     TEST_ASSERT_EQUAL_size_t(255, strlen(update.url));
+    TEST_ASSERT_EQUAL_STRING_LEN(url, update.url, 255);
     snprintf(command, sizeof command, "{\"url\":\"%s\",\"sha256\":\"" SHA256 "\"}", url);
     TEST_ASSERT_FALSE(parse_update(command, &update));
 }

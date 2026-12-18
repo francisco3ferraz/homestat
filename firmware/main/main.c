@@ -95,8 +95,9 @@ static void on_mqtt(void *arg, esp_event_base_t base, int32_t event_id, void *da
         if (esp_mqtt_client_subscribe_single(client, topics.ota, 1) < 0 ||
             esp_mqtt_client_publish(client, topics.announce, announce, 0, 1, 1) < 0 ||
             esp_mqtt_client_publish(client, topics.status, online, 0, 1, 1) < 0) {
-            // A failed write drops the connection, so the client reconnects and this runs again.
+            // A failed subscribe leaves the connection up, so drop it: the client reconnects and this runs again.
             ESP_LOGE(TAG, "Subscribing to updates or publishing the announce and online failed");
+            ESP_ERROR_CHECK(esp_mqtt_client_disconnect(client));
         }
         break;
     case MQTT_EVENT_DATA: {
