@@ -18,7 +18,8 @@ inputs() {
       backend) echo backend contract deploy ;;
       # The dashboard's types come from the OpenAPI document the backend build writes.
       dashboard) echo dashboard backend/src/Homestat.Api/openapi.json ;;
-      firmware | firmware-host) echo firmware ;;
+      # The core's tests read the contract's golden update commands.
+      firmware | firmware-host) echo firmware contract/examples ;;
     esac
   done
 }

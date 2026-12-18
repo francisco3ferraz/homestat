@@ -1,6 +1,7 @@
 #include "core.h"
 #include "unity.h"
 
+#include <glob.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -43,6 +44,7 @@ static void topics_live_under_the_device_id(void) {
     TEST_ASSERT_EQUAL_STRING("homestat/devices/a4cf12b3c4d5/announce", topics.announce);
     TEST_ASSERT_EQUAL_STRING("homestat/devices/a4cf12b3c4d5/readings", topics.readings);
     TEST_ASSERT_EQUAL_STRING("homestat/devices/a4cf12b3c4d5/status", topics.status);
+    TEST_ASSERT_EQUAL_STRING("homestat/devices/a4cf12b3c4d5/ota", topics.ota);
 }
 
 static void online_status_matches_its_expected_file(void) {
@@ -184,6 +186,116 @@ static void readings_fail_with_nothing_written_when_one_byte_short(void) {
     TEST_ASSERT_EQUAL_STRING("", payload);
 }
 
+#define SHA256 "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+
+static bool parse_update(const char *command, core_update_t *update) {
+    return core_update(command, strlen(command), update);
+}
+
+static bool parse_golden_update(const char *path, core_update_t *update) {
+    char command[512];
+    FILE *f = fopen(path, "rb");
+    TEST_ASSERT_NOT_NULL_MESSAGE(f, path);
+    size_t n = fread(command, 1, sizeof command, f);
+    TEST_ASSERT_TRUE_MESSAGE(feof(f), "golden example larger than the test's buffer");
+    fclose(f);
+    return core_update(command, n, update);
+}
+
+// Parses every one of the contract's golden update commands a pattern finds; glob fails when it finds none.
+static void check_golden_updates(const char *pattern, bool taken) {
+    glob_t found;
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, glob(pattern, 0, NULL, &found), pattern);
+    for (size_t i = 0; i < found.gl_pathc; i++) {
+        core_update_t update;
+        TEST_ASSERT_EQUAL_MESSAGE(taken, parse_golden_update(found.gl_pathv[i], &update), found.gl_pathv[i]);
+    }
+    globfree(&found);
+}
+
+static void update_takes_every_valid_golden_example(void) {
+    check_golden_updates("../contract/examples/valid/ota/*.json", true);
+}
+
+static void update_refuses_every_invalid_golden_example(void) {
+    check_golden_updates("../contract/examples/invalid/ota/*.json", false);
+}
+
+static void update_gives_the_exact_url_and_sha256(void) {
+    core_update_t update;
+    TEST_ASSERT_TRUE(parse_update(
+        "{\"url\":\"http://192.168.1.10:8080/api/firmware/download/a4cf12b3c4d5/0f1e\",\"sha256\":\"" SHA256 "\"}",
+        &update));
+    TEST_ASSERT_EQUAL_STRING("http://192.168.1.10:8080/api/firmware/download/a4cf12b3c4d5/0f1e", update.url);
+    TEST_ASSERT_EQUAL_STRING(SHA256, update.sha256);
+}
+
+static void update_takes_its_fields_in_any_order_and_spacing(void) {
+    core_update_t update;
+    TEST_ASSERT_TRUE(
+        parse_update(" {\r\n\t\"sha256\" : \"" SHA256 "\" , \"url\" : \"https://backend/image\" } \n", &update));
+    TEST_ASSERT_EQUAL_STRING("https://backend/image", update.url);
+    TEST_ASSERT_EQUAL_STRING(SHA256, update.sha256);
+}
+
+// An MQTT payload has no NUL after it, so a command cut short must not be completed by what follows it in memory.
+static void update_reads_no_further_than_its_length(void) {
+    const char command[] = "{\"url\":\"http://b/i\",\"sha256\":\"" SHA256 "\"}";
+    core_update_t update;
+    for (size_t len = 0; len < strlen(command); len++) {
+        TEST_ASSERT_FALSE(core_update(command, len, &update));
+    }
+    TEST_ASSERT_TRUE(core_update(command, strlen(command), &update));
+}
+
+static void update_refuses_malformed_commands(void) {
+    const char *const malformed[] = {
+        "null",
+        "[]",
+        "{}",
+        "{\"url\":\"http://b/i\" \"sha256\":\"" SHA256 "\"}",
+        "{\"url\":\"http://b/i\",\"sha256\":\"" SHA256 "\",}",
+        "{\"url\":\"http://b/i\",\"sha256\":\"" SHA256 "\"}}",
+        "{\"url\":\"http://b/i\",\"url\":\"http://b/i\"}",
+        "{\"url\":\"http://b/i\",\"url\":\"http://b/i\",\"sha256\":\"" SHA256 "\"}",
+        "{\"url\":7,\"sha256\":\"" SHA256 "\"}",
+        "{\"url\":\"\",\"sha256\":\"" SHA256 "\"}",
+        "{\"url\":\"http://b/\\u0069\",\"sha256\":\"" SHA256 "\"}",
+        "{\"url\":\"http://b/i\n\",\"sha256\":\"" SHA256 "\"}",
+    };
+    for (size_t i = 0; i < sizeof malformed / sizeof malformed[0]; i++) {
+        core_update_t update;
+        TEST_ASSERT_FALSE_MESSAGE(parse_update(malformed[i], &update), malformed[i]);
+    }
+}
+
+static void update_refuses_a_sha256_that_is_not_64_lowercase_hex_digits(void) {
+    const char *const hashes[] = {
+        "",
+        "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a0",
+        SHA256 "0",
+        "gf86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+    };
+    for (size_t i = 0; i < sizeof hashes / sizeof hashes[0]; i++) {
+        char command[128];
+        snprintf(command, sizeof command, "{\"url\":\"http://b/i\",\"sha256\":\"%s\"}", hashes[i]);
+        core_update_t update;
+        TEST_ASSERT_FALSE_MESSAGE(parse_update(command, &update), hashes[i]);
+    }
+}
+
+static void update_takes_a_url_of_255_characters_and_refuses_256(void) {
+    char url[257] = "http://b/";
+    memset(url + strlen(url), 'i', 256 - strlen("http://b/"));
+    char command[512];
+    core_update_t update;
+    snprintf(command, sizeof command, "{\"url\":\"%.255s\",\"sha256\":\"" SHA256 "\"}", url);
+    TEST_ASSERT_TRUE(parse_update(command, &update));
+    TEST_ASSERT_EQUAL_size_t(255, strlen(update.url));
+    snprintf(command, sizeof command, "{\"url\":\"%s\",\"sha256\":\"" SHA256 "\"}", url);
+    TEST_ASSERT_FALSE(parse_update(command, &update));
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(device_id_is_the_mac_as_lowercase_hex);
@@ -207,5 +319,13 @@ int main(void) {
     RUN_TEST(readings_match_their_expected_file);
     RUN_TEST(readings_fit_a_buffer_of_exactly_their_length_plus_nul);
     RUN_TEST(readings_fail_with_nothing_written_when_one_byte_short);
+    RUN_TEST(update_takes_every_valid_golden_example);
+    RUN_TEST(update_refuses_every_invalid_golden_example);
+    RUN_TEST(update_gives_the_exact_url_and_sha256);
+    RUN_TEST(update_takes_its_fields_in_any_order_and_spacing);
+    RUN_TEST(update_reads_no_further_than_its_length);
+    RUN_TEST(update_refuses_malformed_commands);
+    RUN_TEST(update_refuses_a_sha256_that_is_not_64_lowercase_hex_digits);
+    RUN_TEST(update_takes_a_url_of_255_characters_and_refuses_256);
     return UNITY_END();
 }

@@ -12,6 +12,77 @@ void core_topics(const char id[CORE_DEVICE_ID_LEN + 1], core_topics_t *topics) {
     snprintf(topics->announce, CORE_TOPIC_SIZE, "homestat/devices/%s/announce", id);
     snprintf(topics->readings, CORE_TOPIC_SIZE, "homestat/devices/%s/readings", id);
     snprintf(topics->status, CORE_TOPIC_SIZE, "homestat/devices/%s/status", id);
+    snprintf(topics->ota, CORE_TOPIC_SIZE, "homestat/devices/%s/ota", id);
+}
+
+typedef struct {
+    const char *next;
+    const char *end;
+} json_cursor_t;
+
+static void skip_space(json_cursor_t *json) {
+    while (json->next < json->end &&
+           (*json->next == ' ' || *json->next == '\t' || *json->next == '\r' || *json->next == '\n')) {
+        json->next++;
+    }
+}
+
+// Steps over c, and any space before it, if it comes next.
+static bool take(json_cursor_t *json, char c) {
+    skip_space(json);
+    if (json->next == json->end || *json->next != c) {
+        return false;
+    }
+    json->next++;
+    return true;
+}
+
+// Reads a string of printable ASCII without escapes, whole or not at all.
+static bool take_string(json_cursor_t *json, char *buf, size_t size) {
+    if (!take(json, '"')) {
+        return false;
+    }
+    size_t len = 0;
+    for (; json->next < json->end && *json->next != '"'; json->next++) {
+        char c = *json->next;
+        if (c <= ' ' || c > '~' || c == '\\' || len + 1 == size) {
+            return false;
+        }
+        buf[len++] = c;
+    }
+    buf[len] = '\0';
+    return take(json, '"');
+}
+
+bool core_update(const char *json, size_t len, core_update_t *update) {
+    json_cursor_t cursor = {json, json + len};
+    update->url[0] = '\0';
+    update->sha256[0] = '\0';
+    if (!take(&cursor, '{')) {
+        return false;
+    }
+    do {
+        char key[sizeof "sha256"];
+        if (!take_string(&cursor, key, sizeof key) || !take(&cursor, ':')) {
+            return false;
+        }
+        bool taken = false;
+        if (strcmp(key, "url") == 0 && update->url[0] == '\0') {
+            taken = take_string(&cursor, update->url, sizeof update->url);
+        } else if (strcmp(key, "sha256") == 0 && update->sha256[0] == '\0') {
+            taken = take_string(&cursor, update->sha256, sizeof update->sha256);
+        }
+        if (!taken) {
+            return false;
+        }
+    } while (take(&cursor, ','));
+    if (!take(&cursor, '}')) {
+        return false;
+    }
+    skip_space(&cursor);
+    return cursor.next == cursor.end &&
+           (strncmp(update->url, "http://", 7) == 0 || strncmp(update->url, "https://", 8) == 0) &&
+           strspn(update->sha256, "0123456789abcdef") == CORE_SHA256_HEX_LEN;
 }
 
 static bool write_whole(char *buf, size_t size, int written) {

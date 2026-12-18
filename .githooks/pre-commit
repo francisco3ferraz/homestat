@@ -21,6 +21,8 @@ add() {
 for f in $(git diff --cached --name-only); do
   case "$f" in
     simulator/*) add go ;;
+    # The firmware's tests read the golden update commands.
+    contract/examples/*/ota/*) add go backend firmware ;;
     # The backend tests run the contract's golden examples and the Mosquitto config.
     contract/*) add go backend ;;
     deploy/*) add backend ;;

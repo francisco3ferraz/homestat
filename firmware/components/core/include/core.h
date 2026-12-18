@@ -18,10 +18,24 @@ typedef struct {
     char announce[CORE_TOPIC_SIZE];
     char readings[CORE_TOPIC_SIZE];
     char status[CORE_TOPIC_SIZE];
+    char ota[CORE_TOPIC_SIZE];
 } core_topics_t;
 
-// Writes a Device's three topics, homestat/devices/<id>/announce, .../readings and .../status.
+// Writes a Device's four topics, homestat/devices/<id>/announce, .../readings, .../status and .../ota.
 void core_topics(const char id[CORE_DEVICE_ID_LEN + 1], core_topics_t *topics);
+
+#define CORE_UPDATE_URL_MAX_LEN 255
+#define CORE_SHA256_HEX_LEN 64
+
+typedef struct {
+    char url[CORE_UPDATE_URL_MAX_LEN + 1];
+    char sha256[CORE_SHA256_HEX_LEN + 1];
+} core_update_t;
+
+// Reads an update command of len bytes, {"url":"...","sha256":"<64 lowercase hex>"}. Returns false, leaving update
+// unspecified, for anything else: a field missing, repeated or unknown, a URL that isn't http or https or is longer
+// than CORE_UPDATE_URL_MAX_LEN, or a backslash escape, which the URLs the backend sends never need.
+bool core_update(const char *json, size_t len, core_update_t *update);
 
 typedef enum { CORE_OFFLINE, CORE_ONLINE } core_state_t;
 
