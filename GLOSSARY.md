@@ -49,7 +49,7 @@ The **Firmware Release** whose **Rollout** passed most recently: the one every *
 _Avoid_: Latest release (it need not be the newest)
 
 **Outdated Device**:
-A **Device** running anything other than the **Current Release**. Only an online Outdated Device can be updated.
+A **Device** that reports running a **Firmware Release** other than the **Current Release**; one that reports none is never Outdated. Only an online Outdated Device can be updated.
 
 ## Places & people
 

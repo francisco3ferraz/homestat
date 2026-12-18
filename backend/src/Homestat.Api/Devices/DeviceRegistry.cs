@@ -254,6 +254,20 @@ public sealed class DeviceRegistry(
     /// <summary>Tells the event stream about a change to a Device made outside the registry, such as its Room being deleted.</summary>
     public Task PublishChangedAsync(string id) => OneChangeAtATimeAsync(id, () => PublishAsync(LiveEventTypes.DeviceChanged, id));
 
+    /// <summary>Tells the event stream about each Device that became Outdated, or no longer is, when the Current Release changed.</summary>
+    /// <param name="previousVersion">The last Current Release's version; null when there was none.</param>
+    public async Task PublishOutdatedChangesAsync(string? previousVersion, string version)
+    {
+        IEnumerable<string> changed;
+        await using (var conn = await db.OpenConnectionAsync())
+            changed = await conn.QueryAsync<string>("""
+                select id from devices
+                where discovered_at is not null and coalesce(firmware <> @previousVersion, false) <> coalesce(firmware <> @version, false)
+                """, new { previousVersion, version });
+        foreach (var id in changed)
+            await PublishChangedAsync(id);
+    }
+
     // Each change to a Device and the event announcing it run one at a time. Otherwise two changes could
     // each read the Device back and publish in the opposite order to their writes, leaving the stream's
     // last word on the Device out of date.
@@ -292,10 +306,13 @@ public sealed class DeviceRegistry(
     private async Task<IReadOnlyList<Device>> QueryAsync(string? id)
     {
         await using var conn = await db.OpenConnectionAsync();
-        var devices = await conn.QueryAsync<DeviceRow>("""
-            select id, coalesce(friendly_name, announced_name) as name, room_id as RoomId, online, last_seen_at as LastSeenAt, firmware from devices
-            where discovered_at is not null and (@id is null or id = @id)
-            order by discovered_at, id
+        var devices = await conn.QueryAsync<DeviceRow>($"""
+            select d.id, coalesce(d.friendly_name, d.announced_name) as name, d.room_id as RoomId, d.online, d.last_seen_at as LastSeenAt, d.firmware,
+                coalesce(d.firmware <> current_release.version, false) as Outdated
+            from devices d
+            left join {FirmwareReleaseStore.CurrentRelease} current_release on true
+            where d.discovered_at is not null and (@id is null or d.id = @id)
+            order by d.discovered_at, d.id
             """, new { id });
         var sensors = (await conn.QueryAsync<SensorRow>(
             "select device_id as DeviceId, key from sensors where @id is null or device_id = @id order by position", new { id })).ToLookup(s => s.DeviceId);
@@ -305,7 +322,7 @@ public sealed class DeviceRegistry(
             """, new { id })).ToLookup(m => (m.DeviceId, m.SensorKey));
 
         return devices.Select(d => new Device(
-            d.Id, d.Name, d.RoomId, d.Online, AsUtc(d.LastSeenAt), d.Firmware,
+            d.Id, d.Name, d.RoomId, d.Online, AsUtc(d.LastSeenAt), d.Firmware, d.Outdated,
             sensors[d.Id].Select(s => new Sensor(s.Key,
                 metrics[(d.Id, s.Key)].Select(m => new SensorMetric(m.Key, m.Name, m.Unit, KindFromDb(m.Kind), m.IntervalSeconds)).ToList())).ToList()
         )).ToList();
@@ -327,7 +344,7 @@ public sealed class DeviceRegistry(
 
     private sealed record ForgottenDevice(string Id);
 
-    private sealed record DeviceRow(string Id, string? Name, Guid? RoomId, bool Online, DateTime? LastSeenAt, string? Firmware);
+    private sealed record DeviceRow(string Id, string? Name, Guid? RoomId, bool Online, DateTime? LastSeenAt, string? Firmware, bool Outdated);
 
     private sealed record SensorRow(string DeviceId, string Key);
 

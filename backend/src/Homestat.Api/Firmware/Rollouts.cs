@@ -176,25 +176,31 @@ public sealed class Rollouts(
     /// Passes the Rollout in progress once its Test Device has been online running the Release for the pass duration,
     /// unless the fail duration ran out first.
     /// </summary>
-    public async Task PassDueAsync()
+    /// <returns>
+    /// The version of the Current Release before it passed (null when there was none) and the one it made current, or null
+    /// when none passed. Which Devices are Outdated follows from it.
+    /// </returns>
+    public async Task<(string? Previous, string Current)?> PassDueAsync()
     {
         await _changing.WaitAsync();
         try
         {
             await using var conn = await db.OpenConnectionAsync();
-            var wasCurrent = await conn.ExecuteScalarAsync<Guid?>(
-                "select release_id from rollouts where passed_at is not null order by passed_at desc, id desc limit 1");
+            var wasCurrent = await conn.QuerySingleOrDefaultAsync<(Guid Id, string Version)?>(
+                $"select id, version from {FirmwareReleaseStore.CurrentRelease} current_release");
             // It passed when the pass duration ran out, which the check may only notice a moment later.
-            var passed = await conn.ExecuteScalarAsync<Guid?>($"""
+            var passed = await conn.QuerySingleOrDefaultAsync<(Guid Id, string Version)?>($"""
                 update rollouts r set passed_at = on_release_since + @passAfter
-                where {InProgress} and on_release_since <= @due and on_release_since + @passAfter <= fail_wait_since + @failAfter
-                returning release_id
+                from firmware_releases f
+                where f.id = r.release_id and {InProgress} and on_release_since <= @due and on_release_since + @passAfter <= fail_wait_since + @failAfter
+                returning f.id, f.version
                 """, new { passAfter = settings.PassAfter, failAfter = settings.FailAfter, due = clock.GetUtcNow() - settings.PassAfter });
-            if (passed is not { } releaseId)
-                return;
-            await releases.PublishChangedAsync(releaseId);
-            if (wasCurrent is { } previous && previous != releaseId)
-                await releases.PublishChangedAsync(previous);
+            if (passed is not { } current)
+                return null;
+            await releases.PublishChangedAsync(current.Id);
+            if (wasCurrent is { } previous && previous.Id != current.Id)
+                await releases.PublishChangedAsync(previous.Id);
+            return (wasCurrent?.Version, current.Version);
         }
         finally
         {
