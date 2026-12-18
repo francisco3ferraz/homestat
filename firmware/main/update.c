@@ -35,13 +35,17 @@ static void go_back(void *arg) {
 }
 
 void update_start(void) {
-    esp_ota_img_states_t state;
-    esp_err_t err = esp_ota_get_state_partition(esp_ota_get_running_partition(), &state);
-    // With its OTA data lost, the bootloader falls back to a slot without a state: nothing to go back to, so keep it.
-    if (err == ESP_ERR_NOT_FOUND) {
+    const esp_partition_t *running = esp_ota_get_running_partition();
+    if (esp_ota_get_boot_partition()->address != running->address) {
+        // The bootloader leaves the slot it couldn't boot selected. The next update would then get a second record for
+        // that slot, and ESP-IDF could read the old one and not see that the new Release still has to prove itself.
+        ESP_LOGE(TAG, "The last update can't boot; staying on this Release");
+        ESP_ERROR_CHECK(esp_ota_set_boot_partition(running));
+        ESP_ERROR_CHECK(esp_ota_mark_app_valid_cancel_rollback());
         return;
     }
-    ESP_ERROR_CHECK(err);
+    esp_ota_img_states_t state;
+    ESP_ERROR_CHECK(esp_ota_get_state_partition(running, &state));
     if (state != ESP_OTA_IMG_PENDING_VERIFY) {
         return;
     }

@@ -109,6 +109,7 @@ The dashboard shows only that the Device came back on another version, or didn't
 | `Refused the update: not enough memory to start it` | The running Release had too little free memory for the download; restart the Device and try again |
 | `Refused the update: its SHA-256 is…` | What arrived isn't what the backend sent |
 | `Refused the update: the image isn't bootable` | The image is damaged or incomplete |
+| `The last update can't boot` | The bootloader turned the new Release down and started the previous one |
 | `This Release sent no good Reading within 5 minutes` | The Release went back by itself; the lines before say what was missing: the broker, the clock or the SHT31 |
 
 After a refusal the Device keeps running its Release, without a restart.
