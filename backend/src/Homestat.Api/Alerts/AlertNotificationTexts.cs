@@ -34,7 +34,8 @@ public static class AlertNotificationTexts
         ResolveReason.RuleDeleted => "Its rule was deleted.",
         ResolveReason.RuleDisabled => "Its rule was disabled.",
         ResolveReason.NoLongerApplies => "Its rule no longer covers the Device.",
-        _ => throw new ArgumentOutOfRangeException(nameof(reason)),
+        // A cleared Alert has its own text, which says what the Reading now is.
+        ResolveReason.Cleared => throw new ArgumentOutOfRangeException(nameof(reason)),
     };
 
     private static string Rule(Subject s) => s.Condition.Operator switch
@@ -54,7 +55,6 @@ public static class AlertNotificationTexts
         ConditionOperator.Outside => $"outside {Number(condition.Min!.Value, null)}–{Number(condition.Max!.Value, unit)}",
         ConditionOperator.IsYes => "yes",
         ConditionOperator.IsNo => "no",
-        _ => throw new ArgumentOutOfRangeException(nameof(condition)),
     };
 
     private static string Value(object value, string? unit) => value switch

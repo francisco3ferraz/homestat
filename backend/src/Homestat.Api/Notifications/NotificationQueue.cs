@@ -138,7 +138,6 @@ public sealed class NotificationQueue(NpgsqlDataSource db, LiveEvents events, Sy
         NotificationSubject.DeviceOffline => "device-offline",
         NotificationSubject.DeviceOnline => "device-online",
         NotificationSubject.RolloutFailed => "rollout-failed",
-        _ => throw new ArgumentOutOfRangeException(nameof(subject)),
     };
 
     private static string ToDb(NotificationStatus status) => status.ToString().ToLowerInvariant();

@@ -374,7 +374,6 @@ public sealed class AlertService(NpgsqlDataSource db, AlertRuleStore rules, Noti
         ConditionOperator.Outside => new Rules.Condition.Outside(condition.Min!.Value, condition.Max!.Value),
         ConditionOperator.IsYes => new Rules.Condition.IsYes(),
         ConditionOperator.IsNo => new Rules.Condition.IsNo(),
-        _ => throw new ArgumentOutOfRangeException(nameof(condition)),
     };
 
     private static ResolveReason FromEngine(Rules.ForceResolveReason reason) => reason switch
@@ -385,7 +384,6 @@ public sealed class AlertService(NpgsqlDataSource db, AlertRuleStore rules, Noti
         Rules.ForceResolveReason.RuleDeleted => ResolveReason.RuleDeleted,
         Rules.ForceResolveReason.RuleDisabled => ResolveReason.RuleDisabled,
         Rules.ForceResolveReason.NoLongerApplies => ResolveReason.NoLongerApplies,
-        _ => throw new ArgumentOutOfRangeException(nameof(reason)),
     };
 
     private static string ReasonToDb(ResolveReason reason) => reason switch
@@ -397,7 +395,6 @@ public sealed class AlertService(NpgsqlDataSource db, AlertRuleStore rules, Noti
         ResolveReason.RuleDeleted => "rule-deleted",
         ResolveReason.RuleDisabled => "rule-disabled",
         ResolveReason.NoLongerApplies => "no-longer-applies",
-        _ => throw new ArgumentOutOfRangeException(nameof(reason)),
     };
 
     private static ResolveReason ReasonFromDb(string reason) => Enum.GetValues<ResolveReason>().Single(r => ReasonToDb(r) == reason);

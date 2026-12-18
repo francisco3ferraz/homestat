@@ -195,7 +195,6 @@ public sealed class AlertRuleStore(NpgsqlDataSource db)
         ConditionOperator.Outside => "outside",
         ConditionOperator.IsYes => "is-yes",
         ConditionOperator.IsNo => "is-no",
-        _ => throw new ArgumentOutOfRangeException(nameof(op)),
     };
 
     internal static ConditionOperator OperatorFromDb(string op) => Enum.GetValues<ConditionOperator>().Single(o => OperatorToDb(o) == op);
