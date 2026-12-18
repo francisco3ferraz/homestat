@@ -6,6 +6,7 @@ import { useHomeData } from '../../home/context'
 import { Highlight } from '../../components/Highlight'
 import PageHeading from '../../components/PageHeading'
 import OnlineStatus from './OnlineStatus'
+import { OutdatedSign, UpdateButton } from './Outdated'
 import RoomPicker from './RoomPicker'
 
 type Filter = { value: string; label: string; keeps: (device: Device) => boolean }
@@ -114,6 +115,12 @@ function DeviceRow({ device }: { device: Device }) {
         {device.firmware !== null && (
           <div className="truncate text-xs text-muted">
             Firmware <span className="font-mono">{device.firmware}</span>
+          </div>
+        )}
+        {device.outdated && (
+          <div className="mt-1.5 flex flex-wrap items-center gap-2">
+            <OutdatedSign device={device} />
+            <UpdateButton device={device} />
           </div>
         )}
       </div>

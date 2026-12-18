@@ -33,5 +33,5 @@ test('The Admin starts a Rollout on an online Test Device that reports a Release
   await expect(release).toContainText(`Parents' bedroom has run ${version} since`, { timeout: 30_000 })
   await expect(release).toContainText("Passed on Parents' bedroom", { timeout: 30_000 })
   await expect(release).toContainText('Current')
-  await expect(release.getByRole('button', { name: 'Start Rollout' })).toBeVisible()
+  await expect(release.getByRole('button', { name: 'Start Rollout' })).toHaveCount(0)
 })

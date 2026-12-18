@@ -304,6 +304,8 @@ export function useHome(onLoggedOut: () => void) {
       ),
     startRollout: (id: string, testDeviceId: string) =>
       act(api.POST('/api/firmware-releases/{id}/rollout', { params: { path: { id } }, body: { testDeviceId } }), 'start the Rollout'),
+    updateDevice: (id: string) => act(api.POST('/api/devices/{id}/update', { params: { path: { id } } }), 'update the Device'),
+    updateOutdatedDevices: () => act(api.POST('/api/devices/update-outdated'), 'update the Outdated Devices'),
   }
 }
 

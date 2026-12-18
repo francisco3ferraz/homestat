@@ -5,6 +5,7 @@ import PageHeading from '../../components/PageHeading'
 import { useHomeData } from '../../home/context'
 import { formatTime } from '../../lib/time'
 import { deviceName } from '../devices/device'
+import { rolloutInProgress } from './release'
 import RolloutDialog from './RolloutDialog'
 
 const states: Record<FirmwareReleaseState, string> = {
@@ -16,10 +17,18 @@ const states: Record<FirmwareReleaseState, string> = {
 
 /** Every Firmware Release, uploaded here from the firmware's build folder, with how its latest Rollout went. */
 export default function Releases() {
-  const { releases, devices, error, uploadRelease } = useHomeData()
+  const { releases, devices, error, uploadRelease, updateOutdatedDevices } = useHomeData()
   const [rollingOut, setRollingOut] = useState<FirmwareRelease>()
-  // Only one Rollout runs at a time.
-  const canStart = !releases?.some((r) => r.state === 'rollout-in-progress')
+  const [updating, setUpdating] = useState(false)
+  const inProgress = rolloutInProgress(releases)
+  // An offline one would miss the update command.
+  const updatable = devices?.filter((d) => d.outdated && d.online).length ?? 0
+
+  async function updateAll() {
+    setUpdating(true)
+    await updateOutdatedDevices()
+    setUpdating(false)
+  }
 
   async function upload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -50,6 +59,16 @@ export default function Releases() {
         note="Each upload is a Firmware Release: the firmware's build/homestat.bin, built from committed code. Its version is read from the build. A Rollout tries it on one Test Device before it becomes the Current Release."
         action={uploadForm}
       />
+      {!inProgress && updatable > 0 && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-card px-5 py-3 text-sm">
+          <p>
+            {updatable} online {updatable === 1 ? "Device isn't" : "Devices aren't"} on the Current Release.
+          </p>
+          <button type="button" className={button} disabled={updating} onClick={updateAll}>
+            Update all outdated
+          </button>
+        </div>
+      )}
       {releases === undefined ? (
         !error && <p className="text-sm text-muted">Loading…</p>
       ) : (
@@ -90,8 +109,9 @@ export default function Releases() {
                         <RolloutProgress release={release} devices={devices} />
                       </td>
                       <td className="px-5 py-2.5 text-right">
-                        {/* A Release whose Rollout failed is known to be bad; a fixed build is a new upload. */}
-                        {canStart && release.state !== 'failed' && (
+                        {/* A Release whose Rollout failed is known to be bad; a fixed build is a new upload. The Current
+                            Release has passed already; the other Devices are updated to it. */}
+                        {!inProgress && release.state !== 'failed' && !release.current && (
                           <button type="button" onClick={() => setRollingOut(release)} className={`${button} whitespace-nowrap`}>
                             Start Rollout
                           </button>
