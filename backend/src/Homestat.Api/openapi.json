@@ -295,12 +295,105 @@
         }
       }
     },
+    "/api/devices/{id}/update": {
+      "post": {
+        "tags": [
+          "Firmware"
+        ],
+        "summary": "Sends an Outdated Device the Current Release's update command. Refused while a Rollout is in progress, when\nthere is no Current Release, and for a Device that is offline, reports no Firmware Release or already runs\nthe Current Release. Whether it took the update isn't tracked: it stops being Outdated once it announces the\nCurrent Release.",
+        "operationId": "UpdateDevice",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/devices/update-outdated": {
+      "post": {
+        "tags": [
+          "Firmware"
+        ],
+        "summary": "Sends every online Outdated Device the Current Release's update command. Refused while a Rollout is in\nprogress and when there is no Current Release.",
+        "operationId": "UpdateOutdatedDevices",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/firmware/download/{deviceId}/{token}": {
+      "get": {
+        "tags": [
+          "Firmware"
+        ],
+        "summary": "Downloads the Firmware Release an update command sent this Device, with no login. The token works once,\nfor that Device only, until 10 minutes after the command; otherwise 404.",
+        "operationId": "DownloadFirmwareRelease",
+        "parameters": [
+          {
+            "name": "deviceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
     "/api/events": {
       "get": {
         "tags": [
           "Events"
         ],
-        "summary": "One server-sent event stream with every change in the home. Each event has an ID; reconnecting with\nLast-Event-ID replays the events missed since, or sends \"resync\" when they can't be replayed.\nEvent types: readings-received (Reading[], never held ones), room-created and room-changed (Room), room-deleted\n({ id }; its Devices each get a device-changed, its subscribers a person-changed), person-created and person-changed\n(Person), person-deleted ({ id }; their Notifications stay in the log, with no personId), notification-queued and notification-changed (Notification), device-discovered, device-changed, device-online\nand device-offline (Device), device-forgotten ({ id }; its Metric Conflicts go with it), metric-defined and\nmetric-changed (Metric), metric-conflict-raised and metric-conflict-resolved (MetricConflict), alert-pending, alert-fired, alert-resolved and\nalert-cancelled (Alert; a cancelled Alert leaves the Alert log), alert-rule-created and\nalert-rule-changed (AlertRule), alert-rule-deleted ({ id }; also for a forgotten Device's Device Rules),\nsystem-status-changed (SystemStatus, whenever any of its fields changes), resync.",
+        "summary": "One server-sent event stream with every change in the home. Each event has an ID; reconnecting with\nLast-Event-ID replays the events missed since, or sends \"resync\" when they can't be replayed.\nEvent types: readings-received (Reading[], never held ones), room-created and room-changed (Room), room-deleted\n({ id }; its Devices each get a device-changed, its subscribers a person-changed), person-created and person-changed\n(Person), person-deleted ({ id }; their Notifications stay in the log, with no personId), notification-queued and notification-changed (Notification), device-discovered, device-changed, device-online\nand device-offline (Device; a new Current Release sends a device-changed for each Device that becomes Outdated or no longer is), device-forgotten ({ id }; its Metric Conflicts go with it), metric-defined and\nmetric-changed (Metric), metric-conflict-raised and metric-conflict-resolved (MetricConflict), alert-pending, alert-fired, alert-resolved and\nalert-cancelled (Alert; a cancelled Alert leaves the Alert log), alert-rule-created and\nalert-rule-changed (AlertRule), alert-rule-deleted ({ id }; also for a forgotten Device's Device Rules),\nsystem-status-changed (SystemStatus, whenever any of its fields changes), firmware-release-uploaded and\nfirmware-release-changed (FirmwareRelease; a change to its Rollout or to whether it is the Current Release), resync.",
         "operationId": "StreamEvents",
         "responses": {
           "200": {
@@ -386,7 +479,7 @@
         "tags": [
           "Devices"
         ],
-        "summary": "Lists every discovered Device with its Room, Sensors, Metrics, online state and last-seen time.",
+        "summary": "Lists every discovered Device with its Room, Sensors, Metrics, online state, last-seen time, the Firmware Release it reports running and whether that makes it an Outdated Device.",
         "operationId": "ListDevices",
         "responses": {
           "200": {
@@ -1251,6 +1344,144 @@
           }
         }
       }
+    },
+    "/api/firmware-releases": {
+      "get": {
+        "tags": [
+          "Firmware"
+        ],
+        "summary": "Lists every Firmware Release, newest upload first.",
+        "operationId": "ListFirmwareReleases",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FirmwareRelease"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Firmware"
+        ],
+        "summary": "Uploads a firmware build, the raw .bin, as a Firmware Release. Its version is read from the build itself; a version built from uncommitted changes (ending in -dirty) or already uploaded is refused.",
+        "operationId": "UploadFirmwareRelease",
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "$ref": "#/components/schemas/Stream"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirmwareRelease"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/firmware-releases/{id}/rollout": {
+      "post": {
+        "tags": [
+          "Firmware"
+        ],
+        "summary": "Starts a Rollout of the Release on one Test Device, sending it the update command. Refused while another\nRollout is in progress, for a Release whose Rollout failed, for the Current Release, and for a Test Device that is offline or reports\nno Firmware Release. It passes once the Test Device has been online running the Release for the pass\nduration, and the Release becomes the Current Release. It fails, and every Admin gets a rollout-failed\nNotification, when the Test Device comes back on another version, or when it hasn't passed by the fail\nduration after the command.",
+        "operationId": "StartRollout",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartRolloutRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirmwareRelease"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1519,6 +1750,8 @@
           "roomId",
           "online",
           "lastSeenAt",
+          "firmware",
+          "outdated",
           "sensors"
         ],
         "type": "object",
@@ -1549,6 +1782,15 @@
             ],
             "format": "date-time"
           },
+          "firmware": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "outdated": {
+            "type": "boolean"
+          },
           "sensors": {
             "type": "array",
             "items": {
@@ -1556,6 +1798,58 @@
             }
           }
         }
+      },
+      "FirmwareRelease": {
+        "required": [
+          "id",
+          "version",
+          "sha256",
+          "uploadedAt",
+          "state",
+          "current",
+          "rollout"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "uploadedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "state": {
+            "$ref": "#/components/schemas/FirmwareReleaseState"
+          },
+          "current": {
+            "type": "boolean"
+          },
+          "rollout": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Rollout"
+              }
+            ]
+          }
+        }
+      },
+      "FirmwareReleaseState": {
+        "enum": [
+          "never-rolled-out",
+          "rollout-in-progress",
+          "passed",
+          "failed"
+        ]
       },
       "HistoryResolution": {
         "enum": [
@@ -1858,7 +2152,8 @@
           "alert-resolved",
           "alert-reminder",
           "device-offline",
-          "device-online"
+          "device-online",
+          "rollout-failed"
         ]
       },
       "Person": {
@@ -2096,6 +2391,53 @@
           null
         ]
       },
+      "Rollout": {
+        "required": [
+          "testDeviceId",
+          "startedAt",
+          "onReleaseSince",
+          "passedAt",
+          "failedAt",
+          "wentBackTo"
+        ],
+        "type": "object",
+        "properties": {
+          "testDeviceId": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "onReleaseSince": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "passedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "failedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "wentBackTo": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "Room": {
         "required": [
           "id",
@@ -2233,6 +2575,21 @@
           }
         }
       },
+      "StartRolloutRequest": {
+        "required": [
+          "testDeviceId"
+        ],
+        "type": "object",
+        "properties": {
+          "testDeviceId": {
+            "type": "string"
+          }
+        }
+      },
+      "Stream": {
+        "type": "string",
+        "format": "binary"
+      },
       "SystemStatus": {
         "required": [
           "broker",
@@ -2273,6 +2630,9 @@
     },
     {
       "name": "Status"
+    },
+    {
+      "name": "Firmware"
     },
     {
       "name": "Events"

@@ -25,7 +25,16 @@ func (s *Simulator) Handler() http.Handler {
 	mux.HandleFunc("POST /devices/{id}/sensors", s.act(http.StatusCreated, (*device).addSensor))
 	mux.HandleFunc("DELETE /devices/{id}/sensors/{key}", s.act(http.StatusNoContent, (*device).removeSensor))
 	mux.HandleFunc("PATCH /devices/{id}/metrics/{key}", s.act(http.StatusNoContent, (*device).redefineMetric))
+	mux.HandleFunc("POST /devices/{id}/roll-back-next-update", s.act(http.StatusNoContent, (*device).armRollBack))
 	return mux
+}
+
+// armRollBack makes the Device's next update that downloads and checks out go back to its old version, as firmware
+// does when the new Release fails its health check.
+func (d *device) armRollBack(*http.Request) error {
+	d.rollBackNextUpdate = true
+	d.log.Info("the next update will roll back")
+	return nil
 }
 
 type deviceView struct {

@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
+	"net/http"
 	"sync"
 	"time"
 
@@ -18,14 +20,15 @@ type Simulator struct {
 	creds   Credentials
 }
 
-func New(home Home, dialer Dialer, creds Credentials, log *slog.Logger) *Simulator {
+func New(home Home, dialer Dialer, creds Credentials, downloads *http.Client, log *slog.Logger) *Simulator {
 	s := &Simulator{byID: map[string]*device{}, dialer: dialer, creds: creds}
 	for _, spec := range home.Devices {
 		d := &device{
-			spec:    spec,
-			log:     log.With("device", spec.ID),
-			cmds:    make(chan func()),
-			stopped: make(chan struct{}),
+			spec:      spec,
+			log:       log.With("device", spec.ID),
+			downloads: downloads,
+			cmds:      make(chan func()),
+			stopped:   make(chan struct{}),
 		}
 		s.devices = append(s.devices, d)
 		s.byID[spec.ID] = d
@@ -67,19 +70,22 @@ const (
 )
 
 type device struct {
-	log     *slog.Logger
-	stopped chan struct{}
+	log       *slog.Logger
+	downloads *http.Client
+	stopped   chan struct{}
 
 	// The fields below are owned by the run goroutine. Other goroutines reach
 	// them only through do, which sends a function on cmds for it to run.
 	cmds chan func()
 
-	spec     DeviceSpec
-	state    deviceState
-	conn     Conn // set only while online
-	readings *readingsLoop
-	retryAt  time.Time
-	backoff  time.Duration
+	spec               DeviceSpec
+	state              deviceState
+	conn               Conn          // set only while online
+	ota                <-chan []byte // the connection's update commands
+	rollBackNextUpdate bool
+	readings           *readingsLoop
+	retryAt            time.Time
+	backoff            time.Duration
 }
 
 var errStopped = errors.New("the simulator has stopped")
@@ -113,7 +119,7 @@ func (d *device) run(ctx context.Context, dialer Dialer, creds Credentials) {
 				d.idle(ctx, time.After(wait))
 				continue
 			}
-			conn, err := dialer.Dial(ctx, opts)
+			conn, err := d.connect(ctx, dialer, opts)
 			if err != nil {
 				if ctx.Err() == nil {
 					d.log.Warn("connect failed", "err", err, "retry_in", d.backoff)
@@ -133,6 +139,22 @@ func (d *device) run(ctx context.Context, dialer Dialer, creds Credentials) {
 	if d.state == online {
 		d.goOffline()
 	}
+}
+
+// connect dials the broker and subscribes to the Device's update commands, before it announces anything that
+// could lead the backend to send one.
+func (d *device) connect(ctx context.Context, dialer Dialer, opts DialOptions) (Conn, error) {
+	conn, err := dialer.Dial(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
+	if d.ota, err = conn.Subscribe(contract.Topic(d.spec.ID, contract.OTA), 1); err != nil {
+		if closeErr := conn.Close(); closeErr != nil {
+			d.log.Warn("disconnect failed", "err", closeErr)
+		}
+		return nil, fmt.Errorf("subscribe to update commands: %w", err)
+	}
+	return conn, nil
 }
 
 func (d *device) idle(ctx context.Context, wake <-chan time.Time) {
@@ -174,6 +196,8 @@ func (d *device) step(ctx context.Context) {
 		d.conn, d.state, d.retryAt = nil, connecting, time.Time{}
 	case f := <-d.cmds:
 		f()
+	case payload := <-d.ota:
+		d.update(ctx, payload)
 	case <-wake:
 	}
 }

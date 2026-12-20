@@ -23,9 +23,10 @@ type Home struct {
 }
 
 type DeviceSpec struct {
-	ID      string
-	Name    string
-	Sensors []SensorSpec
+	ID       string
+	Name     string
+	Firmware string // the Firmware Release version it announces; empty to announce none
+	Sensors  []SensorSpec
 }
 
 type SensorSpec struct {
@@ -66,9 +67,10 @@ type Pattern struct {
 // Pointer fields are nil when the home file leaves them out, so the profile's value is kept.
 type yamlHome struct {
 	Devices []struct {
-		ID      string       `yaml:"id"`
-		Name    string       `yaml:"name"`
-		Sensors []yamlSensor `yaml:"sensors"`
+		ID       string       `yaml:"id"`
+		Name     string       `yaml:"name"`
+		Firmware string       `yaml:"firmware"`
+		Sensors  []yamlSensor `yaml:"sensors"`
 	} `yaml:"devices"`
 }
 
@@ -124,7 +126,7 @@ func LoadHome(data []byte) (Home, error) {
 	var home Home
 	ids := map[string]bool{}
 	for i, rd := range raw.Devices {
-		d := DeviceSpec{ID: rd.ID, Name: rd.Name}
+		d := DeviceSpec{ID: rd.ID, Name: rd.Name, Firmware: rd.Firmware}
 		if d.Name == "" {
 			return Home{}, fmt.Errorf("home: device %d: name is required", i+1)
 		}

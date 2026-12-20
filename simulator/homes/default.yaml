@@ -2,7 +2,8 @@
 #
 # Each Device needs a name and an id: its stable MAC address as 12 lowercase
 # hex digits. Keep the id fixed, so restarting the simulator reuses the same
-# Device instead of creating a new one.
+# Device instead of creating a new one. `firmware` is the Firmware Release
+# version it announces; leave it out to announce none, as pre-OTA firmware does.
 #
 # A metric either names a default profile (temperature, humidity, motion, gas,
 # wetness) or defines itself in full. Any field next to `profile:` overrides it:
@@ -14,6 +15,7 @@
 devices:
   - id: 02a0c1000001
     name: Living room
+    firmware: v0.1.0
     sensors:
       - key: dht11
         metrics:
@@ -25,6 +27,7 @@ devices:
 
   - id: 02a0c1000002
     name: Kitchen
+    firmware: v0.1.0
     sensors:
       - key: dht11
         metrics:
@@ -38,6 +41,7 @@ devices:
 
   - id: 02a0c1000003
     name: Parents' bedroom
+    firmware: v0.1.0
     sensors:
       - key: dht11
         metrics:
@@ -48,6 +52,7 @@ devices:
 
   - id: 02a0c1000004
     name: Bathroom
+    firmware: v0.1.0
     sensors:
       - key: dht11
         metrics:

@@ -64,4 +64,30 @@ public sealed class DiscoveryTests(Infrastructure infra)
         var sensor = Assert.Single(found.Sensors);
         Assert.Equal([new SensorMetricView("wetness", "Water detected", null, "boolean", 60)], sensor.Metrics);
     }
+
+    [Fact]
+    public async Task The_device_shows_the_firmware_release_it_last_announced()
+    {
+        await using var app = await HomestatApp.StartAsync(infra);
+        await using var device = app.Device();
+
+        await device.AnnounceAsync("""{"firmware":"v0.3.0-2-g1a2b3c4","sensors":[]}""");
+
+        var found = await app.WaitForDeviceAsync(device.Id);
+        Assert.Equal("v0.3.0-2-g1a2b3c4", found.Firmware);
+    }
+
+    [Fact]
+    public async Task An_announce_without_a_firmware_release_clears_the_one_shown()
+    {
+        await using var app = await HomestatApp.StartAsync(infra);
+        await using var device = app.Device();
+        await device.AnnounceAsync("""{"firmware":"v0.3.0","sensors":[]}""");
+        await app.WaitForDeviceAsync(device.Id, d => d.Firmware == "v0.3.0");
+
+        await device.AnnounceAsync("""{"name":"Spare ESP32","sensors":[]}""");
+
+        var found = await app.WaitForDeviceAsync(device.Id, d => d.Name == "Spare ESP32");
+        Assert.Null(found.Firmware);
+    }
 }

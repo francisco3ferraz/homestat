@@ -17,6 +17,7 @@ import Sensors from './Sensors'
 import MetricHistory from './MetricHistory'
 import { defaultRange, ranges } from './ranges'
 import { OnlineDot } from './OnlineStatus'
+import { OutdatedSign, UpdateButton } from './Outdated'
 import RoomPicker from './RoomPicker'
 
 /** Everything about one Device: its status, what needs deciding about it, and what it reports. */
@@ -73,9 +74,15 @@ function DeviceHeading({ device }: { device: Device }) {
             <OnlineDot online={device.online} />
             <span aria-hidden>{device.online ? 'Online' : 'Offline'}</span>
           </span>
+          <OutdatedSign device={device} />
         </div>
         <p className="mt-1 text-xs text-muted">
           <span className="font-mono">{device.id}</span> ·{' '}
+          {device.firmware !== null && (
+            <>
+              Firmware <span className="font-mono">{device.firmware}</span> ·{' '}
+            </>
+          )}
           {device.lastSeenAt === null ? 'never reported' : `last reported ${timeAgo(device.lastSeenAt, now)}`}
         </p>
       </div>
@@ -101,6 +108,7 @@ function DeviceHeading({ device }: { device: Device }) {
           <div className="w-44">
             <RoomPicker device={device} />
           </div>
+          <UpdateButton device={device} />
           <button type="button" className={button} onClick={() => setRenaming(true)}>
             Rename
           </button>

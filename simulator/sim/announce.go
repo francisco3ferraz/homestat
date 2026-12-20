@@ -15,9 +15,10 @@ func (d DeviceSpec) announce() []byte {
 		Metrics []metric `json:"metrics"`
 	}
 	msg := struct {
-		Name    string   `json:"name"`
-		Sensors []sensor `json:"sensors"`
-	}{Name: d.Name, Sensors: []sensor{}}
+		Name     string   `json:"name"`
+		Firmware string   `json:"firmware,omitempty"`
+		Sensors  []sensor `json:"sensors"`
+	}{Name: d.Name, Firmware: d.Firmware, Sensors: []sensor{}}
 	for _, s := range d.Sensors {
 		out := sensor{Key: s.Key, Metrics: []metric{}}
 		for _, m := range s.Metrics {

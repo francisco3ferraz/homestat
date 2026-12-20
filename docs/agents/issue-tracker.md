@@ -12,7 +12,7 @@ Issues and specs for this repo live as markdown files in `.scratch/`, a local fo
 
 ## Branches
 
-A feature's work is committed on a branch named after its folder (`.scratch/dashboard-redesign/` → `dashboard-redesign`), which the first ticket creates from `main`. Changes made while working a feature, tooling and docs included, go on its branch too.
+A feature's work is committed on a branch named after its folder (`.scratch/dashboard-redesign/` → `dashboard-redesign`), which the first ticket creates from `origin/main` after a `git fetch` (pull requests merge on GitHub, so the local `main` lags). Changes made while working a feature, tooling and docs included, go on its branch too.
 
 ## When a ticket is finished
 

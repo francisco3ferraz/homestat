@@ -39,6 +39,8 @@ public enum NotificationSubject
     [JsonStringEnumMemberName("device-offline")] DeviceOffline,
     /// <summary>Tells an Admin a Device they were told was offline is back.</summary>
     [JsonStringEnumMemberName("device-online")] DeviceOnline,
+    /// <summary>Tells an Admin a Rollout failed, and why.</summary>
+    [JsonStringEnumMemberName("rollout-failed")] RolloutFailed,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<NotificationStatus>))]

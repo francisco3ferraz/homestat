@@ -1,4 +1,16 @@
-import type { Alert, AlertRule, Device, Metric, MetricConflict, Notification, Person, Reading, Room, SystemStatus } from '../api/client'
+import type {
+  Alert,
+  AlertRule,
+  Device,
+  FirmwareRelease,
+  Metric,
+  MetricConflict,
+  Notification,
+  Person,
+  Reading,
+  Room,
+  SystemStatus,
+} from '../api/client'
 
 /** The latest Reading of each Metric, by Device ID and then Metric key. */
 export type LatestReadings = Record<string, Record<string, Reading>>
@@ -23,6 +35,8 @@ export type HomeState = {
   /** The latest Notifications, newest first. */
   notifications?: Notification[]
   status?: SystemStatus
+  /** Every Firmware Release, newest upload first. */
+  releases?: FirmwareRelease[]
   readings: LatestReadings
 }
 
@@ -38,6 +52,7 @@ export type HomeChange =
       persons: Person[]
       notifications: Notification[]
       status: SystemStatus
+      releases: FirmwareRelease[]
       readings: Reading[]
     }
   | { type: 'room'; room: Room }
@@ -56,6 +71,7 @@ export type HomeChange =
   | { type: 'rule'; rule: AlertRule }
   | { type: 'rule-deleted'; id: string }
   | { type: 'status'; status: SystemStatus }
+  | { type: 'release'; release: FirmwareRelease }
 
 export const emptyHome: HomeState = { readings: {} }
 
@@ -72,6 +88,7 @@ export function applyChange(state: HomeState, change: HomeChange): HomeState {
         persons: change.persons,
         notifications: change.notifications,
         status: change.status,
+        releases: change.releases,
         readings: addReadings({}, change.readings),
       }
     case 'room':
@@ -155,6 +172,9 @@ export function applyChange(state: HomeState, change: HomeChange): HomeState {
       return { ...state, rules: state.rules?.filter((r) => r.id !== change.id) }
     case 'status':
       return { ...state, status: change.status }
+    case 'release':
+      // A Release not yet listed was just uploaded, so it is the newest.
+      return { ...state, releases: upsert(state.releases, change.release, (r) => r.id === change.release.id, 'first') }
   }
 }
 
@@ -162,9 +182,10 @@ function sameConflict(a: MetricConflict, b: MetricConflict) {
   return a.deviceId === b.deviceId && a.metric === b.metric
 }
 
-function upsert<T>(items: T[] | undefined, item: T, isSame: (existing: T) => boolean): T[] {
+function upsert<T>(items: T[] | undefined, item: T, isSame: (existing: T) => boolean, add: 'last' | 'first' = 'last'): T[] {
   const list = items ?? []
-  return list.some(isSame) ? list.map((existing) => (isSame(existing) ? item : existing)) : [...list, item]
+  if (list.some(isSame)) return list.map((existing) => (isSame(existing) ? item : existing))
+  return add === 'first' ? [item, ...list] : [...list, item]
 }
 
 function addReadings(latest: LatestReadings, readings: Reading[]): LatestReadings {

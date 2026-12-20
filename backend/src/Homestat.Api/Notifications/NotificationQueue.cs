@@ -43,6 +43,22 @@ public sealed class NotificationQueue(NpgsqlDataSource db, LiveEvents events, Sy
         return row.ToNotification();
     }
 
+    /// <summary>
+    /// Queues a system Notification to every Admin, as part of the caller's transaction, so it goes to whoever is an Admin
+    /// when it is sent. Pass them to <see cref="Announce"/> once that commits.
+    /// </summary>
+    /// <param name="deviceId">The Device it tells an Admin went offline or came back, if any.</param>
+    public async Task<IReadOnlyList<Notification>> EnqueueToAdminsAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, NotificationSubject subject, string text, string? deviceId = null)
+    {
+        var admins = await conn.QueryAsync<(Guid Id, string Name)>(
+            "select id, name from persons where is_admin order by lower(name), id", transaction: tx);
+        var queued = new List<Notification>();
+        foreach (var (personId, name) in admins)
+            queued.Add(await EnqueueAsync(conn, tx, personId, name, subject, text, deviceId: deviceId));
+        return queued;
+    }
+
     /// <summary>Announces Notifications queued in a transaction that has committed, and has them sent.</summary>
     public void Announce(IReadOnlyCollection<Notification> queued)
     {
@@ -121,7 +137,7 @@ public sealed class NotificationQueue(NpgsqlDataSource db, LiveEvents events, Sy
         NotificationSubject.AlertReminder => "alert-reminder",
         NotificationSubject.DeviceOffline => "device-offline",
         NotificationSubject.DeviceOnline => "device-online",
-        _ => throw new ArgumentOutOfRangeException(nameof(subject)),
+        NotificationSubject.RolloutFailed => "rollout-failed",
     };
 
     private static string ToDb(NotificationStatus status) => status.ToString().ToLowerInvariant();

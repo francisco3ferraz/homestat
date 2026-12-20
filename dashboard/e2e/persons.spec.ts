@@ -31,7 +31,17 @@ test('a test Notification to a new Person shows as sent in the Notification log'
   await expect(person).toContainText('Admin')
   await expect(person.getByRole('cell', { name: '••••26' })).toBeVisible()
 
+  // Sending is the one request: what it changes arrives on the event stream, so the home isn't loaded again.
+  const requests: string[] = []
+  page.on('request', (r) => {
+    if (new URL(r.url()).pathname.startsWith('/api/')) requests.push(`${r.method()} ${new URL(r.url()).pathname}`)
+  })
+  const sent = page.waitForResponse((r) => r.url().endsWith('/test-notification'))
   await person.getByRole('button', { name: 'Send test' }).click()
+  await sent
+  // A reload would start as soon as the answer came; the open event stream never lets the network go idle.
+  await page.waitForTimeout(1000)
+  expect(requests).toEqual([expect.stringMatching(/^POST \/api\/persons\/[^/]+\/test-notification$/)])
 
   await page.goto('/alerts?tab=notifications')
   await page.getByRole('combobox', { name: /^Person/ }).selectOption({ label: name })

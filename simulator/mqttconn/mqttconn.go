@@ -74,6 +74,24 @@ func (c *conn) Publish(m sim.Message) error {
 	return tok.Error()
 }
 
+func (c *conn) Subscribe(topic string, qos byte) (<-chan []byte, error) {
+	ch := make(chan []byte, 1)
+	tok := c.client.Subscribe(topic, qos, func(_ paho.Client, m paho.Message) {
+		// Paho waits for this handler before it reads the next packet, so it must not block.
+		select {
+		case ch <- m.Payload():
+		default:
+		}
+	})
+	if !tok.WaitTimeout(timeout) {
+		return nil, fmt.Errorf("subscribe to %s: timed out", topic)
+	}
+	if err := tok.Error(); err != nil {
+		return nil, fmt.Errorf("subscribe to %s: %w", topic, err)
+	}
+	return ch, nil
+}
+
 func (c *conn) Lost() <-chan struct{} { return c.lost }
 
 func (c *conn) Close() error {

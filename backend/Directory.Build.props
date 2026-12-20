@@ -4,5 +4,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- A switch on an enum names every member and no discard, so CS8509 fails the build when a new member is left
+         out. CS8524 would also demand a discard for values no member names, which defeats that. -->
+    <NoWarn>$(NoWarn);CS8524</NoWarn>
   </PropertyGroup>
 </Project>

@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using Homestat.Api.Access;
 using Homestat.Api.Alerts;
 using Homestat.Api.Devices;
+using Homestat.Api.Firmware;
 using Homestat.Api.Ingestion;
 using Homestat.Api.Live;
 using Homestat.Api.Metrics;
@@ -45,6 +46,8 @@ builder.Services.AddSingleton<AlertService>();
 builder.Services.AddSingleton<PersonRegistry>();
 builder.Services.AddSingleton<NotificationQueue>();
 builder.Services.AddSingleton<SystemStatusMonitor>();
+builder.Services.AddSingleton<FirmwareReleaseStore>();
+builder.Services.AddSingleton<Rollouts>();
 builder.AddNotifier();
 
 // The build starts the app to write openapi.json, with no database or broker to talk to.
@@ -52,12 +55,14 @@ var generatingOpenApi = Assembly.GetEntryAssembly()?.GetName().Name == "GetDocum
 builder.AddAdminLogin(requireCredential: !generatingOpenApi);
 if (!generatingOpenApi)
 {
+    builder.Services.AddSingleton(RolloutSettings.Read(builder.Configuration));
     builder.Services.AddHostedService<DatabaseMigrator>();
     builder.Services.AddHostedService(sp => sp.GetRequiredService<SystemStatusMonitor>());
     builder.Services.AddHostedService<ReadingRetention>();
     builder.Services.AddHostedService<AlertTicker>();
     builder.Services.AddHostedService<PresenceMonitor>();
     builder.Services.AddHostedService<NotificationDispatcher>();
+    builder.Services.AddHostedService<RolloutMonitor>();
     builder.AddMqttIngestion();
 }
 
@@ -81,6 +86,7 @@ app.MapReadingEndpoints();
 app.MapAlertRuleEndpoints();
 app.MapAlertEndpoints();
 app.MapStatusEndpoints();
+app.MapFirmwareReleaseEndpoints();
 app.MapLiveEventEndpoints();
 
 // Every other path is one of the dashboard's client-side routes.

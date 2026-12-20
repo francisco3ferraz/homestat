@@ -2,13 +2,15 @@ using System.Collections.Concurrent;
 using Dapper;
 using Homestat.Api.Alerts;
 using Homestat.Api.Contract;
+using Homestat.Api.Firmware;
 using Homestat.Api.Live;
 using Homestat.Api.Notifications;
 using Npgsql;
 
 namespace Homestat.Api.Devices;
 
-public sealed class DeviceRegistry(NpgsqlDataSource db, LiveEvents events, AlertService alerts, NotificationQueue notifications, TimeProvider clock)
+public sealed class DeviceRegistry(
+    NpgsqlDataSource db, LiveEvents events, AlertService alerts, NotificationQueue notifications, Rollouts rollouts, TimeProvider clock)
 {
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _changing = new();
 
@@ -20,12 +22,13 @@ public sealed class DeviceRegistry(NpgsqlDataSource db, LiveEvents events, Alert
             "select exists (select 1 from devices where id = @id and discovered_at is not null for update)", new { id }, tx);
         // An announce leaves the online state alone: a Device publishes "online" in the same connection, which marks it.
         await conn.ExecuteAsync("""
-            insert into devices (id, announced_name, discovered_at, last_seen_at) values (@id, @name, @now, @seenAt)
+            insert into devices (id, announced_name, firmware, discovered_at, last_seen_at) values (@id, @name, @firmware, @now, @seenAt)
             on conflict (id) do update set
                 announced_name = excluded.announced_name,
+                firmware = excluded.firmware,
                 discovered_at = coalesce(devices.discovered_at, excluded.discovered_at),
                 last_seen_at = coalesce(excluded.last_seen_at, devices.last_seen_at)
-            """, new { id, name = announce.Name, now, seenAt }, tx);
+            """, new { id, name = announce.Name, firmware = announce.Firmware, now, seenAt }, tx);
         await conn.ExecuteAsync("delete from sensors where device_id = @id", new { id }, tx);
         await conn.ExecuteAsync(
             "insert into sensors (device_id, key, position) values (@id, @key, @position)",
@@ -47,6 +50,10 @@ public sealed class DeviceRegistry(NpgsqlDataSource db, LiveEvents events, Alert
             })), tx);
         await tx.CommitAsync();
         await PublishAsync(wasDiscovered ? LiveEventTypes.DeviceChanged : LiveEventTypes.DeviceDiscovered, id);
+        // The broker's replay of a retained announce may date from before an update command, so it can't show the Device
+        // went back. A Device that goes back while the backend is down therefore fails its Rollout only when time runs out.
+        if (seenAt is { } announcedAt)
+            await rollouts.AnnouncedAsync(id, announce.Firmware, announcedAt);
     });
 
     public Task RecordStatusAsync(string id, bool online, DateTimeOffset? seenAt) => OneChangeAtATimeAsync(id, async () =>
@@ -136,8 +143,8 @@ public sealed class DeviceRegistry(NpgsqlDataSource db, LiveEvents events, Alert
                 if (since is null)
                     return;
                 await conn.ExecuteAsync("update devices set offline_notified = true where id = @id", new { id }, tx);
-                var text = OfflineNotificationTexts.Offline(await OfflineSubjectAsync(conn, tx, id), clock.GetUtcNow() - AsUtc(since)!.Value);
-                var queued = await NotifyAdminsAsync(conn, tx, id, NotificationSubject.DeviceOffline, text);
+                var text = OfflineNotificationTexts.Offline(await NotifiedDevice.QueryAsync(conn, tx, id), clock.GetUtcNow() - AsUtc(since)!.Value);
+                var queued = await notifications.EnqueueToAdminsAsync(conn, tx, NotificationSubject.DeviceOffline, text, deviceId: id);
                 await tx.CommitAsync();
                 notifications.Announce(queued);
             });
@@ -157,27 +164,8 @@ public sealed class DeviceRegistry(NpgsqlDataSource db, LiveEvents events, Alert
         await conn.ExecuteAsync("update devices set offline_since = null, offline_notified = false where id = @id", new { id }, tx);
         if (!was.Notified)
             return [];
-        var text = OfflineNotificationTexts.BackOnline(await OfflineSubjectAsync(conn, tx, id), clock.GetUtcNow() - AsUtc(was.OfflineSince)!.Value);
-        return await NotifyAdminsAsync(conn, tx, id, NotificationSubject.DeviceOnline, text);
-    }
-
-    private static Task<OfflineNotificationTexts.Subject> OfflineSubjectAsync(NpgsqlConnection conn, NpgsqlTransaction tx, string id) =>
-        conn.QuerySingleAsync<OfflineNotificationTexts.Subject>("""
-            select coalesce(d.friendly_name, d.announced_name, d.id) as Device, r.name as Room
-            from devices d left join rooms r on r.id = d.room_id
-            where d.id = @id
-            """, new { id }, tx);
-
-    // A Notification about a Device going offline or coming back goes to whoever is an Admin when it is sent.
-    private async Task<IReadOnlyList<Notification>> NotifyAdminsAsync(
-        NpgsqlConnection conn, NpgsqlTransaction tx, string id, NotificationSubject subject, string text)
-    {
-        var admins = await conn.QueryAsync<(Guid Id, string Name)>(
-            "select id, name from persons where is_admin order by lower(name), id", transaction: tx);
-        var queued = new List<Notification>();
-        foreach (var (personId, name) in admins)
-            queued.Add(await notifications.EnqueueAsync(conn, tx, personId, name, subject, text, deviceId: id));
-        return queued;
+        var text = OfflineNotificationTexts.BackOnline(await NotifiedDevice.QueryAsync(conn, tx, id), clock.GetUtcNow() - AsUtc(was.OfflineSince)!.Value);
+        return await notifications.EnqueueToAdminsAsync(conn, tx, NotificationSubject.DeviceOnline, text, deviceId: id);
     }
 
     public Task<PlaceResult> PlaceAsync(string id, Guid roomId) => OneChangeAtATimeAsync(id, async () =>
@@ -266,6 +254,20 @@ public sealed class DeviceRegistry(NpgsqlDataSource db, LiveEvents events, Alert
     /// <summary>Tells the event stream about a change to a Device made outside the registry, such as its Room being deleted.</summary>
     public Task PublishChangedAsync(string id) => OneChangeAtATimeAsync(id, () => PublishAsync(LiveEventTypes.DeviceChanged, id));
 
+    /// <summary>Tells the event stream about each Device that became Outdated, or no longer is, when the Current Release changed.</summary>
+    /// <param name="previousVersion">The last Current Release's version; null when there was none.</param>
+    public async Task PublishOutdatedChangesAsync(string? previousVersion, string version)
+    {
+        IEnumerable<string> changed;
+        await using (var conn = await db.OpenConnectionAsync())
+            changed = await conn.QueryAsync<string>("""
+                select id from devices
+                where discovered_at is not null and coalesce(firmware <> @previousVersion, false) <> coalesce(firmware <> @version, false)
+                """, new { previousVersion, version });
+        foreach (var id in changed)
+            await PublishChangedAsync(id);
+    }
+
     // Each change to a Device and the event announcing it run one at a time. Otherwise two changes could
     // each read the Device back and publish in the opposite order to their writes, leaving the stream's
     // last word on the Device out of date.
@@ -290,21 +292,27 @@ public sealed class DeviceRegistry(NpgsqlDataSource db, LiveEvents events, Alert
             return true;
         });
 
-    // Every change to a discovered Device goes out on the event stream with the Device as it now is.
+    // Every change to a discovered Device goes out on the event stream with the Device as it now is, and to the
+    // Rollout in progress, in case it is the Test Device.
     private async Task PublishAsync(string type, string id)
     {
-        if ((await QueryAsync(id)).SingleOrDefault() is { } device)
-            events.Publish(type, device);
+        if ((await QueryAsync(id)).SingleOrDefault() is not { } device)
+            return;
+        events.Publish(type, device);
+        await rollouts.DeviceChangedAsync(device);
     }
 
     /// <param name="id">Null for every Device.</param>
     private async Task<IReadOnlyList<Device>> QueryAsync(string? id)
     {
         await using var conn = await db.OpenConnectionAsync();
-        var devices = await conn.QueryAsync<DeviceRow>("""
-            select id, coalesce(friendly_name, announced_name) as name, room_id as RoomId, online, last_seen_at as LastSeenAt from devices
-            where discovered_at is not null and (@id is null or id = @id)
-            order by discovered_at, id
+        var devices = await conn.QueryAsync<DeviceRow>($"""
+            select d.id, coalesce(d.friendly_name, d.announced_name) as name, d.room_id as RoomId, d.online, d.last_seen_at as LastSeenAt, d.firmware,
+                coalesce(d.firmware <> current_release.version, false) as Outdated
+            from devices d
+            left join {FirmwareReleaseStore.CurrentRelease} current_release on true
+            where d.discovered_at is not null and (@id is null or d.id = @id)
+            order by d.discovered_at, d.id
             """, new { id });
         var sensors = (await conn.QueryAsync<SensorRow>(
             "select device_id as DeviceId, key from sensors where @id is null or device_id = @id order by position", new { id })).ToLookup(s => s.DeviceId);
@@ -314,7 +322,7 @@ public sealed class DeviceRegistry(NpgsqlDataSource db, LiveEvents events, Alert
             """, new { id })).ToLookup(m => (m.DeviceId, m.SensorKey));
 
         return devices.Select(d => new Device(
-            d.Id, d.Name, d.RoomId, d.Online, AsUtc(d.LastSeenAt),
+            d.Id, d.Name, d.RoomId, d.Online, AsUtc(d.LastSeenAt), d.Firmware, d.Outdated,
             sensors[d.Id].Select(s => new Sensor(s.Key,
                 metrics[(d.Id, s.Key)].Select(m => new SensorMetric(m.Key, m.Name, m.Unit, KindFromDb(m.Kind), m.IntervalSeconds)).ToList())).ToList()
         )).ToList();
@@ -336,7 +344,7 @@ public sealed class DeviceRegistry(NpgsqlDataSource db, LiveEvents events, Alert
 
     private sealed record ForgottenDevice(string Id);
 
-    private sealed record DeviceRow(string Id, string? Name, Guid? RoomId, bool Online, DateTime? LastSeenAt);
+    private sealed record DeviceRow(string Id, string? Name, Guid? RoomId, bool Online, DateTime? LastSeenAt, string? Firmware, bool Outdated);
 
     private sealed record SensorRow(string DeviceId, string Key);
 

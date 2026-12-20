@@ -18,7 +18,8 @@ inputs() {
       backend) echo backend contract deploy ;;
       # The dashboard's types come from the OpenAPI document the backend build writes.
       dashboard) echo dashboard backend/src/Homestat.Api/openapi.json ;;
-      firmware | firmware-host) echo firmware ;;
+      # The core's tests read the contract's golden update commands.
+      firmware | firmware-host) echo firmware contract/examples ;;
     esac
   done
 }
@@ -60,6 +61,7 @@ fresh() {
 # Records the fingerprint fresh took for the same section, as each section's block calls the two in turn.
 record() {
   echo "$1 $section_fingerprint" >>"$passed"
+  echo "check: $1 passed" >&2
 }
 
 if want go && fresh go; then
@@ -93,6 +95,14 @@ if want backend && fresh backend; then
       echo "check: backend/src/Homestat.Api/openapi.json changed in the build; commit it with the change that caused it." >&2
       exit 1
     fi
+    # The event stream's summary is how a client learns its event types, so it names every one the backend sends.
+    undocumented=$(grep -o '= "[a-z-]*";' src/Homestat.Api/Live/LiveEventTypes.cs | tr -d '="; ' | while read -r type; do
+      grep -q "$type" src/Homestat.Api/openapi.json || echo "$type"
+    done)
+    if [ -n "$undocumented" ]; then
+      echo "check: the StreamEvents summary (Live/LiveEventEndpoints.cs) doesn't name these event types:" $undocumented >&2
+      exit 1
+    fi
     # The full output is kept, so a failure that a rerun doesn't repeat can still be named afterwards.
     mkdir -p TestResults
     log=TestResults/check-tests.log
@@ -103,7 +113,8 @@ if want backend && fresh backend; then
     } 2>&1 | tee "$log"
     if [ "$(cat TestResults/check-tests.exit)" != 0 ]; then
       echo "check: backend tests failed; full output in backend/$log. Failed:" >&2
-      grep '^failed ' "$log" >&2 || true
+      # Each failure with the lines after it, which hold its message, such as what a wait gave up on.
+      grep -A3 '^failed ' "$log" >&2 || true
       exit 1
     fi
   )
@@ -145,6 +156,11 @@ if want firmware-host && fresh firmware-host; then
 fi
 
 if want firmware && fresh firmware; then
+  # An agent's shell, and a commit made from an editor, start without ESP-IDF exported.
+  if ! command -v idf.py >/dev/null && [ -f "$HOME/esp/esp-idf/export.sh" ]; then
+    # shellcheck disable=SC1091
+    . "$HOME/esp/esp-idf/export.sh" >/dev/null
+  fi
   if ! command -v idf.py >/dev/null; then
     echo "check: export ESP-IDF (. ~/esp/esp-idf/export.sh) with its esp-clang tool installed; firmware/README.md says how." >&2
     exit 1

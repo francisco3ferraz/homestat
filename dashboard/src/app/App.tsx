@@ -6,6 +6,7 @@ import AlertDetail from '../features/alerts/AlertDetail'
 import Alerts from '../features/alerts/Alerts'
 import DeviceDetail from '../features/devices/DeviceDetail'
 import Devices from '../features/devices/Devices'
+import Releases from '../features/firmware/Releases'
 import Metrics from '../features/metrics/Metrics'
 import Overview from '../features/overview/Overview'
 import Persons from '../features/persons/Persons'
@@ -67,6 +68,7 @@ export default function App() {
             <Route path="devices/:id" element={<DeviceDetail />} />
             <Route path="alerts" element={<Alerts />} />
             <Route path="alerts/:id" element={<AlertDetail />} />
+            <Route path="firmware" element={<Releases />} />
             <Route path="settings" element={<Navigate to={settingsHome} replace />} />
             {settingsPages.map(({ path }) => (
               <Route key={path} path={`settings/${path}`} element={settingsViews[path]} />

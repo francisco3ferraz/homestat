@@ -5,6 +5,7 @@ import {
   type AlertRule,
   type AlertRuleRequest,
   type Device,
+  type FirmwareRelease,
   type Metric,
   type MetricConflict,
   type MetricConflictResolution,
@@ -51,7 +52,7 @@ export function useHome(onLoggedOut: () => void) {
       const current = ++loads
       waiting ??= []
       clearTimeout(retry)
-      const [devices, rooms, metrics, conflicts, readings, rules, alerts, persons, notifications, status] = await Promise.all([
+      const [devices, rooms, metrics, conflicts, readings, rules, alerts, persons, notifications, status, releases] = await Promise.all([
         api.GET('/api/devices'),
         api.GET('/api/rooms'),
         api.GET('/api/metrics'),
@@ -62,10 +63,11 @@ export function useHome(onLoggedOut: () => void) {
         api.GET('/api/persons'),
         api.GET('/api/notifications'),
         api.GET('/api/status'),
+        api.GET('/api/firmware-releases'),
       ]).catch(() => [])
       if (stopped || current !== loads) return
       if (
-        [devices, rooms, metrics, conflicts, readings, rules, alerts, persons, notifications, status].some(
+        [devices, rooms, metrics, conflicts, readings, rules, alerts, persons, notifications, status, releases].some(
           (r) => r?.response.status === 401,
         )
       )
@@ -80,7 +82,8 @@ export function useHome(onLoggedOut: () => void) {
         alerts?.data &&
         persons?.data &&
         notifications?.data &&
-        status?.data
+        status?.data &&
+        releases?.data
       ) {
         dispatch({
           type: 'loaded',
@@ -94,6 +97,7 @@ export function useHome(onLoggedOut: () => void) {
           persons: persons.data,
           notifications: notifications.data,
           status: status.data,
+          releases: releases.data,
         })
         waiting.forEach(dispatch)
         waiting = undefined
@@ -177,6 +181,12 @@ export function useHome(onLoggedOut: () => void) {
       receive({ type: 'status', status })
     })
     source.addEventListener('alert-rule-deleted', (event) => receive({ type: 'rule-deleted', id: JSON.parse(event.data).id }))
+    for (const type of ['firmware-release-uploaded', 'firmware-release-changed']) {
+      source.addEventListener(type, (event) => {
+        const release: FirmwareRelease = JSON.parse(event.data)
+        receive({ type: 'release', release })
+      })
+    }
     source.onopen = () => {
       setLive(true)
       // Readings missed while reconnecting are replayed all at once; counting afresh lets them age out of the minute
@@ -208,18 +218,19 @@ export function useHome(onLoggedOut: () => void) {
     }
   }, [reconnects, onLoggedOut, readingRate])
 
-  // A failed change reloads too, so the page shows what the server holds.
+  // A change that succeeds arrives on the event stream. One that fails reloads the home, so the page shows what the
+  // server holds.
   async function act(request: Promise<{ error?: Problem; response: Response }>, what: string) {
     const result = await request.catch(() => undefined)
     if (result?.response.status === 401) {
       onLoggedOut()
       return false
     }
-    reload.current()
     if (result?.response.ok) {
       setActionError(undefined)
       return true
     }
+    reload.current()
     const problem = result?.error
     const reason = result
       ? (problem?.detail ?? Object.values(problem?.errors ?? {}).flat()[0] ?? `server error ${result.response.status}`)
@@ -239,6 +250,7 @@ export function useHome(onLoggedOut: () => void) {
     persons: home.persons,
     notifications: home.notifications,
     status: home.status,
+    releases: home.releases,
     readingRate,
     live,
     error: loadError ?? actionError,
@@ -279,6 +291,21 @@ export function useHome(onLoggedOut: () => void) {
       enabled
         ? act(api.POST('/api/alert-rules/{id}/enable', { params: { path: { id } } }), 'enable the Alert Rule')
         : act(api.POST('/api/alert-rules/{id}/disable', { params: { path: { id } } }), 'disable the Alert Rule'),
+    uploadRelease: (build: File) =>
+      act(
+        // The build goes as its raw bytes: the generated types call a binary body a string, and the client would
+        // otherwise serialize it as JSON.
+        api.POST('/api/firmware-releases', {
+          body: build as unknown as string,
+          bodySerializer: (body) => body,
+          headers: { 'Content-Type': 'application/octet-stream' },
+        }),
+        'upload the Firmware Release',
+      ),
+    startRollout: (id: string, testDeviceId: string) =>
+      act(api.POST('/api/firmware-releases/{id}/rollout', { params: { path: { id } }, body: { testDeviceId } }), 'start the Rollout'),
+    updateDevice: (id: string) => act(api.POST('/api/devices/{id}/update', { params: { path: { id } } }), 'update the Device'),
+    updateOutdatedDevices: () => act(api.POST('/api/devices/update-outdated'), 'update the Outdated Devices'),
   }
 }
 

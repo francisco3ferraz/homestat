@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://homestat.local/contract/ota.schema.json",
+  "title": "Device update command",
+  "description": "Published by the backend to homestat/devices/<id>/ota, not retained, to tell the Device to download a Firmware Release, check it and boot it.",
+  "type": "object",
+  "properties": {
+    "url": {
+      "description": "Where the Device downloads the Release's image, over plain HTTP.",
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https?://"
+    },
+    "sha256": {
+      "description": "SHA-256 of the image, which the Device checks before it boots it.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  },
+  "required": ["url", "sha256"],
+  "additionalProperties": false
+}

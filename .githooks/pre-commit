@@ -4,6 +4,12 @@
 # temporary worktree holding only the staged changes, so a commit of part of the work can't pass on the rest.
 set -eu
 
+# The fake SHT31 stays uncommitted in the working tree, for the board in the Room "Meu", whose SHT31 is dead.
+if git diff --cached -U0 -- firmware | grep -Eq '^\+.*(HOMESTAT_FAKE_SHT31|core_sht31_frame)'; then
+  echo "pre-commit: the staged changes carry the fake SHT31; stage only your own hunks of those files (git add -p)" >&2
+  exit 1
+fi
+
 sections=""
 compose=""
 add() {
@@ -15,6 +21,8 @@ add() {
 for f in $(git diff --cached --name-only); do
   case "$f" in
     simulator/*) add go ;;
+    # The firmware's tests read the golden update commands.
+    contract/examples/*/ota/*) add go backend firmware ;;
     # The backend tests run the contract's golden examples and the Mosquitto config.
     contract/*) add go backend ;;
     deploy/*) add backend ;;
@@ -37,8 +45,10 @@ if git diff --cached --name-only | grep -q '^backend/src/Homestat.Api/Storage/Mi
 fi
 
 if [ -n "$compose" ]; then
-  # Compose refuses to parse without the credentials it requires, so it gets placeholders.
-  ADMIN_PASSWORD=x MQTT_DEVICE_PASSWORD=x MQTT_BACKEND_PASSWORD=x docker compose --profile simulator config -q
+  # Compose refuses to parse without the settings it requires (each ${NAME:?...}), so every one gets a placeholder.
+  required=$(grep -o '\${[A-Z_]*:?' compose.yaml | sed 's/^\${//; s/:?$/=x/' | sort -u)
+  # shellcheck disable=SC2086
+  env $required docker compose --profile simulator config -q
   sh -n scripts/e2e.sh
 fi
 
@@ -62,4 +72,12 @@ unset GIT_INDEX_FILE
 trap 'git -C "$root" worktree remove --force "$tree" >/dev/null 2>&1 || rm -rf "$tree"; rm -f "$patch"' EXIT
 git worktree add --quiet --detach "$tree" HEAD
 # Its node_modules is its own: TypeScript keeps build state there, which a shared one would mix up between the trees.
-(cd "$tree" && { [ ! -s "$patch" ] || git apply --index --binary "$patch"; } && scripts/check.sh $sections)
+if ! (cd "$tree" && { [ ! -s "$patch" ] || git apply --index --binary "$patch"; } && scripts/check.sh $sections); then
+  # The worktree is removed on exit, so the backend tests' full output is kept beside the real tree.
+  if [ -f "$tree/backend/TestResults/check-tests.log" ]; then
+    mkdir -p "$root/backend/TestResults"
+    cp "$tree/backend/TestResults/check-tests.log" "$root/backend/TestResults/pre-commit-tests.log"
+    echo "pre-commit: the staged snapshot's backend test output is in backend/TestResults/pre-commit-tests.log" >&2
+  fi
+  exit 1
+fi

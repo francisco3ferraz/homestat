@@ -1,8 +1,15 @@
-# Every client may publish only under its own client ID, and a Device's client
-# ID is its Device ID. The shared device credential gets nothing else.
-pattern write homestat/devices/%c/#
+# A Device's client ID is its Device ID, so these confine every client to its own
+# topics. The shared device credential gets nothing else: it can't send any Device
+# an update command, its own included.
+pattern write homestat/devices/%c/announce
+pattern write homestat/devices/%c/status
+pattern write homestat/devices/%c/readings
+# Mosquitto grants every subscription and checks read access as it delivers each message, so a Device may
+# subscribe to another's ota but never receives anything on it.
+pattern read homestat/devices/%c/ota
 
 user backend
 topic read homestat/devices/#
 # Clears a forgotten Device's retained announce, so the broker can't replay it.
 topic write homestat/devices/+/announce
+topic write homestat/devices/+/ota

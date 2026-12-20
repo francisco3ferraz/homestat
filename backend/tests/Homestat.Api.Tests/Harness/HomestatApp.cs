@@ -19,39 +19,51 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
     public const string AdminUsername = "admin";
     public const string AdminPassword = "test-admin-password";
 
+    /// <summary>The backend's address as Devices see it, which update commands point them at.</summary>
+    public const string DownloadBaseUrl = "http://homestat.test:8080";
+
+    public static readonly TimeSpan RolloutPassAfter = TimeSpan.FromMinutes(10);
+    public static readonly TimeSpan RolloutFailAfter = TimeSpan.FromMinutes(20);
+
     private readonly Infrastructure _infra;
     private readonly string _connectionString;
     private readonly FakeCallMeBot? _callMeBot;
+    private readonly string? _unset;
+    private HttpClient? _downloads;
 
-    public FakeTimeProvider Clock { get; } = new(Start);
+    public FakeTimeProvider Clock { get; }
     public LogRecorder Logs { get; } = new();
     public FakeNotifier Notifier { get; } = new();
     /// <summary>A client logged in as the admin.</summary>
     public HttpClient Api { get; private set; } = null!;
 
-    private HomestatApp(Infrastructure infra, string connectionString, FakeCallMeBot? callMeBot = null)
+    private HomestatApp(Infrastructure infra, string connectionString, FakeCallMeBot? callMeBot = null, string? unset = null, DateTimeOffset? at = null)
     {
         _infra = infra;
         _connectionString = connectionString;
         _callMeBot = callMeBot;
+        _unset = unset;
+        Clock = new FakeTimeProvider(at ?? Start);
     }
 
     /// <param name="callMeBot">Send Notifications through the real CallMeBot adapter to this stand-in, instead of to <see cref="Notifier"/>.</param>
-    public static async Task<HomestatApp> StartAsync(Infrastructure infra, FakeCallMeBot? callMeBot = null)
+    /// <param name="unset">A setting the backend is started without, such as "Firmware:DownloadBaseUrl".</param>
+    public static async Task<HomestatApp> StartAsync(Infrastructure infra, FakeCallMeBot? callMeBot = null, string? unset = null)
     {
-        var app = new HomestatApp(infra, await infra.CreateDatabaseAsync(), callMeBot);
+        var app = new HomestatApp(infra, await infra.CreateDatabaseAsync(), callMeBot, unset);
         await app.ConnectAsync();
         return app;
     }
 
     // A new backend on the same database, as after a restart: the broker replays its retained messages to it.
-    // whileDown runs between stopping the old backend and starting the new one.
-    public async Task<HomestatApp> RestartAsync(Func<Task>? whileDown = null)
+    // whileDown runs between stopping the old backend and starting the new one, whose clock starts at `at`
+    // (by default HomestatApp.Start, like any new backend's).
+    public async Task<HomestatApp> RestartAsync(Func<Task>? whileDown = null, DateTimeOffset? at = null)
     {
         await DisposeAsync();
         if (whileDown is not null)
             await whileDown();
-        var app = new HomestatApp(_infra, _connectionString, _callMeBot);
+        var app = new HomestatApp(_infra, _connectionString, _callMeBot, at: at);
         await app.ConnectAsync();
         return app;
     }
@@ -69,6 +81,11 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
             builder.UseSetting("Notifier:Channel", "callmebot");
         // A test never reaches the real CallMeBot: without a stand-in, the CallMeBot channel gets a port nothing listens on.
         builder.UseSetting("Notifier:CallMeBotUrl", _callMeBot?.Url ?? "http://127.0.0.1:9/whatsapp.php");
+        builder.UseSetting("Firmware:DownloadBaseUrl", DownloadBaseUrl);
+        builder.UseSetting("Firmware:RolloutPassAfter", RolloutPassAfter.ToString());
+        builder.UseSetting("Firmware:RolloutFailAfter", RolloutFailAfter.ToString());
+        if (_unset is not null)
+            builder.UseSetting(_unset, null);
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<TimeProvider>(Clock);
@@ -92,8 +109,9 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
         (await LogInAsync(Api)).EnsureSuccessStatusCode();
     }
 
-    // Pass an ID to reconnect as a Device seen before, as a rebooted Device does.
-    public FakeDevice Device(string? id = null) => _infra.Device(id);
+    // Pass an ID to reconnect as a Device seen before, as a rebooted Device does. It downloads from this backend
+    // without logging in, as a Device does: the test server answers whatever host an update command's URL names.
+    public FakeDevice Device(string? id = null) => _infra.Device(id, _downloads ??= CreateClient());
 
     // The Metric Catalog defines a new Metric just after the Device is discovered, so this waits for both: a test can make
     // rules on the Metrics, or announce them differently from another Device, as soon as it returns.
@@ -115,12 +133,15 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
     public async Task<DeviceView?> GetDeviceAsync(string id) =>
         (await GetDevicesAsync()).SingleOrDefault(d => d.Id == id);
 
-    public Task<DeviceView> WaitForDeviceAsync(string id, Func<DeviceView, bool>? until = null) =>
-        Eventually.Get(async () =>
+    public Task<DeviceView> WaitForDeviceAsync(string id, Func<DeviceView, bool>? until = null)
+    {
+        DeviceView? last = null;
+        return Eventually.Get(async () =>
         {
-            var device = await GetDeviceAsync(id);
+            var device = last = await GetDeviceAsync(id);
             return device is not null && (until is null || until(device)) ? device : null;
-        }, $"device {id}");
+        }, $"device {id}", () => $"{last} at {Clock.GetUtcNow():O}");
+    }
 
     public async Task<List<RoomView>> GetRoomsAsync() =>
         (await Api.GetFromJsonAsync<List<RoomView>>("/api/rooms"))!;
@@ -149,6 +170,18 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
 
     public Task<HttpResponseMessage> ForgetDeviceAsync(string id) => Api.DeleteAsync($"/api/devices/{id}");
 
+    // The backend takes a Device quiet for 2 minutes to be offline, so a test that moves the clock further while a Device
+    // must stay online moves it with this, the Device sending Readings each minute as a real one does every 30 s.
+    /// <summary>Moves the clock on to <paramref name="until"/> a minute at a time, the Device publishing <paramref name="values"/> at each step.</summary>
+    public async Task TalkUntilAsync(FakeDevice device, string values, DateTimeOffset until)
+    {
+        while (Clock.GetUtcNow() < until)
+        {
+            var next = Clock.GetUtcNow().AddMinutes(1);
+            await PublishReadingsAsync(device, next < until ? next : until, values);
+        }
+    }
+
     // The backend stamps a Reading's receive time when it takes the message off the broker, not when the test publishes
     // it, so moving the clock again before the Reading is stored races. This waits on the latest Readings, which only
     // show a discovered Device's Readings that aren't held: to publish a held Reading, add a Metric that isn't held to
@@ -164,12 +197,16 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
     public async Task<List<ReadingView>> GetLatestReadingsAsync() =>
         (await Api.GetFromJsonAsync<List<ReadingView>>("/api/readings/latest"))!;
 
-    public Task<List<ReadingView>> WaitForLatestReadingsAsync(string deviceId, Func<List<ReadingView>, bool> until) =>
-        Eventually.Get(async () =>
-        {
-            var readings = (await GetLatestReadingsAsync()).Where(r => r.DeviceId == deviceId).ToList();
-            return until(readings) ? readings : null;
-        }, $"the latest Readings of device {deviceId}");
+    public Task<List<ReadingView>> WaitForLatestReadingsAsync(string deviceId, Func<List<ReadingView>, bool> until)
+    {
+        List<ReadingView> last = [];
+        return Eventually.Get(async () =>
+            {
+                var readings = last = (await GetLatestReadingsAsync()).Where(r => r.DeviceId == deviceId).ToList();
+                return until(readings) ? readings : null;
+            }, $"the latest Readings of device {deviceId}",
+            () => $"[{string.Join(", ", last.Select(r => $"{r.Metric} received {r.ReceivedAt:O}"))}] at {Clock.GetUtcNow():O}");
+    }
 
     public Task<HttpResponseMessage> GetHistoryResponseAsync(string deviceId, string metric, DateTimeOffset from, DateTimeOffset to) =>
         Api.GetAsync($"/api/readings/history?device={deviceId}&metric={metric}&from={Uri.EscapeDataString(from.ToString("O"))}&to={Uri.EscapeDataString(to.ToString("O"))}");
@@ -261,6 +298,35 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
     public async Task<SystemStatusView> GetStatusAsync() =>
         (await Api.GetFromJsonAsync<SystemStatusView>("/api/status"))!;
 
+    public Task<HttpResponseMessage> UploadFirmwareReleaseAsync(byte[] image) =>
+        Api.PostAsync("/api/firmware-releases", new ByteArrayContent(image) { Headers = { ContentType = new("application/octet-stream") } });
+
+    public async Task<List<FirmwareReleaseView>> GetFirmwareReleasesAsync() =>
+        (await Api.GetFromJsonAsync<List<FirmwareReleaseView>>("/api/firmware-releases"))!;
+
+    public async Task<FirmwareReleaseView> UploadedFirmwareReleaseAsync(string version)
+    {
+        var response = await UploadFirmwareReleaseAsync(FirmwareImage.Build(version));
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<FirmwareReleaseView>())!;
+    }
+
+    public async Task<FirmwareReleaseView> GetFirmwareReleaseAsync(Guid id) => (await GetFirmwareReleasesAsync()).Single(r => r.Id == id);
+
+    public Task<FirmwareReleaseView> WaitForFirmwareReleaseAsync(Guid id, Func<FirmwareReleaseView, bool> until)
+    {
+        FirmwareReleaseView? last = null;
+        return Eventually.Get(async () => (last = await GetFirmwareReleaseAsync(id)) is var release && until(release) ? release : null,
+            $"firmware release {id}", () => $"{last} at {Clock.GetUtcNow():O}");
+    }
+
+    public Task<HttpResponseMessage> StartRolloutAsync(Guid releaseId, string testDeviceId) =>
+        Api.PostAsJsonAsync($"/api/firmware-releases/{releaseId}/rollout", new { testDeviceId });
+
+    public Task<HttpResponseMessage> UpdateDeviceAsync(string id) => Api.PostAsync($"/api/devices/{id}/update", null);
+
+    public Task<HttpResponseMessage> UpdateOutdatedDevicesAsync() => Api.PostAsync("/api/devices/update-outdated", null);
+
     public Task<EventStream> OpenEventsAsync(string? lastEventId = null) => EventStream.OpenAsync(Api, lastEventId);
 
     private Task WaitUntilHealthyAsync() =>
@@ -273,13 +339,15 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
     public override async ValueTask DisposeAsync()
     {
         Api.Dispose();
+        _downloads?.Dispose();
         await base.DisposeAsync();
     }
 }
 
 public record SessionView(string Username);
 
-public record DeviceView(string Id, string? Name, Guid? RoomId, bool Online, DateTimeOffset? LastSeenAt, List<SensorView> Sensors);
+public record DeviceView(
+    string Id, string? Name, Guid? RoomId, bool Online, DateTimeOffset? LastSeenAt, string? Firmware, bool Outdated, List<SensorView> Sensors);
 
 public record RoomView(Guid Id, string Name);
 
@@ -312,6 +380,14 @@ public record DatabaseView(bool Connected);
 public record NotificationQueueView(int Queued, int Retrying, int FailedLast24Hours, DateTimeOffset? LastDeliveredAt);
 
 public record BackendView(string Version, DateTimeOffset StartedAt);
+
+public record FirmwareReleaseView(Guid Id, string Version, string Sha256, DateTimeOffset UploadedAt, string State, bool Current, RolloutView? Rollout);
+
+public record RolloutView(
+    string TestDeviceId, DateTimeOffset StartedAt, DateTimeOffset? OnReleaseSince, DateTimeOffset? PassedAt,
+    DateTimeOffset? FailedAt = null, string? WentBackTo = null);
+
+public record ProblemView(string Detail);
 
 public record ConditionView(string Operator, double? Threshold, double? Min, double? Max);
 

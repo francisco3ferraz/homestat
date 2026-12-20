@@ -18,9 +18,10 @@ const (
 	Announce Kind = "announce"
 	Readings Kind = "readings"
 	Status   Kind = "status"
+	OTA      Kind = "ota"
 )
 
-var Kinds = []Kind{Announce, Readings, Status}
+var Kinds = []Kind{Announce, Readings, Status, OTA}
 
 //go:embed schemas/*.schema.json
 var schemaFiles embed.FS

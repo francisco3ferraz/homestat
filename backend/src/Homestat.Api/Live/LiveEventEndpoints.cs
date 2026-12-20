@@ -32,11 +32,12 @@ public static class LiveEventEndpoints
                 Event types: readings-received (Reading[], never held ones), room-created and room-changed (Room), room-deleted
                 ({ id }; its Devices each get a device-changed, its subscribers a person-changed), person-created and person-changed
                 (Person), person-deleted ({ id }; their Notifications stay in the log, with no personId), notification-queued and notification-changed (Notification), device-discovered, device-changed, device-online
-                and device-offline (Device), device-forgotten ({ id }; its Metric Conflicts go with it), metric-defined and
+                and device-offline (Device; a new Current Release sends a device-changed for each Device that becomes Outdated or no longer is), device-forgotten ({ id }; its Metric Conflicts go with it), metric-defined and
                 metric-changed (Metric), metric-conflict-raised and metric-conflict-resolved (MetricConflict), alert-pending, alert-fired, alert-resolved and
                 alert-cancelled (Alert; a cancelled Alert leaves the Alert log), alert-rule-created and
                 alert-rule-changed (AlertRule), alert-rule-deleted ({ id }; also for a forgotten Device's Device Rules),
-                system-status-changed (SystemStatus, whenever any of its fields changes), resync.
+                system-status-changed (SystemStatus, whenever any of its fields changes), firmware-release-uploaded and
+                firmware-release-changed (FirmwareRelease; a change to its Rollout or to whether it is the Current Release), resync.
                 """)
             .Produces<string>(StatusCodes.Status200OK, "text/event-stream");
 

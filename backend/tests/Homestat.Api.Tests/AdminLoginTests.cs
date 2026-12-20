@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using Homestat.Api.Tests.Harness;
 
 namespace Homestat.Api.Tests;
@@ -10,25 +12,28 @@ public sealed class AdminLoginTests(SharedApp shared) : IClassFixture<SharedApp>
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
-    [Theory]
-    [InlineData("GET", "/api/devices")]
-    [InlineData("GET", "/api/rooms")]
-    [InlineData("POST", "/api/rooms")]
-    [InlineData("GET", "/api/persons")]
-    [InlineData("GET", "/api/metrics")]
-    [InlineData("GET", "/api/readings/latest")]
-    [InlineData("GET", "/api/alert-rules")]
-    [InlineData("GET", "/api/alerts")]
-    [InlineData("GET", "/api/notifications")]
-    [InlineData("GET", "/api/events")]
-    public async Task Nothing_in_the_api_answers_without_logging_in(string method, string path)
+    // Every operation the API documents, so an endpoint added later is covered without a row of its own here. Logging
+    // in is open too, but answers 401 to a request without the credential, so logging out is the one that shows. A
+    // Device downloads a Firmware Release with no login, by the one-time token in its update command. Anything else
+    // answering without a login was opened by mistake.
+    [Fact]
+    public async Task Only_logging_out_and_downloading_a_release_answer_without_logging_in()
     {
+        using var document = JsonDocument.Parse(await App.Api.GetStringAsync("/openapi/v1.json", Cancel));
         using var client = App.NewClient();
+        List<string> open = [];
 
-        using var response = await client.SendAsync(new HttpRequestMessage(new HttpMethod(method), path) { Content = JsonContent.Create(new { name = "Attic" }) },
-            HttpCompletionOption.ResponseHeadersRead, Cancel);
+        foreach (var path in document.RootElement.GetProperty("paths").EnumerateObject())
+            foreach (var operation in path.Value.EnumerateObject())
+            {
+                var url = Regex.Replace(path.Name, "{[^}]+}", Guid.NewGuid().ToString());
+                using var response = await client.SendAsync(new HttpRequestMessage(new HttpMethod(operation.Name), url),
+                    HttpCompletionOption.ResponseHeadersRead, Cancel);
+                if (response.StatusCode != HttpStatusCode.Unauthorized)
+                    open.Add($"{operation.Name.ToUpperInvariant()} {path.Name}");
+            }
 
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal(["GET /api/firmware/download/{deviceId}/{token}", "POST /api/logout"], open.Order());
     }
 
     [Fact]

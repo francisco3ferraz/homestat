@@ -4,6 +4,7 @@
 
 #include "core.h"
 #include "driver/i2c_master.h"
+#include "esp_app_desc.h"
 #include "esp_event.h"
 #include "esp_log.h"
 #include "esp_mac.h"
@@ -14,6 +15,7 @@
 #include "freertos/task.h"
 #include "mqtt_client.h"
 #include "nvs_flash.h"
+#include "update.h"
 
 static const char *TAG = "homestat";
 
@@ -88,13 +90,25 @@ static void on_mqtt(void *arg, esp_event_base_t base, int32_t event_id, void *da
     switch (event_id) {
     case MQTT_EVENT_CONNECTED:
         ESP_LOGI(TAG, "Connected to the broker");
-        // Announce first: the backend must know the Device's Sensors before it sees the Device online.
-        if (esp_mqtt_client_publish(client, topics.announce, announce, 0, 1, 1) < 0 ||
+        // Subscribe first: the backend may send an update as soon as it sees the Device online. Then announce: it must
+        // know the Device's Sensors before that too.
+        if (esp_mqtt_client_subscribe_single(client, topics.ota, 1) < 0 ||
+            esp_mqtt_client_publish(client, topics.announce, announce, 0, 1, 1) < 0 ||
             esp_mqtt_client_publish(client, topics.status, online, 0, 1, 1) < 0) {
-            // A failed write drops the connection, so the client reconnects and this runs again.
-            ESP_LOGE(TAG, "Publishing the announce and online failed");
+            // A failed subscribe leaves the connection up, so drop it: the client reconnects and this runs again.
+            ESP_LOGE(TAG, "Subscribing to updates or publishing the announce and online failed");
+            ESP_ERROR_CHECK(esp_mqtt_client_disconnect(client));
         }
         break;
+    case MQTT_EVENT_DATA: {
+        // The one subscription is to updates. A message too long for the client's buffer comes in parts; the first is
+        // enough to refuse it.
+        const esp_mqtt_event_t *message = data;
+        if (message->current_data_offset == 0) {
+            update_on_command(message->data, message->data_len, message->total_data_len);
+        }
+        break;
+    }
     case MQTT_EVENT_DISCONNECTED:
         ESP_LOGW(TAG, "Disconnected from the broker; reconnecting");
         break;
@@ -192,12 +206,15 @@ static void publish_readings(void *arg) {
         } else if (esp_mqtt_client_publish(task->client, topics.readings, payload, 0, 0, 0) < 0) {
             // At QoS 0 the client keeps nothing to resend, so a Reading due while disconnected is dropped.
             ESP_LOGW(TAG, "Dropped a Reading: the broker connection is down");
+        } else {
+            update_proved();
         }
         vTaskDelayUntil(&wake, pdMS_TO_TICKS(CORE_READINGS_INTERVAL_S * 1000));
     }
 }
 
 void app_main(void) {
+    update_start();
     uint8_t mac[6];
     ESP_ERROR_CHECK(esp_read_mac(mac, ESP_MAC_WIFI_STA));
     char id[CORE_DEVICE_ID_LEN + 1];
@@ -207,10 +224,14 @@ void app_main(void) {
         return;
     }
     core_topics(id, &topics);
-    // The buffers are sized for these fixed messages, so a failure is a bug in the firmware itself.
-    if (!core_announce(announce, sizeof announce) || !core_status(CORE_ONLINE, online, sizeof online) ||
+    // ESP-IDF sets the version from `git describe` when it builds the firmware.
+    const char *firmware = esp_app_get_description()->version;
+    ESP_LOGI(TAG, "Running Firmware Release %s", firmware);
+    // The buffers are sized for these messages with the longest version the contract allows, so a failure is a bug
+    // in the firmware itself, or a version the contract doesn't allow.
+    if (!core_announce(firmware, announce, sizeof announce) || !core_status(CORE_ONLINE, online, sizeof online) ||
         !core_status(CORE_OFFLINE, offline, sizeof offline)) {
-        ESP_LOGE(TAG, "A message buffer is too small");
+        ESP_LOGE(TAG, "A message buffer is too small, or the version %s isn't one the contract allows", firmware);
         abort();
     }
     start_wifi();
