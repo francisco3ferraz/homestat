@@ -10,6 +10,7 @@ const once = 'a_compare_3'
 const current = 'a_compare_4'
 const seasonal = 'a_compare_5'
 const yearly = 'a_compare_6'
+const movement = 'a_compare_9'
 const latest = monthsAgo(1)
 const yearEarlier = monthsAgo(13)
 const underWay = monthsAgo(0)
@@ -41,7 +42,7 @@ const longUnderWay = [
   },
 ]
 
-const at = (room: string, metric: string, month: string, day: number, time: string, value: number) => ({
+const at = (room: string, metric: string, month: string, day: number, time: string, value: number | boolean) => ({
   room,
   metric,
   month,
@@ -60,6 +61,7 @@ seedPast({
     [seasonal]: { name: 'Compare seasonal', unit: '°C' },
     [yearly]: { name: 'Compare yearly', unit: '°C' },
     ...Object.fromEntries(longUnderWay.map((p) => [p.metric, { name: p.name, unit: '°C' }])),
+    [movement]: { name: 'Compare movement' },
   },
   readings: [
     // Hours averaging 21, 24 and 19.5, so 21.5 over the month; by Reading it would be 21.4.
@@ -97,6 +99,18 @@ seedPast({
     at(attic, yearly, `${year}-03`, 1, '12:10', 12),
     at(attic, yearly, `${yearBefore}-03`, 1, '12:10', 15),
     ...longUnderWay.flatMap((p) => [at(attic, p.metric, p.now.start, 1, '00:10', 20), at(attic, p.metric, p.before.start, 1, '00:10', 18)]),
+    // Hours 50%, 100%, 100% and 0% yes, so 62.5% over the month; by Reading it would be 60%, by day 41.7%.
+    at(attic, movement, latest, 1, '12:10', true),
+    at(attic, movement, latest, 1, '12:20', false),
+    at(attic, movement, latest, 1, '13:10', true),
+    at(attic, movement, latest, 1, '14:10', true),
+    at(attic, movement, latest, 3, '12:10', false),
+    at(attic, movement, monthsAgo(2), 1, '12:10', true),
+    at(attic, movement, monthsAgo(2), 1, '12:20', false),
+    at(attic, movement, monthsAgo(2), 1, '12:30', false),
+    at(attic, movement, monthsAgo(2), 1, '12:40', false),
+    at(attic, movement, yearEarlier, 1, '12:10', false),
+    at(cellar, movement, latest, 1, '12:10', true),
   ],
 })
 
@@ -178,12 +192,64 @@ test('Compare opens on the latest month against the same one a year earlier, for
 
   await expect(roomChoice(page, attic)).toBeChecked()
   await expect(roomChoice(page, cellar)).toBeChecked()
-  // The month under way isn't offered without Readings, and neither are yes/no Metrics.
+  // The month under way isn't offered without Readings.
   await expect(month(page, latest)).toBeChecked()
   await expect(month(page, underWay)).toHaveCount(0)
   await expect(page.getByText('still under way')).toHaveCount(0)
   await expect(metric(page).getByRole('option', { name: 'Humidity' })).toHaveCount(1)
-  await expect(metric(page).getByRole('option', { name: 'Motion' })).toHaveCount(0)
+  await expect(metric(page).getByRole('option', { name: 'Motion' })).toHaveCount(1)
+})
+
+test('a yes/no Metric is compared by its percentage of yes, without a minimum or maximum', async ({ page }) => {
+  await page.goto(`/compare?metric=${movement}`)
+  await expect(room(page, attic).getByRole('table', { name: 'Figures' }).getByRole('columnheader')).toHaveText([
+    'month',
+    'Percentage of yes',
+    `Against ${named(latest)}`,
+    'With Readings',
+  ])
+  await expect(row(page, attic, latest).getByRole('cell')).toHaveText(['62.5%', '—', `2 of ${daysIn(latest)} days`])
+  await expect(row(page, attic, yearEarlier).getByRole('cell')).toHaveText(['0%', '62.5 points lower', `1 of ${daysIn(yearEarlier)} days`])
+  await expect(row(page, cellar, latest).getByRole('cell')).toHaveText(['100%', '—', `1 of ${daysIn(latest)} days`])
+
+  // The cellar alone is always at 100%, so its chart has the attic's 0% only if they share a scale, which ends at both.
+  const chart = (inRoom: string) =>
+    room(page, inRoom).getByRole('img', { name: `Percentage of yes in each day in ${named(latest)}, ${named(yearEarlier)}.` })
+  for (const name of [attic, cellar]) await expect(chart(name).getByText(/%$/)).toHaveText(['0%', '50%', '100%'])
+
+  const box = (await chart(attic).boundingBox())!
+  // Day 1 is where the plot starts, 44 of the chart's 720 units across.
+  await chart(attic).hover({ position: { x: (44 / 720) * box.width, y: box.height / 2 } })
+  await expect(room(page, attic).getByRole('tooltip').getByRole('listitem')).toHaveText([
+    `${named(latest)}83.3%`,
+    `${named(yearEarlier)}0%`,
+  ])
+
+  await room(page, attic).getByText('Show as table').click()
+  const days = room(page, attic).getByRole('table', { name: 'Percentage of yes in each day' }).getByRole('row')
+  await expect(days.nth(1).getByRole('cell')).toHaveText(['83.3%', '0%'])
+  await expect(days.nth(2).getByRole('cell')).toHaveText(['no Readings', 'no Readings'])
+  await expect(days.nth(3).getByRole('cell')).toHaveText(['0%', 'no Readings'])
+})
+
+test('switching between a numeric and a yes/no Metric keeps the months that have Readings for it, if two remain', async ({ page }) => {
+  const periods = room(page, attic).getByRole('table', { name: 'Figures' }).getByRole('rowheader')
+  await page.goto('/compare')
+  for (const ago of [2, 3]) await pick(month(page, monthsAgo(ago)))
+  await pick(month(page, yearEarlier), false)
+  await expect(periods).toHaveText([named(latest), named(monthsAgo(2)), named(monthsAgo(3))])
+
+  await metric(page).selectOption({ label: 'Compare movement' })
+  await expect(periods).toHaveText([named(latest), named(monthsAgo(2))])
+  await expect(row(page, attic, monthsAgo(2)).getByRole('cell').first()).toHaveText('25%')
+  await expect(row(page, attic, monthsAgo(2)).getByRole('cell').nth(1)).toHaveText('37.5 points lower')
+
+  await metric(page).selectOption({ label: 'Compare warmth' })
+  await expect(row(page, attic, monthsAgo(2)).getByRole('cell').first()).toHaveText('23 °C')
+  await pick(month(page, latest), false)
+  // Only one of these two has yes/no Readings, so the Metric opens on its own months.
+  await metric(page).selectOption({ label: 'Compare movement' })
+  await expect(periods).toHaveText([named(latest), named(yearEarlier)])
 })
 
 test('the Metric, Rooms and months chosen are kept in the URL, through a reload and back', async ({ page }) => {

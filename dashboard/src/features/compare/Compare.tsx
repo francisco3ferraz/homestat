@@ -1,13 +1,13 @@
 import { useEffect, useId, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { api, type Comparison, type ComparisonOptions, type Metric } from '../../api/client'
-import { paddedDomain } from '../../components/chart'
 import { field } from '../../components/fields'
 import PageHeading from '../../components/PageHeading'
 import Panel from '../../components/Panel'
 import { useHomeData } from '../../home/context'
 import ComparisonChart from './ComparisonChart'
 import FiguresTable from './FiguresTable'
+import { inPercent, measureOf, sharedDomain } from './measure'
 import { fewestPeriods, kinds, monthName, mostPeriods, openingPeriods, periodName, type PeriodKind } from './periods'
 
 const everyKind = Object.keys(kinds) as PeriodKind[]
@@ -17,8 +17,7 @@ export default function Compare() {
   const { metrics, error } = useHomeData()
   const [params, setParams] = useSearchParams()
   const id = useId()
-  const numeric = metrics?.filter((m) => m.kind === 'numeric')
-  const metric = numeric?.find((m) => m.key === params.get('metric')) ?? numeric?.[0]
+  const metric = metrics?.find((m) => m.key === params.get('metric')) ?? metrics?.find((m) => m.kind === 'numeric') ?? metrics?.[0]
   const kind = everyKind.find((k) => k === params.get('kind')) ?? 'months'
 
   // Rooms and Periods already chosen stay chosen where the new Metric has them too.
@@ -42,7 +41,7 @@ export default function Compare() {
   return (
     <>
       <PageHeading title="Compare" note="How a Metric differed between months, Seasons or years in each Room. Today isn’t counted." />
-      {numeric === undefined ? (
+      {metrics === undefined ? (
         !error && <p className="text-sm text-muted">Loading…</p>
       ) : metric === undefined ? (
         <p className="text-sm text-muted">No Metrics to compare yet. They appear when Devices announce them.</p>
@@ -54,7 +53,7 @@ export default function Compare() {
                 Metric
               </label>
               <select id={`${id}-metric`} value={metric.key} onChange={(e) => chooseMetric(e.target.value)} className={field}>
-                {numeric.map((m) => (
+                {metrics.map((m) => (
                   <option key={m.key} value={m.key}>
                     {m.name}
                   </option>
@@ -194,21 +193,23 @@ function RoomComparisons({ metric, kind, selection }: { metric: Metric; kind: Pe
 
   if (failed) return <LoadFailed />
   if (!comparison) return <p className="text-sm text-muted">Loading…</p>
-  const domain = paddedDomain(comparison.rooms.flatMap((r) => r.periods.flatMap((p) => p.points.map((point) => point.average))))
-  const { firstDays } = comparison
+  const measure = measureOf(metric)
+  const shown = measure.yesNo ? inPercent(comparison) : comparison
+  const domain = sharedDomain(shown, measure)
+  const { firstDays, rooms } = shown
   return (
     <div className="grid max-w-4xl gap-6">
-      {firstDays !== null && <UnderWay period={comparison.rooms[0].periods[0].period} kind={kind} firstDays={firstDays} />}
-      {comparison.rooms.map(({ room, periods }) => (
+      {firstDays !== null && <UnderWay period={rooms[0].periods[0].period} kind={kind} firstDays={firstDays} />}
+      {rooms.map(({ room, periods }) => (
         <Panel key={room.id} title={room.name}>
           {periods.every((p) => p.points.length === 0) ? (
             <p className="m-5 grid h-36 place-items-center rounded-lg bg-sunk text-sm text-muted">
               {kind === 'years' ? 'No Readings in a month that is over.' : `No Readings before today in these ${kinds[kind].many}.`}
             </p>
           ) : (
-            <ComparisonChart periods={periods} kind={kind} unit={metric.unit} domain={domain} />
+            <ComparisonChart periods={periods} kind={kind} measure={measure} domain={domain} />
           )}
-          {firstDays !== 0 && <FiguresTable periods={periods} kind={kind} unit={metric.unit} />}
+          {firstDays !== 0 && <FiguresTable periods={periods} kind={kind} measure={measure} />}
         </Panel>
       ))}
     </div>

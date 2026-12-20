@@ -39,13 +39,13 @@ export const yearsAgo = (count: number) => String(Number(today.slice(0, 4)) - co
 export const daysSince = (month: string) => (Date.parse(today) - Date.parse(`${month}-01`)) / 86_400_000
 
 /** One Reading a Device took in a Room, at a day and time by the home's clock. */
-type PastReading = { room: string; metric: string; month: string; day: number; time: string; value: number }
+type PastReading = { room: string; metric: string; month: string; day: number; time: string; value: number | boolean }
 
 type Past = {
   /** Their names, each with a Device of its own that has since left it. */
   rooms: string[]
-  /** Numeric Metrics no Device announces, by key. */
-  metrics: Record<string, { name: string; unit: string }>
+  /** Metrics no Device announces, by key. One without a unit is yes/no, and its Readings true or false. */
+  metrics: Record<string, { name: string; unit?: string }>
   readings: PastReading[]
 }
 
@@ -75,20 +75,26 @@ export function seedPast({ rooms, metrics, readings }: Past) {
     runSql(`
       ${remove}
       insert into metrics (key, announced_name, unit, kind) values
-        ${keys.map((key) => `('${key}', '${metrics[key].name}', '${metrics[key].unit}', 'numeric')`).join(', ')};
+        ${keys
+          .map((key) => {
+            const { name, unit } = metrics[key]
+            return `('${key}', '${name}', ${unit === undefined ? `null, 'boolean'` : `'${unit}', 'numeric'`})`
+          })
+          .join(', ')};
       insert into rooms (id, name) select gen_random_uuid(), unnest(array[${list(rooms)}]);
       insert into devices (id) select unnest(array[${list(devices)}]);
       insert into placements (device_id, room_id, started_at, ended_at)
         select d.id, r.id, '-infinity', 'infinity'
         from unnest(array[${list(devices)}], array[${list(rooms)}]) as d (id, room) join rooms r on r.name = d.room;
-      insert into readings (device_id, metric, time, received_at, numeric_value)
-        select device_id, metric, at at time zone '${timezone}', at at time zone '${timezone}', value
+      insert into readings (device_id, metric, time, received_at, numeric_value, boolean_value)
+        select device_id, metric, at at time zone '${timezone}', at at time zone '${timezone}', numeric_value, boolean_value
         from (values ${readings
           .map((r) => {
             const at = `${r.month}-${String(r.day).padStart(2, '0')} ${r.time}`
-            return `('${deviceIn(rooms, r.room)}', '${r.metric}', timestamp '${at}', ${r.value})`
+            const value = typeof r.value === 'boolean' ? `null::float8, ${r.value}` : `${r.value}, null::boolean`
+            return `('${deviceIn(rooms, r.room)}', '${r.metric}', timestamp '${at}', ${value})`
           })
-          .join(', ')}) as r (device_id, metric, at, value);
+          .join(', ')}) as r (device_id, metric, at, numeric_value, boolean_value);
       ${summarize}`),
   )
   test.afterAll(() => runSql(remove))

@@ -3,6 +3,7 @@ import type { PeriodFigures, PeriodPoint } from '../../api/client'
 import { niceTicks, tooltipPosition } from '../../components/chart'
 import { formatValue } from '../../lib/units'
 import { looks } from './looks'
+import type { Measure } from './measure'
 import { monthName, periodName, type PeriodKind } from './periods'
 import Swatch from './Swatch'
 
@@ -23,9 +24,9 @@ const byMonth = {
 
 /** What a point stands for in each kind of Period, and which positions besides the last are labelled along the chart. */
 const axes = {
-  months: { ...byDay, caption: 'Average of each day, by day of the month', ticks: [1, 5, 10, 15, 20, 25] },
-  seasons: { ...byDay, caption: 'Average of each day, by day of the Season', ticks: [1, 15, 30, 45, 60, 75] },
-  years: { ...byMonth, caption: 'Average of each month', ticks: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
+  months: { ...byDay, caption: 'each day, by day of the month', ticks: [1, 5, 10, 15, 20, 25] },
+  seasons: { ...byDay, caption: 'each day, by day of the Season', ticks: [1, 15, 30, 45, 60, 75] },
+  years: { ...byMonth, caption: 'each month', ticks: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
 }
 
 /**
@@ -35,12 +36,12 @@ const axes = {
 export default function ComparisonChart({
   periods,
   kind,
-  unit,
+  measure: { yesNo, unit, averageOf },
   domain: [lo, hi],
 }: {
   periods: PeriodFigures[]
   kind: PeriodKind
-  unit: string | null
+  measure: Measure
   domain: [number, number]
 }) {
   const [hovered, setHovered] = useState<number>()
@@ -66,12 +67,14 @@ export default function ComparisonChart({
   return (
     // On a phone the chart scrolls sideways rather than shrink until its labels can't be read.
     <figure className="overflow-x-auto px-5 pt-4 pb-3">
-      <figcaption className="mb-1 text-xs text-muted">{axis.caption}</figcaption>
+      <figcaption className="mb-1 text-xs text-muted">
+        {averageOf} {axis.caption}
+      </figcaption>
       <div className="relative min-w-lg">
         <svg
           viewBox={`0 0 ${width} ${height}`}
           role="img"
-          aria-label={`Average of each ${axis.point} in ${periods.map((p) => periodName(p.period)).join(', ')}.`}
+          aria-label={`${averageOf} each ${axis.point} in ${periods.map((p) => periodName(p.period)).join(', ')}.`}
           className="block h-auto w-full text-[11px] tabular-nums"
           onPointerMove={hover}
           onPointerLeave={() => setHovered(undefined)}
@@ -80,7 +83,7 @@ export default function ComparisonChart({
             <g key={v}>
               <line className="stroke-line" x1={margin.left} x2={width - margin.right} y1={y(v)} y2={y(v)} />
               <text className="fill-muted" x={margin.left - 6} y={y(v)} textAnchor="end" dominantBaseline="middle">
-                {v.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                {v.toLocaleString(undefined, { maximumFractionDigits: 2 }) + (yesNo ? '%' : '')}
               </text>
             </g>
           ))}
@@ -142,7 +145,7 @@ export default function ComparisonChart({
       <details className="mt-1 text-xs">
         <summary className="cursor-pointer text-muted hover:text-ink">Show as table</summary>
         <div className="mt-2 max-h-64 overflow-auto">
-          <table aria-label={`Average of each ${axis.point}`} className="w-full tabular-nums">
+          <table aria-label={`${averageOf} each ${axis.point}`} className="w-full tabular-nums">
             <thead className="text-left text-muted">
               <tr>
                 <th className="py-1 pr-4 font-normal">{axis.heading}</th>
