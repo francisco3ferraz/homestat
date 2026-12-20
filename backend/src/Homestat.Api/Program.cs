@@ -58,6 +58,7 @@ builder.AddAdminLogin(requireCredential: !generatingOpenApi);
 if (!generatingOpenApi)
 {
     builder.Services.AddSingleton(RolloutSettings.Read(builder.Configuration));
+    builder.Services.AddSingleton(HomeTimezone.Read(builder.Configuration));
     builder.Services.AddHostedService<DatabaseMigrator>();
     builder.Services.AddHostedService(sp => sp.GetRequiredService<SystemStatusMonitor>());
     builder.Services.AddHostedService<ReadingRetention>();

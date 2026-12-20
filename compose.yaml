@@ -1,7 +1,7 @@
 # docker compose up -d --build                      the platform
 # docker compose --profile simulator up -d --build  the platform plus a simulated home
 #
-# The credentials come from an .env file next to this one: copy .env.example and fill it in.
+# The credentials and the home's own settings come from an .env file next to this one: copy .env.example and fill it in.
 # Compose refuses to start while any of them is missing, so no home runs on a password written in this repo.
 
 name: homestat
@@ -53,6 +53,7 @@ services:
       Mqtt__Username: backend
       Mqtt__Password: ${MQTT_BACKEND_PASSWORD:?set MQTT_BACKEND_PASSWORD in .env (see .env.example)}
       Admin__Password: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env (see .env.example)}
+      Home__Timezone: ${HOME_TIMEZONE:?set HOME_TIMEZONE in .env (see .env.example)}
       # "callmebot" sends real WhatsApp; "console" only logs each message.
       Notifier__Channel: ${NOTIFIER_CHANNEL:-console}
       # Update commands point Devices here to download a Firmware Release.

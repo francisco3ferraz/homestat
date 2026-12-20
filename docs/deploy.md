@@ -21,7 +21,7 @@ The first `docker compose up --build` compiles the backend and the dashboard, wh
    cp .env.example .env
    ```
 
-2. Fill in `.env`: the admin password and the two broker passwords, each a long random string (`openssl rand -base64 24`), and `DEVICE_BACKEND_URL`, the laptop's LAN address with port 8080, where Devices download updates. Leave `NOTIFIER_CHANNEL=callmebot` to send real WhatsApp messages. `.env` is ignored by Git, so it stays on this machine.
+2. Fill in `.env`: the admin password and the two broker passwords, each a long random string (`openssl rand -base64 24`), `DEVICE_BACKEND_URL`, the laptop's LAN address with port 8080, where Devices download updates, and `HOME_TIMEZONE`, the home's timezone, such as `Europe/Lisbon`. Leave `NOTIFIER_CHANNEL=callmebot` to send real WhatsApp messages. `.env` is ignored by Git, so it stays on this machine.
 3. Start it:
 
    ```sh

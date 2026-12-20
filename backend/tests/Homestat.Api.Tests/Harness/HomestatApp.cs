@@ -22,6 +22,9 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
     /// <summary>The backend's address as Devices see it, which update commands point them at.</summary>
     public const string DownloadBaseUrl = "http://homestat.test:8080";
 
+    /// <summary>The home's timezone: UTC in winter, an hour ahead of it in summer.</summary>
+    public const string Timezone = "Europe/Lisbon";
+
     public static readonly TimeSpan RolloutPassAfter = TimeSpan.FromMinutes(10);
     public static readonly TimeSpan RolloutFailAfter = TimeSpan.FromMinutes(20);
 
@@ -29,6 +32,7 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
     private readonly string _connectionString;
     private readonly FakeCallMeBot? _callMeBot;
     private readonly string? _unset;
+    private readonly string _timezone;
     private HttpClient? _downloads;
 
     public FakeTimeProvider Clock { get; }
@@ -37,20 +41,23 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
     /// <summary>A client logged in as the admin.</summary>
     public HttpClient Api { get; private set; } = null!;
 
-    private HomestatApp(Infrastructure infra, string connectionString, FakeCallMeBot? callMeBot = null, string? unset = null, DateTimeOffset? at = null)
+    private HomestatApp(
+        Infrastructure infra, string connectionString, FakeCallMeBot? callMeBot = null, string? unset = null, string timezone = Timezone, DateTimeOffset? at = null)
     {
         _infra = infra;
         _connectionString = connectionString;
         _callMeBot = callMeBot;
         _unset = unset;
+        _timezone = timezone;
         Clock = new FakeTimeProvider(at ?? Start);
     }
 
     /// <param name="callMeBot">Send Notifications through the real CallMeBot adapter to this stand-in, instead of to <see cref="Notifier"/>.</param>
     /// <param name="unset">A setting the backend is started without, such as "Firmware:DownloadBaseUrl".</param>
-    public static async Task<HomestatApp> StartAsync(Infrastructure infra, FakeCallMeBot? callMeBot = null, string? unset = null)
+    public static async Task<HomestatApp> StartAsync(
+        Infrastructure infra, FakeCallMeBot? callMeBot = null, string? unset = null, string timezone = Timezone)
     {
-        var app = new HomestatApp(infra, await infra.CreateDatabaseAsync(), callMeBot, unset);
+        var app = new HomestatApp(infra, await infra.CreateDatabaseAsync(), callMeBot, unset, timezone);
         await app.ConnectAsync();
         return app;
     }
@@ -94,6 +101,7 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
         builder.UseSetting("Firmware:DownloadBaseUrl", DownloadBaseUrl);
         builder.UseSetting("Firmware:RolloutPassAfter", RolloutPassAfter.ToString());
         builder.UseSetting("Firmware:RolloutFailAfter", RolloutFailAfter.ToString());
+        builder.UseSetting("Home:Timezone", _timezone);
         if (_unset is not null)
             builder.UseSetting(_unset, null);
         builder.ConfigureTestServices(services =>

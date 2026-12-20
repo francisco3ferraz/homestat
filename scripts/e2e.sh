@@ -17,6 +17,8 @@ export ADMIN_PASSWORD=e2e-admin MQTT_DEVICE_PASSWORD=e2e-device MQTT_BACKEND_PAS
 export HOMESTAT_ADMIN_PASSWORD="$ADMIN_PASSWORD"
 # Only simulated Devices take updates here, over Compose's own network. Rollouts pass and fail in seconds, not minutes.
 export DEVICE_BACKEND_URL=http://backend:8080 ROLLOUT_PASS_AFTER=00:00:05 ROLLOUT_FAIL_AFTER=00:01:00
+# The Compare spec seeds its Readings by this timezone's days.
+export HOME_TIMEZONE=Europe/Lisbon
 
 compose() { docker compose -f "$root/compose.yaml" -p homestat-e2e --profile simulator "$@"; }
 
@@ -24,7 +26,7 @@ compose down -v
 
 if [ "${E2E_KEEP:-}" = 1 ]; then
   trap 'echo "e2e: the stack is still up on $HOMESTAT_URL; log in as admin, password $ADMIN_PASSWORD. Take it down with:
-ADMIN_PASSWORD=$ADMIN_PASSWORD MQTT_DEVICE_PASSWORD=$MQTT_DEVICE_PASSWORD MQTT_BACKEND_PASSWORD=$MQTT_BACKEND_PASSWORD DEVICE_BACKEND_URL=$DEVICE_BACKEND_URL docker compose -f $root/compose.yaml -p homestat-e2e --profile simulator down -v"' EXIT
+ADMIN_PASSWORD=$ADMIN_PASSWORD MQTT_DEVICE_PASSWORD=$MQTT_DEVICE_PASSWORD MQTT_BACKEND_PASSWORD=$MQTT_BACKEND_PASSWORD DEVICE_BACKEND_URL=$DEVICE_BACKEND_URL HOME_TIMEZONE=$HOME_TIMEZONE docker compose -f $root/compose.yaml -p homestat-e2e --profile simulator down -v"' EXIT
 else
   trap 'compose down -v' EXIT
 fi
