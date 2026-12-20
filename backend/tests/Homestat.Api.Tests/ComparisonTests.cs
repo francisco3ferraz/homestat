@@ -18,11 +18,11 @@ public sealed class ComparisonTests(Infrastructure infra, SharedApp shared) : IC
         var kitchen = await app.CreateRoomAsync("Kitchen");
         (await app.PlaceDeviceAsync(device.Id, kitchen.Id)).EnsureSuccessStatusCode();
 
-        // Two Readings in one hour and one in the next: the hours average 21 and 24.
+        // Two Readings in one hour: December 2026's hours average 21, 24 and 15, so 20 over the month; by Reading it would be 20.25.
         await PublishAsync(app, device, "2026-12-02T10:10Z", 20);
         await PublishAsync(app, device, "2026-12-02T10:20Z", 22);
         await PublishAsync(app, device, "2026-12-02T11:10Z", 24);
-        await PublishAsync(app, device, "2026-12-05T10:10Z", 18);
+        await PublishAsync(app, device, "2026-12-05T10:10Z", 15);
         await PublishAsync(app, device, "2027-12-02T10:10Z", 19);
         await PublishAsync(app, device, "2027-12-31T23:50Z", 20);
         app.Clock.SetUtcNow(At("2028-01-01T00:00Z"));
@@ -33,11 +33,11 @@ public sealed class ComparisonTests(Infrastructure infra, SharedApp shared) : IC
         Assert.Equal(
             [
                 new Figures("2027-12", Average: 19.5, Min: 19, Max: 20, Difference: 0, DaysWithReadings: 2, Days: 31),
-                new Figures("2026-12", Average: 21, Min: 18, Max: 24, Difference: 1.5, DaysWithReadings: 2, Days: 31),
+                new Figures("2026-12", Average: 20, Min: 15, Max: 24, Difference: 0.5, DaysWithReadings: 2, Days: 31),
             ],
             room.Periods.Select(FiguresOf));
         Assert.Equal([new PointView(2, 19), new PointView(31, 20)], room.Periods[0].Points);
-        Assert.Equal([new PointView(2, 22.5), new PointView(5, 18)], room.Periods[1].Points);
+        Assert.Equal([new PointView(2, 22.5), new PointView(5, 15)], room.Periods[1].Points);
     }
 
     [Fact]

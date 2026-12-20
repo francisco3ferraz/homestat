@@ -21,4 +21,4 @@ Specs leave the home changed (a resolved Metric Conflict stays resolved), so a r
 
 Specs share the simulated home and run in file-name order, so before a spec changes a simulated Device, grep `e2e/` for its ID and name. Other specs rely on the Living room's Release, the Kitchen's gas and the Hallway reporting no Release, `firmware-rollout-fails.spec.ts` has Parents' bedroom roll back an update (it reconnects on its old Release), `firmware-rollout.spec.ts` moves Parents' bedroom to a new Release, and `firmware-update-outdated.spec.ts` then moves every simulated Device that reports a Release to another (`device-firmware.spec.ts`, which needs the Living room on its first one, has run by then).
 
-A spec that creates Rooms or Persons names them with its own prefix and calls `removeLeftovers` (`leftovers.ts`), which removes them before and after each test, even one that timed out.
+A spec that creates Rooms or Persons names them with its own prefix and calls `removeLeftovers` (`leftovers.ts`), which removes them before and after each test, even one that timed out. `seedPast` is the exception: it removes the Rooms it creates itself, before and after the file's tests.

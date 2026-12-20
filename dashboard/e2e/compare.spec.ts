@@ -154,8 +154,12 @@ test('without Readings a year earlier it opens on the latest month before instea
   await metric(page).selectOption({ label: 'Compare damp' })
   await expect(page).toHaveURL(new RegExp(`metric=${damp}`))
   await expect(row(page, attic, latest).getByRole('cell').first()).toHaveText('50%')
-  await expect(row(page, attic, monthsAgo(3)).getByRole('cell').nth(3)).toHaveText('10% higher')
+  await expect(row(page, attic, monthsAgo(3)).getByRole('cell').nth(3)).toHaveText('10 points higher')
   await expect(roomChoice(page, cellar)).toHaveCount(0)
+
+  await page.reload()
+  await expect(metric(page)).toHaveValue(damp)
+  await expect(row(page, attic, latest).getByRole('cell').first()).toHaveText('50%')
 })
 
 test('no sixth month can be picked, and no fewer than two', async ({ page }) => {

@@ -8,7 +8,7 @@ import Panel from '../../components/Panel'
 import { useHomeData } from '../../home/context'
 import ComparisonChart from './ComparisonChart'
 import FiguresTable from './FiguresTable'
-import { fewest, monthName, most, openingMonths } from './months'
+import { fewestMonths, monthName, mostMonths, openingMonths } from './months'
 
 /** One Metric in the home's Rooms over a few finished months, all of them chosen in the URL. */
 export default function Compare() {
@@ -78,15 +78,15 @@ function MetricComparison({ metric }: { metric: Metric }) {
 
   if (failed) return <LoadFailed />
   if (!options) return <p className="text-sm text-muted">Loading…</p>
-  if (options.months.length < fewest)
+  if (options.months.length < fewestMonths)
     return <p className="text-sm text-muted">{metric.name} needs Readings in two finished months before they can be compared.</p>
 
   // What the URL names that isn't offered, such as a Room deleted since it was bookmarked, is left out.
   const named = { rooms: params.getAll('room'), months: params.getAll('period') }
   const chosenRooms = options.rooms.map((r) => r.id).filter((room) => named.rooms.includes(room))
   const rooms = chosenRooms.length > 0 ? chosenRooms : options.rooms.map((r) => r.id)
-  const chosenMonths = options.months.filter((m) => named.months.includes(m)).slice(0, most)
-  const months = chosenMonths.length >= fewest ? chosenMonths : openingMonths(options.months)
+  const chosenMonths = options.months.filter((m) => named.months.includes(m)).slice(0, mostMonths)
+  const months = chosenMonths.length >= fewestMonths ? chosenMonths : openingMonths(options.months)
 
   const choose = (room: string[], period: string[]) => setParams({ metric: metric.key, room, period })
   const toggled = (values: string[], value: string) => (values.includes(value) ? values.filter((v) => v !== value) : [...values, value])
@@ -126,7 +126,7 @@ function MetricComparison({ metric }: { metric: Metric }) {
                         type="checkbox"
                         aria-label={monthName(m)}
                         checked={months.includes(m)}
-                        disabled={months.includes(m) ? months.length <= fewest : months.length >= most}
+                        disabled={months.includes(m) ? months.length <= fewestMonths : months.length >= mostMonths}
                         onChange={() => choose(rooms, toggled(months, m))}
                       />
                       {monthName(m, 'short')}

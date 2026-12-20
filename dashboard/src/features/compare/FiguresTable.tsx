@@ -44,7 +44,9 @@ export default function FiguresTable({ periods, unit }: { periods: PeriodFigures
 }
 
 function describeDifference(difference: number, unit: string | null) {
-  const size = formatValue(Math.abs(difference), unit)
-  if (size === formatValue(0, unit)) return 'the same'
+  // 60% against 50% is 10 points higher: "10% higher" would also mean 55%.
+  const differenceUnit = unit === '%' ? 'points' : unit
+  const size = formatValue(Math.abs(difference), differenceUnit)
+  if (size === formatValue(0, differenceUnit)) return 'the same'
   return `${size} ${difference > 0 ? 'higher' : 'lower'}`
 }

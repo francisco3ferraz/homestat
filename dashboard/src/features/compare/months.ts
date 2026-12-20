@@ -1,6 +1,6 @@
 /** How many months a Comparison takes. */
-export const fewest = 2
-export const most = 5
+export const fewestMonths = 2
+export const mostMonths = 5
 
 /** A month such as "2026-12" as people read it: "December 2026", or only "Dec" where its year is already said. */
 export function monthName(month: string, style: 'full' | 'short' = 'full') {

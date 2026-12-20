@@ -126,9 +126,9 @@ export default function ComparisonChart({
             <thead className="text-left text-muted">
               <tr>
                 <th className="py-1 pr-4 font-normal">Day</th>
-                {periods.map((period) => (
+                {periods.map((period, i) => (
                   <th key={period.period} className="py-1 pr-4 font-normal">
-                    {monthName(period.period)}
+                    <Swatch index={i} /> {monthName(period.period)}
                   </th>
                 ))}
               </tr>
