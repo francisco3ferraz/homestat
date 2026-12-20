@@ -65,6 +65,8 @@ The monitor needs a terminal, so a script or an agent captures the log through `
 timeout 15 script -qec "idf.py -p /dev/ttyUSB0 monitor" serial.log >/dev/null; sed 's/\x1b\[[0-9;]*m//g' serial.log
 ```
 
+The dev machine has an ESP32 attached at `/dev/ttyUSB0`, with the home's Wi-Fi and broker settings in `sdkconfig.secrets`. To check a ticket's on-board criteria, flash it and capture its log, with the Compose stack (`docker compose up -d --build` from the repo root) as its broker and dashboard.
+
 `scripts/device.sh <device-id>`, from the repo root, shows what the dev stack makes of the board: the backend's view of the Device, the broker's retained announce and status, and its last connections.
 
 ## Update over the air
