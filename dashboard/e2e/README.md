@@ -6,6 +6,9 @@
 2. In `dashboard/`, serve the dashboard against it: `API_URL=http://localhost:18080 npx vite --port 5297`. A server already answering on 5297 serves the live source too, so reuse it.
 3. Run the spec: `HOMESTAT_URL=http://localhost:5297 SIMULATOR_URL=http://localhost:18081 HOMESTAT_ADMIN_PASSWORD=e2e-admin npx playwright test <spec>`.
 
+A failed test leaves a trace of the page, its requests and its console in `test-results/`: `npx playwright show-trace <trace.zip>`.
+The next run deletes it, so copy `test-results/` elsewhere before rerunning a failure you can't yet explain.
+
 To look at a broken home, such as a lost broker, break the kept stack (`docker stop homestat-e2e-mosquitto-1`)
 and screenshot a page with the session the specs saved:
 `npx playwright screenshot --load-storage=e2e/.auth/admin.json --wait-for-timeout=1500 --full-page http://localhost:18080/<page> <file>.png`.

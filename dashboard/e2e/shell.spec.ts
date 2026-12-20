@@ -5,24 +5,20 @@ test('the sidebar reaches every view, each with its own URL, and back and forwar
   await page.goto('/')
   const sidebar = page.getByRole('navigation', { name: 'Main' })
   const heading = page.getByRole('heading', { level: 1 })
+  const breadcrumbs = page.getByRole('navigation', { name: 'Breadcrumbs' })
   await expect(heading).toHaveText('Overview')
+  await expect(breadcrumbs).toHaveText('Overview')
 
-  await sidebar.getByRole('link', { name: /^Devices/ }).click()
-  await expect(page).toHaveURL(/\/devices$/)
-  await expect(heading).toHaveText('Devices')
-
-  await sidebar.getByRole('link', { name: 'Compare' }).click()
-  await expect(page).toHaveURL(/\/compare$/)
-  await expect(heading).toHaveText('Compare')
-
-  await sidebar.getByRole('link', { name: /^Alerts/ }).click()
-  await expect(page).toHaveURL(/\/alerts$/)
-  await expect(heading).toHaveText('Alerts')
+  for (const name of ['Devices', 'Compare', 'Firmware', 'Alerts']) {
+    await sidebar.getByRole('link', { name: new RegExp(`^${name}`) }).click()
+    await expect(page).toHaveURL(new RegExp(`/${name.toLowerCase()}$`))
+    await expect(heading).toHaveText(name)
+    await expect(breadcrumbs).toHaveText(name)
+  }
 
   await sidebar.getByRole('link', { name: /^Settings/ }).click()
   await expect(page).toHaveURL(/\/settings\/rooms$/)
   await expect(heading).toHaveText('Rooms')
-  const breadcrumbs = page.getByRole('navigation', { name: 'Breadcrumbs' })
   for (const [name, path] of [
     ['Persons', 'persons'],
     ['Metrics', 'metrics'],

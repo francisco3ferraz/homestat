@@ -22,14 +22,14 @@ export HOME_TIMEZONE=Europe/Lisbon
 
 compose() { docker compose -f "$root/compose.yaml" -p homestat-e2e --profile simulator "$@"; }
 
+cd "$root/dashboard"
+[ -d node_modules ] || npm ci
+# The image build would stop on a type error too, but only minutes later, and after a kept stack was taken down.
+npm run --silent typecheck
+
 compose down -v
 
-if [ "${E2E_KEEP:-}" = 1 ]; then
-  trap 'echo "e2e: the stack is still up on $HOMESTAT_URL; log in as admin, password $ADMIN_PASSWORD. Take it down with:
-ADMIN_PASSWORD=$ADMIN_PASSWORD MQTT_DEVICE_PASSWORD=$MQTT_DEVICE_PASSWORD MQTT_BACKEND_PASSWORD=$MQTT_BACKEND_PASSWORD DEVICE_BACKEND_URL=$DEVICE_BACKEND_URL HOME_TIMEZONE=$HOME_TIMEZONE docker compose -f $root/compose.yaml -p homestat-e2e --profile simulator down -v"' EXIT
-else
-  trap 'compose down -v' EXIT
-fi
+trap 'compose down -v' EXIT
 compose up -d --build
 if ! timeout 120 sh -c 'until curl -sf $HOMESTAT_URL/health >/dev/null; do sleep 2; done'; then
   echo "e2e: the backend wasn't healthy after 120 s" >&2
@@ -37,8 +37,12 @@ if ! timeout 120 sh -c 'until curl -sf $HOMESTAT_URL/health >/dev/null; do sleep
   exit 1
 fi
 
-cd "$root/dashboard"
-[ -d node_modules ] || npm ci
+# Only a stack that came up is worth keeping.
+if [ "${E2E_KEEP:-}" = 1 ]; then
+  trap 'echo "e2e: the stack is still up on $HOMESTAT_URL; log in as admin, password $ADMIN_PASSWORD. Take it down with:
+ADMIN_PASSWORD=$ADMIN_PASSWORD MQTT_DEVICE_PASSWORD=$MQTT_DEVICE_PASSWORD MQTT_BACKEND_PASSWORD=$MQTT_BACKEND_PASSWORD DEVICE_BACKEND_URL=$DEVICE_BACKEND_URL HOME_TIMEZONE=$HOME_TIMEZONE docker compose -f $root/compose.yaml -p homestat-e2e --profile simulator down -v"' EXIT
+fi
+
 if ! npx playwright test "$@"; then
   compose logs
   exit 1
