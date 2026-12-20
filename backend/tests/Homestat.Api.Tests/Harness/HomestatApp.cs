@@ -249,11 +249,24 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
     public Task<HttpResponseMessage> GetComparisonOptionsResponseAsync(string metric) => Api.GetAsync($"/api/comparisons/options?metric={metric}");
 
     /// <summary>The Rooms the Admin is offered when comparing a Metric.</summary>
-    public async Task<List<RoomView>> GetComparableRoomsAsync(string metric)
+    public async Task<List<RoomView>> GetComparableRoomsAsync(string metric) => (await GetComparisonOptionsAsync(metric)).Rooms;
+
+    public async Task<ComparisonOptionsView> GetComparisonOptionsAsync(string metric)
     {
         var response = await GetComparisonOptionsResponseAsync(metric);
         response.EnsureSuccessStatusCode();
-        return (await response.Content.ReadFromJsonAsync<ComparisonOptionsView>())!.Rooms;
+        return (await response.Content.ReadFromJsonAsync<ComparisonOptionsView>())!;
+    }
+
+    /// <param name="periods">Months, such as "2026-12".</param>
+    public Task<HttpResponseMessage> GetComparisonResponseAsync(string metric, Guid[] roomIds, string[] periods) =>
+        Api.GetAsync($"/api/comparisons?metric={metric}{string.Concat(roomIds.Select(id => $"&room={id}"))}{string.Concat(periods.Select(p => $"&period={p}"))}");
+
+    public async Task<ComparisonView> GetComparisonAsync(string metric, Guid[] roomIds, string[] periods)
+    {
+        var response = await GetComparisonResponseAsync(metric, roomIds, periods);
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<ComparisonView>())!;
     }
 
     public Task<HttpResponseMessage> RenameMetricAsync(string key, string? name) => Api.PutAsJsonAsync($"/api/metrics/{key}/name", new { name });
@@ -399,7 +412,16 @@ public record HistoryView(string Resolution, List<ReadingView> Readings, List<Ho
 
 public record HourView(DateTimeOffset Hour, double Min, double Avg, double Max);
 
-public record ComparisonOptionsView(List<RoomView> Rooms);
+public record ComparisonOptionsView(List<RoomView> Rooms, List<string> Months);
+
+public record ComparisonView(List<RoomComparisonView> Rooms);
+
+public record RoomComparisonView(RoomView Room, List<PeriodView> Periods);
+
+public record PeriodView(
+    string Period, int Days, int DaysWithReadings, double? Average, double? Min, double? Max, double? Difference, List<PointView> Points);
+
+public record PointView(int Day, double Average);
 
 public record PersonView(Guid Id, string Name, string Phone, string ApiKeyHint, bool IsAdmin, List<Guid> RoomIds);
 
