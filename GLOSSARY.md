@@ -68,6 +68,10 @@ A **Device** that reports running a **Firmware Release** other than the **Curren
 A named place in the home that holds zero or more **Devices**.
 _Avoid_: Zone, area, location
 
+**Placement**:
+A stretch of time one **Device** spent in one **Room**: from being placed there until it was moved, made Unassigned or forgotten. A **Reading** counts for the Room of the Placement it was received in.
+_Avoid_: Assignment, location history
+
 **Person**:
 Someone with a phone number who may be notified; not a dashboard user.
 _Avoid_: User, contact, member
