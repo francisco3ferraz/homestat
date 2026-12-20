@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { daysIn, monthsAgo, seedPast } from './past.ts'
+import { daysCompleted, daysIn, monthsAgo, seedPast } from './past.ts'
 
 const attic = 'Compare attic'
 const cellar = 'Compare cellar'
@@ -7,8 +7,12 @@ const cellar = 'Compare cellar'
 const warmth = 'a_compare_1'
 const damp = 'a_compare_2'
 const once = 'a_compare_3'
+const current = 'a_compare_4'
 const latest = monthsAgo(1)
 const yearEarlier = monthsAgo(13)
+const underWay = monthsAgo(0)
+// The two latest finished months of 31 days, so the month under way has never completed as many days as they have.
+const [long, longBefore] = Array.from({ length: 11 }, (_, i) => monthsAgo(i + 1)).filter((m) => daysIn(m) === 31)
 
 const at = (room: string, metric: string, month: string, day: number, time: string, value: number) => ({
   room,
@@ -25,6 +29,7 @@ seedPast({
     [warmth]: { name: 'Compare warmth', unit: '°C' },
     [damp]: { name: 'Compare damp', unit: '%' },
     [once]: { name: 'Compare once', unit: '°C' },
+    [current]: { name: 'Compare current', unit: '°C' },
   },
   readings: [
     // Hours averaging 21, 24 and 19.5, so 21.5 over the month; by Reading it would be 21.4.
@@ -42,6 +47,12 @@ seedPast({
     at(attic, damp, latest, 1, '12:10', 50),
     at(attic, damp, monthsAgo(3), 1, '12:10', 60),
     at(attic, once, latest, 1, '12:10', 20),
+    // Today's Reading never counts; on the first of a month it is the only one.
+    at(attic, current, underWay, daysCompleted + 1, '00:10', 40),
+    ...(daysCompleted > 0 ? [at(attic, current, underWay, 1, '12:10', 20)] : []),
+    at(attic, current, long, 1, '12:10', 18),
+    at(attic, current, long, 31, '12:10', 30),
+    at(attic, current, longBefore, 1, '12:10', 25),
   ],
 })
 
@@ -64,7 +75,43 @@ async function pick(choice: Locator, checked = true) {
   await expect(choice).toBeChecked({ checked })
 }
 
-test('Compare opens on the latest finished month against the same one a year earlier, for every Room with the Metric', async ({ page }) => {
+test('while a month is under way the figures cover the days it has completed, and finished months are drawn in full', async ({ page }) => {
+  await page.goto(`/compare?metric=${current}`)
+  const figures = room(page, attic).getByRole('table', { name: 'Figures' })
+  if (daysCompleted > 0) {
+    await expect(month(page, underWay)).toBeChecked()
+    await expect(month(page, long)).toBeChecked()
+    const days = daysCompleted === 1 ? 'day' : `${daysCompleted} days`
+    await expect(
+      page.getByText(`${named(underWay)} is still under way, so the figures cover only the first ${days} of each month.`),
+    ).toBeVisible()
+    const covered = `1 of ${daysCompleted} ${daysCompleted === 1 ? 'day' : 'days'}`
+    await expect(row(page, attic, underWay).getByRole('cell')).toHaveText(['20 °C', '20 °C', '20 °C', '—', covered])
+    await expect(row(page, attic, long).getByRole('cell')).toHaveText(['18 °C', '18 °C', '18 °C', '2 °C lower', covered])
+  } else {
+    // A month that started today is never what the page opens on.
+    await expect(month(page, underWay)).not.toBeChecked()
+    await expect(row(page, attic, long).getByRole('cell').first()).toHaveText('24 °C')
+    await expect(row(page, attic, longBefore).getByRole('cell').first()).toHaveText('25 °C')
+    await pick(month(page, underWay))
+    await pick(month(page, longBefore), false)
+    await expect(page.getByText(`${named(underWay)} started today, so there are no figures until its first day is over.`)).toBeVisible()
+    await expect(figures).toHaveCount(0)
+  }
+
+  await room(page, attic).getByText('Show as table').click()
+  const days = room(page, attic).getByRole('table', { name: 'Average of each day' }).getByRole('row')
+  await expect(days.nth(1).getByRole('cell')).toHaveText([daysCompleted > 0 ? '20 °C' : 'not over yet', '18 °C'])
+  await expect(
+    days
+      .nth(daysCompleted + 1)
+      .getByRole('cell')
+      .first(),
+  ).toHaveText('not over yet')
+  await expect(days.nth(31).getByRole('cell').nth(1)).toHaveText('30 °C')
+})
+
+test('Compare opens on the latest month against the same one a year earlier, for every Room with the Metric', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Compare' }).click()
   await expect(page).toHaveURL(/\/compare$/)
@@ -85,9 +132,10 @@ test('Compare opens on the latest finished month against the same one a year ear
 
   await expect(roomChoice(page, attic)).toBeChecked()
   await expect(roomChoice(page, cellar)).toBeChecked()
-  // The month under way isn't offered, and neither are yes/no Metrics.
+  // The month under way isn't offered without Readings, and neither are yes/no Metrics.
   await expect(month(page, latest)).toBeChecked()
-  await expect(month(page, monthsAgo(0))).toHaveCount(0)
+  await expect(month(page, underWay)).toHaveCount(0)
+  await expect(page.getByText('still under way')).toHaveCount(0)
   await expect(metric(page).getByRole('option', { name: 'Humidity' })).toHaveCount(1)
   await expect(metric(page).getByRole('option', { name: 'Motion' })).toHaveCount(0)
 })
@@ -178,6 +226,6 @@ test('no sixth month can be picked, and no fewer than two', async ({ page }) => 
 
 test('with fewer than two months to compare the page says so', async ({ page }) => {
   await page.goto(`/compare?metric=${once}`)
-  await expect(page.getByText('Compare once needs Readings in two finished months before they can be compared.')).toBeVisible()
+  await expect(page.getByText('Compare once needs Readings before today in two months before they can be compared.')).toBeVisible()
   await expect(page.getByRole('table')).toHaveCount(0)
 })

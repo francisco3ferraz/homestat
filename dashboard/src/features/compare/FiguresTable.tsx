@@ -33,7 +33,7 @@ export default function FiguresTable({ periods, unit }: { periods: PeriodFigures
               <td className="px-5 py-2.5">{show(p.max)}</td>
               <td className="px-5 py-2.5">{i === 0 || p.difference === null ? '—' : describeDifference(p.difference, unit)}</td>
               <td className="px-5 py-2.5 text-muted">
-                {p.daysWithReadings} of {p.days} days
+                {p.daysWithReadings} of {p.days} {p.days === 1 ? 'day' : 'days'}
               </td>
             </tr>
           ))}

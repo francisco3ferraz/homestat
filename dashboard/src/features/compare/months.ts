@@ -1,3 +1,5 @@
+import type { PeriodOption } from '../../api/client'
+
 /** How many months a Comparison takes. */
 export const fewestMonths = 2
 export const mostMonths = 5
@@ -10,11 +12,14 @@ export function monthName(month: string, style: 'full' | 'short' = 'full') {
 
 /**
  * What the page opens on: the latest month against the same one a year earlier, or the latest before it if that one
- * has no Readings.
- * @param offered At least two months, latest first.
+ * has no Readings. A month with Readings only today has no figures, so it is passed over.
+ * @param offered Latest first.
+ * @returns Nothing when there aren't two to compare.
  */
-export function openingMonths(offered: string[]) {
-  const [latest, before] = offered
+export function openingMonths(offered: PeriodOption[]) {
+  const months = offered.filter((m) => m.hasCompletedDay).map((m) => m.period)
+  if (months.length < fewestMonths) return undefined
+  const [latest, before] = months
   const yearEarlier = `${Number(latest.slice(0, 4)) - 1}${latest.slice(4)}`
-  return [latest, offered.includes(yearEarlier) ? yearEarlier : before]
+  return [latest, months.includes(yearEarlier) ? yearEarlier : before]
 }

@@ -10,7 +10,7 @@ import ComparisonChart from './ComparisonChart'
 import FiguresTable from './FiguresTable'
 import { fewestMonths, monthName, mostMonths, openingMonths } from './months'
 
-/** One Metric in the home's Rooms over a few finished months, all of them chosen in the URL. */
+/** One Metric in the home's Rooms over a few months, all of them chosen in the URL. */
 export default function Compare() {
   const { metrics, error } = useHomeData()
   const [params, setParams] = useSearchParams()
@@ -29,7 +29,7 @@ export default function Compare() {
 
   return (
     <>
-      <PageHeading title="Compare" note="How a Metric differed from month to month in each Room. Only finished months are compared." />
+      <PageHeading title="Compare" note="How a Metric differed from month to month in each Room. Today’s Readings don’t count yet." />
       {numeric === undefined ? (
         !error && <p className="text-sm text-muted">Loading…</p>
       ) : metric === undefined ? (
@@ -78,19 +78,20 @@ function MetricComparison({ metric }: { metric: Metric }) {
 
   if (failed) return <LoadFailed />
   if (!options) return <p className="text-sm text-muted">Loading…</p>
-  if (options.months.length < fewestMonths)
-    return <p className="text-sm text-muted">{metric.name} needs Readings in two finished months before they can be compared.</p>
 
   // What the URL names that isn't offered, such as a Room deleted since it was bookmarked, is left out.
   const named = { rooms: params.getAll('room'), months: params.getAll('period') }
   const chosenRooms = options.rooms.map((r) => r.id).filter((room) => named.rooms.includes(room))
   const rooms = chosenRooms.length > 0 ? chosenRooms : options.rooms.map((r) => r.id)
-  const chosenMonths = options.months.filter((m) => named.months.includes(m)).slice(0, mostMonths)
+  const offered = options.months.map((m) => m.period)
+  const chosenMonths = offered.filter((m) => named.months.includes(m)).slice(0, mostMonths)
   const months = chosenMonths.length >= fewestMonths ? chosenMonths : openingMonths(options.months)
+  if (!months)
+    return <p className="text-sm text-muted">{metric.name} needs Readings before today in two months before they can be compared.</p>
 
   const choose = (room: string[], period: string[]) => setParams({ metric: metric.key, room, period })
   const toggled = (values: string[], value: string) => (values.includes(value) ? values.filter((v) => v !== value) : [...values, value])
-  const years = [...new Set(options.months.map((m) => m.slice(0, 4)))]
+  const years = [...new Set(offered.map((m) => m.slice(0, 4)))]
   const selection = new URLSearchParams([...rooms.map((r) => ['room', r]), ...months.map((m) => ['period', m])]).toString()
 
   return (
@@ -118,7 +119,7 @@ function MetricComparison({ metric }: { metric: Metric }) {
             {years.map((year) => (
               <div key={year} className="flex flex-wrap gap-x-5 gap-y-1">
                 <span className="w-10 text-muted tabular-nums">{year}</span>
-                {options.months
+                {offered
                   .filter((m) => m.startsWith(year))
                   .map((m) => (
                     <label key={m} className="flex items-center gap-1.5">
@@ -166,19 +167,34 @@ function RoomComparisons({ metric, selection }: { metric: Metric; selection: str
   if (failed) return <LoadFailed />
   if (!comparison) return <p className="text-sm text-muted">Loading…</p>
   const domain = paddedDomain(comparison.rooms.flatMap((r) => r.periods.flatMap((p) => p.points.map((point) => point.average))))
+  const { firstDays } = comparison
   return (
     <div className="grid max-w-4xl gap-6">
+      {firstDays !== null && <UnderWay month={comparison.rooms[0].periods[0].period} firstDays={firstDays} />}
       {comparison.rooms.map(({ room, periods }) => (
         <Panel key={room.id} title={room.name}>
           {periods.every((p) => p.points.length === 0) ? (
-            <p className="m-5 grid h-36 place-items-center rounded-lg bg-sunk text-sm text-muted">No Readings in these months.</p>
+            <p className="m-5 grid h-36 place-items-center rounded-lg bg-sunk text-sm text-muted">
+              No Readings {firstDays !== null && 'before today '}in these months.
+            </p>
           ) : (
             <ComparisonChart periods={periods} unit={metric.unit} domain={domain} />
           )}
-          <FiguresTable periods={periods} unit={metric.unit} />
+          {firstDays !== 0 && <FiguresTable periods={periods} unit={metric.unit} />}
         </Panel>
       ))}
     </div>
+  )
+}
+
+/** Says what the month under way does to the figures of every month. */
+function UnderWay({ month, firstDays }: { month: string; firstDays: number }) {
+  return (
+    <p className="text-sm text-muted">
+      {firstDays === 0
+        ? `${monthName(month)} started today, so there are no figures until its first day is over.`
+        : `${monthName(month)} is still under way, so the figures cover only the first ${firstDays === 1 ? 'day' : `${firstDays} days`} of each month.`}
+    </p>
   )
 }
 

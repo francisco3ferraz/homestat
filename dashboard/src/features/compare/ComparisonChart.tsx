@@ -26,13 +26,14 @@ export default function ComparisonChart({
   domain: [number, number]
 }) {
   const [hovered, setHovered] = useState<number>()
-  const days = Math.max(...periods.map((p) => p.days))
+  const days = Math.max(...periods.map((p) => p.length))
   const x = (day: number) => margin.left + ((day - 1) / (days - 1)) * plotWidth
   const y = (value: number) => margin.top + plotHeight - ((value - lo) / (hi - lo)) * plotHeight
   const at = (point: DayPoint) => `translate(${x(point.day)} ${y(point.average)})`
   const pointOn = (period: PeriodFigures, day: number) => period.points.find((p) => p.day === day)
   const describe = (period: PeriodFigures, day: number) => {
-    if (day > period.days) return `only ${period.days} days`
+    if (day > period.length) return `only ${period.length} days`
+    if (day > period.completed) return 'not over yet'
     const point = pointOn(period, day)
     return point ? formatValue(point.average, unit) : 'no Readings'
   }

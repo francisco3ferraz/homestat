@@ -412,14 +412,17 @@ public record HistoryView(string Resolution, List<ReadingView> Readings, List<Ho
 
 public record HourView(DateTimeOffset Hour, double Min, double Avg, double Max);
 
-public record ComparisonOptionsView(List<RoomView> Rooms, List<string> Months);
+public record ComparisonOptionsView(List<RoomView> Rooms, List<PeriodOptionView> Months);
 
-public record ComparisonView(List<RoomComparisonView> Rooms);
+public record PeriodOptionView(string Period, bool HasCompletedDay);
+
+public record ComparisonView(int? FirstDays, List<RoomComparisonView> Rooms);
 
 public record RoomComparisonView(RoomView Room, List<PeriodView> Periods);
 
 public record PeriodView(
-    string Period, int Days, int DaysWithReadings, double? Average, double? Min, double? Max, double? Difference, List<PointView> Points);
+    string Period, int Days, int DaysWithReadings, double? Average, double? Min, double? Max, double? Difference,
+    int Length, int Completed, List<PointView> Points);
 
 public record PointView(int Day, double Average);
 

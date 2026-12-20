@@ -16,6 +16,9 @@ export function daysIn(month: string) {
   return new Date(Date.UTC(year, number, 0)).getUTCDate()
 }
 
+/** How many days of the month under way are over: none on its first. */
+export const daysCompleted = Number(today.slice(8)) - 1
+
 /** One Reading a Device took in a Room, at a day and time by the home's clock. */
 type PastReading = { room: string; metric: string; month: string; day: number; time: string; value: number }
 
@@ -31,7 +34,7 @@ const deviceIn = (rooms: string[], room: string) => `e2e-past-${rooms.indexOf(ro
 const list = (values: string[]) => values.map((v) => `'${v}'`).join(', ')
 
 /**
- * Fills the throwaway database with Readings from earlier months, which no simulated Device can report, and their
+ * Fills the throwaway database with Readings from earlier days, which no simulated Device can report, and their
  * Hourly Summaries, for the tests of the file that calls it. It removes them afterwards, and before, in case an earlier
  * run on a kept stack was cut short.
  */
@@ -41,7 +44,7 @@ export function seedPast({ rooms, metrics, readings }: Past) {
   const oldest = readings.map((r) => r.month).sort()[0]
   // TimescaleDB refuses to refresh inside a transaction, so each statement runs on its own.
   const summarize = `call refresh_continuous_aggregate('readings_hourly',
-    timestamp '${oldest}-01' at time zone '${timezone}', timestamp '${monthsAgo(0)}-01' at time zone '${timezone}');`
+    timestamp '${oldest}-01' at time zone '${timezone}', timestamp '${monthsAgo(-1)}-01' at time zone '${timezone}');`
   const remove = `
     delete from readings where device_id in (${list(devices)});
     ${summarize}

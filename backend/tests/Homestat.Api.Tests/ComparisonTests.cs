@@ -152,20 +152,84 @@ public sealed class ComparisonTests(Infrastructure infra, SharedApp shared) : IC
     }
 
     [Fact]
-    public async Task A_month_with_readings_is_offered_once_it_is_over_in_the_home_latest_first()
+    public async Task While_a_month_is_unfinished_every_months_figures_cover_only_as_many_days_as_it_has_completed()
+    {
+        await using var app = await HomestatApp.StartAsync(infra);
+        await using var device = await app.AnnouncedDeviceAsync(Announce);
+        var kitchen = await app.CreateRoomAsync("Kitchen");
+        (await app.PlaceDeviceAsync(device.Id, kitchen.Id)).EnsureSuccessStatusCode();
+
+        // 31 January is past the 30 days March has completed: with it January would average 25.
+        await PublishAsync(app, device, "2027-01-05T10:10Z", 20);
+        await PublishAsync(app, device, "2027-01-31T10:10Z", 30);
+        await PublishAsync(app, device, "2027-02-28T10:10Z", 16);
+        await PublishAsync(app, device, "2027-03-02T10:10Z", 18);
+        await PublishAsync(app, device, "2027-03-30T10:10Z", 21);
+        // 00:10 on 31 March in Lisbon, so today, though still the 30th in UTC.
+        await PublishAsync(app, device, "2027-03-30T23:10Z", 40);
+
+        var comparison = await app.GetComparisonAsync("temperature", [kitchen.Id], ["2027-01", "2027-02", "2027-03"]);
+
+        Assert.Equal(30, comparison.FirstDays);
+        var periods = Assert.Single(comparison.Rooms).Periods;
+        Assert.Equal(
+            [
+                new Figures("2027-03", Average: 19.5, Min: 18, Max: 21, Difference: 0, DaysWithReadings: 2, Days: 30),
+                new Figures("2027-02", Average: 16, Min: 16, Max: 16, Difference: -3.5, DaysWithReadings: 1, Days: 28),
+                new Figures("2027-01", Average: 20, Min: 20, Max: 20, Difference: 0.5, DaysWithReadings: 1, Days: 30),
+            ],
+            periods.Select(FiguresOf));
+        Assert.Equal([(31, 30), (28, 28), (31, 31)], periods.Select(p => (p.Length, p.Completed)));
+        Assert.Equal([new PointView(2, 18), new PointView(30, 21)], periods[0].Points);
+        Assert.Equal([new PointView(28, 16)], periods[1].Points);
+        Assert.Equal([new PointView(5, 20), new PointView(31, 30)], periods[2].Points);
+    }
+
+    [Fact]
+    public async Task With_a_month_that_started_today_there_are_no_figures_but_finished_months_keep_their_points()
+    {
+        await using var app = await HomestatApp.StartAsync(infra);
+        await using var device = await app.AnnouncedDeviceAsync(Announce);
+        var kitchen = await app.CreateRoomAsync("Kitchen");
+        (await app.PlaceDeviceAsync(device.Id, kitchen.Id)).EnsureSuccessStatusCode();
+        await PublishAsync(app, device, "2026-12-01T10:10Z", 20);
+        await PublishAsync(app, device, "2026-12-31T10:10Z", 24);
+        await PublishAsync(app, device, "2027-01-01T10:10Z", 22);
+
+        var comparison = await app.GetComparisonAsync("temperature", [kitchen.Id], ["2026-12", "2027-01"]);
+
+        Assert.Equal(0, comparison.FirstDays);
+        var periods = Assert.Single(comparison.Rooms).Periods;
+        Assert.Equal(
+            [
+                new Figures("2027-01", Average: null, Min: null, Max: null, Difference: null, DaysWithReadings: 0, Days: 0),
+                new Figures("2026-12", Average: null, Min: null, Max: null, Difference: null, DaysWithReadings: 0, Days: 0),
+            ],
+            periods.Select(FiguresOf));
+        Assert.Empty(periods[0].Points);
+        Assert.Equal([new PointView(1, 20), new PointView(31, 24)], periods[1].Points);
+    }
+
+    [Fact]
+    public async Task A_month_is_offered_from_its_first_reading_latest_first_with_whether_a_completed_day_has_any()
     {
         await using var app = await HomestatApp.StartAsync(infra);
         await using var device = await app.AnnouncedDeviceAsync(Announce);
         var kitchen = await app.CreateRoomAsync("Kitchen");
         (await app.PlaceDeviceAsync(device.Id, kitchen.Id)).EnsureSuccessStatusCode();
         await PublishAsync(app, device, "2027-01-10T10:10Z", 20);
-        await PublishAsync(app, device, "2027-06-10T10:10Z", 20);
+        // 00:10 on 1 June in Lisbon, still May in UTC.
+        await PublishAsync(app, device, "2027-05-31T23:10Z", 20);
 
-        app.Clock.SetUtcNow(At("2027-06-30T22:59Z"));
-        Assert.Equal(["2027-01"], (await app.GetComparisonOptionsAsync("temperature")).Months);
+        app.Clock.SetUtcNow(At("2027-06-01T22:59Z"));
+        Assert.Equal(
+            [new PeriodOptionView("2027-06", HasCompletedDay: false), new PeriodOptionView("2027-01", HasCompletedDay: true)],
+            (await app.GetComparisonOptionsAsync("temperature")).Months);
 
-        app.Clock.SetUtcNow(At("2027-06-30T23:00Z"));
-        Assert.Equal(["2027-06", "2027-01"], (await app.GetComparisonOptionsAsync("temperature")).Months);
+        app.Clock.SetUtcNow(At("2027-06-01T23:00Z"));
+        Assert.Equal(
+            [new PeriodOptionView("2027-06", HasCompletedDay: true), new PeriodOptionView("2027-01", HasCompletedDay: true)],
+            (await app.GetComparisonOptionsAsync("temperature")).Months);
     }
 
     // The backend's clock stands at 1 December 2026.
@@ -178,8 +242,8 @@ public sealed class ComparisonTests(Infrastructure infra, SharedApp shared) : IC
     [InlineData("2026-11,2026-1")]
     [InlineData("2026-11,2026-10-01")]
     [InlineData("2026-11,October")]
-    [InlineData("2026-11,2026-12")]
-    public async Task Anything_but_two_to_five_different_finished_months_is_rejected(string periods)
+    [InlineData("2026-11,2027-01")]
+    public async Task Anything_but_two_to_five_different_months_that_have_started_is_rejected(string periods)
     {
         var response = await shared.App.GetComparisonResponseAsync(
             "temperature", [Guid.NewGuid()], periods.Split(',', StringSplitOptions.RemoveEmptyEntries));

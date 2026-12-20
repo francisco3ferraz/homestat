@@ -35,19 +35,19 @@ public sealed class ComparisonStore(NpgsqlDataSource db, HomeTimezone timezone, 
             where exists (select 1 from room_hours h where h.room_id = r.id)
             order by lower(r.name), r.id
             """, new { metric, timezone = timezone.Zone.Id });
-        var months = await conn.QueryAsync<string>($"""
+        var months = await conn.QueryAsync<PeriodOption>($"""
             {RoomHours}
-            select distinct to_char(hour, 'YYYY-MM') as month
+            select to_char(hour, 'YYYY-MM') as Period, bool_or(hour < @today) as HasCompletedDay
             from room_hours
-            where hour < @thisMonth
-            order by month desc
-            """, new { metric, timezone = timezone.Zone.Id, thisMonth = ThisMonth().ToDateTime(TimeOnly.MinValue) });
+            group by 1
+            order by 1 desc
+            """, new { metric, timezone = timezone.Zone.Id, today = Today().ToDateTime(TimeOnly.MinValue) });
         return new ComparisonOptions(rooms.ToList(), months.ToList());
     }
 
-    /// <summary>Reads a month such as "2026-12" into its first day. Null when it isn't one, or isn't over in the home yet.</summary>
-    public DateOnly? FinishedMonth(string month) =>
-        DateOnly.TryParseExact(month, MonthFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var start) && start < ThisMonth() ? start : null;
+    /// <summary>Reads a month such as "2026-12" into its first day. Null when it isn't one, or hasn't started in the home yet.</summary>
+    public DateOnly? StartedMonth(string month) =>
+        DateOnly.TryParseExact(month, MonthFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var start) && start <= Today() ? start : null;
 
     /// <param name="months">The first day of each month to compare.</param>
     /// <returns>Null when there is no such Metric, or no such Room for one of the IDs.</returns>
@@ -61,46 +61,63 @@ public sealed class ComparisonStore(NpgsqlDataSource db, HomeTimezone timezone, 
         if (rooms.Count != ids.Length)
             return null;
 
-        // A row per day, and one with no day for the whole month: averaging the days would count an hour of a day with
-        // few of them for more.
-        var periods = months.OrderDescending().Select(m => (Name: m.ToString(MonthFormat, CultureInfo.InvariantCulture), Start: m)).ToList();
-        var rows = (await conn.QueryAsync<FiguresRow>($"""
-            {RoomHours}, month_hours as (
-                select room_id, to_char(hour, 'YYYY-MM') as month, extract(day from hour)::int as day, min, avg, max
-                from room_hours
-                where room_id = any(@ids))
-            select room_id as RoomId, month, day, count(distinct day)::int as Days, min(min) as Min, avg(avg) as Average, max(max) as Max
-            from month_hours
-            where month = any(@names)
-            group by grouping sets ((room_id, month, day), (room_id, month))
-            order by day
-            """, new { metric, timezone = timezone.Zone.Id, ids, names = periods.Select(p => p.Name).ToArray() }))
-            .ToLookup(r => (r.RoomId, r.Month));
-
-        return new Comparison(rooms.Select(room =>
+        var today = Today();
+        var starts = months.OrderDescending().ToArray();
+        // Only the latest can be unfinished.
+        int? firstDays = starts[0].AddMonths(1) > today ? today.DayNumber - starts[0].DayNumber : null;
+        var periods = starts.Select(start =>
         {
-            var latest = Whole(room, periods[0].Name)?.Average;
+            var length = start.AddMonths(1).DayNumber - start.DayNumber;
+            return (Start: start, Length: length, Completed: Math.Min(length, today.DayNumber - start.DayNumber), Days: Math.Min(length, firstDays ?? length));
+        }).ToList();
+        var parameters = new
+        {
+            metric,
+            timezone = timezone.Zone.Id,
+            ids,
+            starts,
+            figureEnds = periods.Select(p => p.Start.AddDays(p.Days)).ToArray(),
+            pointEnds = periods.Select(p => p.Start.AddDays(p.Completed)).ToArray(),
+        };
+        // Averaging the points instead would count an hour of a day with few of them for more.
+        var figures = (await conn.QueryAsync<FiguresRow>($"""
+            {RoomHours}
+            select h.room_id as RoomId, p.start, count(distinct h.hour::date)::int as Days, min(h.min) as Min, avg(h.avg) as Average, max(h.max) as Max
+            from unnest(@starts, @figureEnds) as p (start, until)
+            join room_hours h on h.hour >= p.start and h.hour < p.until
+            where h.room_id = any(@ids)
+            group by h.room_id, p.start
+            """, parameters)).ToDictionary(r => (r.RoomId, r.Start));
+        var points = (await conn.QueryAsync<PointRow>($"""
+            {RoomHours}
+            select h.room_id as RoomId, p.start, h.hour::date - p.start + 1 as Day, avg(h.avg) as Average
+            from unnest(@starts, @pointEnds) as p (start, until)
+            join room_hours h on h.hour >= p.start and h.hour < p.until
+            where h.room_id = any(@ids)
+            group by h.room_id, p.start, day
+            order by day
+            """, parameters)).ToLookup(r => (r.RoomId, r.Start), r => new DayPoint(r.Day, r.Average));
+
+        return new Comparison(firstDays, rooms.Select(room =>
+        {
+            var latest = figures.GetValueOrDefault((room.Id, starts[0]))?.Average;
             return new RoomComparison(room, periods.Select(p =>
             {
-                var whole = Whole(room, p.Name);
+                var whole = figures.GetValueOrDefault((room.Id, p.Start));
                 return new PeriodFigures(
-                    p.Name, DateTime.DaysInMonth(p.Start.Year, p.Start.Month), whole?.Days ?? 0, whole?.Average, whole?.Min, whole?.Max, whole?.Average - latest,
-                    rows[(room.Id, p.Name)].Where(r => r.Day is not null).Select(r => new DayPoint(r.Day!.Value, r.Average)).ToList());
+                    p.Start.ToString(MonthFormat, CultureInfo.InvariantCulture), p.Days, whole?.Days ?? 0, whole?.Average, whole?.Min, whole?.Max,
+                    whole?.Average - latest, p.Length, p.Completed, points[(room.Id, p.Start)].ToList());
             }).ToList());
         }).ToList());
-
-        FiguresRow? Whole(Room room, string month) => rows[(room.Id, month)].SingleOrDefault(r => r.Day is null);
     }
 
-    // The first day of the month under way in the home.
-    private DateOnly ThisMonth()
-    {
-        var now = TimeZoneInfo.ConvertTime(clock.GetUtcNow(), timezone.Zone);
-        return new DateOnly(now.Year, now.Month, 1);
-    }
+    // The day under way in the home.
+    private DateOnly Today() => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), timezone.Zone).DateTime);
 
     private static Task<bool> MetricExistsAsync(NpgsqlConnection conn, string metric) =>
         conn.ExecuteScalarAsync<bool>("select exists (select 1 from metrics where key = @metric)", new { metric });
 
-    private sealed record FiguresRow(Guid RoomId, string Month, int? Day, int Days, double Min, double Average, double Max);
+    private sealed record FiguresRow(Guid RoomId, DateOnly Start, int Days, double Min, double Average, double Max);
+
+    private sealed record PointRow(Guid RoomId, DateOnly Start, int Day, double Average);
 }
