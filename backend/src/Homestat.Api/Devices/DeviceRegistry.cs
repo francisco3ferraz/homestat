@@ -198,6 +198,10 @@ public sealed class DeviceRegistry(
             if (!was.Found || was.RoomId == roomId)
                 return (was.Found, false);
             await conn.ExecuteAsync("update devices set room_id = @roomId where id = @id", new { id, roomId }, tx);
+            var now = clock.GetUtcNow();
+            await conn.ExecuteAsync("update placements set ended_at = @now where device_id = @id and ended_at is null", new { id, now }, tx);
+            if (roomId is not null)
+                await conn.ExecuteAsync("insert into placements (device_id, room_id, started_at) values (@id, @roomId, @now)", new { id, roomId, now }, tx);
             await tx.CommitAsync();
             moved = true;
             return (true, true);

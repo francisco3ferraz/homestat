@@ -228,6 +228,16 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
             return metric is not null && (until is null || until(metric)) ? metric : null;
         }, $"metric {key}");
 
+    public Task<HttpResponseMessage> GetComparisonOptionsResponseAsync(string metric) => Api.GetAsync($"/api/comparisons/options?metric={metric}");
+
+    /// <summary>The Rooms the Admin is offered when comparing a Metric.</summary>
+    public async Task<List<RoomView>> GetComparableRoomsAsync(string metric)
+    {
+        var response = await GetComparisonOptionsResponseAsync(metric);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<ComparisonOptionsView>())!.Rooms;
+    }
+
     public Task<HttpResponseMessage> RenameMetricAsync(string key, string? name) => Api.PutAsJsonAsync($"/api/metrics/{key}/name", new { name });
 
     public async Task<List<MetricConflictView>> GetMetricConflictsAsync() =>
@@ -364,6 +374,8 @@ public record MetricConflictView(string DeviceId, string Metric, string? Unit, s
 public record HistoryView(string Resolution, List<ReadingView> Readings, List<HourView> Hours);
 
 public record HourView(DateTimeOffset Hour, double Min, double Avg, double Max);
+
+public record ComparisonOptionsView(List<RoomView> Rooms);
 
 public record PersonView(Guid Id, string Name, string Phone, string ApiKeyHint, bool IsAdmin, List<Guid> RoomIds);
 

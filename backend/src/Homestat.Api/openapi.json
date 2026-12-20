@@ -1145,6 +1145,40 @@
         }
       }
     },
+    "/api/comparisons/options": {
+      "get": {
+        "tags": [
+          "Comparisons"
+        ],
+        "summary": "Lists the Rooms that have Readings for a Metric. An hour of Readings counts for the Room its Device was in when the hour began, even if the Device has since moved or been forgotten.",
+        "operationId": "GetComparisonOptions",
+        "parameters": [
+          {
+            "name": "metric",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComparisonOptions"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
     "/api/alert-rules": {
       "get": {
         "tags": [
@@ -1718,6 +1752,20 @@
           "since": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "ComparisonOptions": {
+        "required": [
+          "rooms"
+        ],
+        "type": "object",
+        "properties": {
+          "rooms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Room"
+            }
           }
         }
       },
@@ -2648,6 +2696,9 @@
     },
     {
       "name": "Readings"
+    },
+    {
+      "name": "Comparisons"
     },
     {
       "name": "Alert Rules"
