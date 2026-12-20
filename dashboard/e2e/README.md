@@ -9,6 +9,9 @@
 A failed test leaves a trace of the page, its requests and its console in `test-results/`: `npx playwright show-trace <trace.zip>`.
 The next run deletes it, so copy `test-results/` elsewhere before rerunning a failure you can't yet explain.
 
+`compare.spec.ts` takes other branches on the first of a month, Season or year. After changing it or `past.ts`, run it on those days too:
+`E2E_AT=2027-03-01T12:00Z scripts/e2e.sh compare`, with a date still to come.
+
 To look at a broken home, such as a lost broker, break the kept stack (`docker stop homestat-e2e-mosquitto-1`)
 and screenshot a page with the session the specs saved:
 `npx playwright screenshot --load-storage=e2e/.auth/admin.json --wait-for-timeout=1500 --full-page http://localhost:18080/<page> <file>.png`.

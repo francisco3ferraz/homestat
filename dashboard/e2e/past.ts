@@ -3,7 +3,8 @@ import { test } from '@playwright/test'
 
 // The timezone scripts/e2e.sh gives the home.
 const timezone = 'Europe/Lisbon'
-const today = new Date().toLocaleDateString('en-CA', { timeZone: timezone })
+// E2E_AT is when scripts/e2e.sh started the backend's clock, if not now.
+const today = new Date(process.env.E2E_AT || Date.now()).toLocaleDateString('en-CA', { timeZone: timezone })
 
 /** The month this many before the one under way in the home, such as "2026-11". */
 export function monthsAgo(count: number) {
@@ -78,7 +79,7 @@ export function seedPast({ rooms, metrics, readings }: Past) {
       insert into rooms (id, name) select gen_random_uuid(), unnest(array[${list(rooms)}]);
       insert into devices (id) select unnest(array[${list(devices)}]);
       insert into placements (device_id, room_id, started_at, ended_at)
-        select d.id, r.id, '-infinity', now()
+        select d.id, r.id, '-infinity', 'infinity'
         from unnest(array[${list(devices)}], array[${list(rooms)}]) as d (id, room) join rooms r on r.name = d.room;
       insert into readings (device_id, metric, time, received_at, numeric_value)
         select device_id, metric, at at time zone '${timezone}', at at time zone '${timezone}', value

@@ -6,6 +6,9 @@
 # localhost:18080 without building it again; take it down with the command it prints. Every run starts from empty
 # volumes, even when a kept stack is still up: the tests change the home and expect to find it new. Arguments go to
 # Playwright, so `scripts/e2e.sh login` runs only the specs matching "login".
+# E2E_AT=2027-01-01T12:00Z starts the backend's clock at that time, for the Compare spec, whose cases depend on the date:
+# the other specs and the database keep the real one. It must be in the future, as the browser would drop the session
+# cookie of a backend that lives in the past.
 set -eu
 root="$(cd "$(dirname "$0")/.." && pwd)"
 
@@ -20,6 +23,14 @@ export DEVICE_BACKEND_URL=http://backend:8080 ROLLOUT_PASS_AFTER=00:00:05 ROLLOU
 # The Compare spec seeds its Readings by this timezone's days.
 export HOME_TIMEZONE=Europe/Lisbon
 
+if [ -n "${E2E_AT:-}" ]; then
+  faketime="@$(date -u -d "$E2E_AT" '+%Y-%m-%d %H:%M:%S')"
+  if [ "$(date -d "$E2E_AT" +%s)" -le "$(date +%s)" ]; then
+    echo "e2e: E2E_AT=$E2E_AT isn't in the future" >&2
+    exit 1
+  fi
+fi
+
 compose() { docker compose -f "$root/compose.yaml" -p homestat-e2e --profile simulator "$@"; }
 
 cd "$root/dashboard"
@@ -30,7 +41,19 @@ npm run --silent typecheck
 compose down -v
 
 trap 'compose down -v' EXIT
-compose up -d --build
+compose build
+if [ -n "${E2E_AT:-}" ]; then
+  # Over the stack's own backend image, so the one that is deployed never carries the library. The next run builds it anew.
+  docker build -t homestat-e2e-backend --build-arg "FAKETIME=$faketime" - <<'EOF'
+FROM homestat-e2e-backend
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends libfaketime && ln -s /usr/lib/*/faketime/libfaketimeMT.so.1 /usr/local/lib/faketime.so
+USER app
+ARG FAKETIME
+ENV LD_PRELOAD=/usr/local/lib/faketime.so FAKETIME=$FAKETIME FAKETIME_DONT_FAKE_MONOTONIC=1
+EOF
+fi
+compose up -d
 if ! timeout 120 sh -c 'until curl -sf $HOMESTAT_URL/health >/dev/null; do sleep 2; done'; then
   echo "e2e: the backend wasn't healthy after 120 s" >&2
   compose logs
