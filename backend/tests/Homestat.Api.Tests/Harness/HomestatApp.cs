@@ -55,12 +55,22 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
         return app;
     }
 
+    /// <summary>A backend started on a database an older version left behind, which it migrates as it starts.</summary>
+    /// <param name="from">The last migration the older version had, such as "0019_rollout_failures.sql".</param>
+    /// <param name="rows">SQL that fills in the older schema.</param>
+    public static async Task<HomestatApp> StartUpgradedAsync(Infrastructure infra, string from, string rows)
+    {
+        var app = new HomestatApp(infra, await infra.CreateDatabaseAsync(from, rows));
+        await app.ConnectAsync();
+        return app;
+    }
+
     // A new backend on the same database, as after a restart: the broker replays its retained messages to it.
     // whileDown runs between stopping the old backend and starting the new one, whose clock starts at `at`
     // (by default HomestatApp.Start, like any new backend's).
     public async Task<HomestatApp> RestartAsync(Func<Task>? whileDown = null, DateTimeOffset? at = null)
     {
-        await DisposeAsync();
+        await StopAsync();
         if (whileDown is not null)
             await whileDown();
         var app = new HomestatApp(_infra, _connectionString, _callMeBot, at: at);
@@ -346,11 +356,17 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
             return response.IsSuccessStatusCode ? response : null;
         }, "a healthy backend");
 
-    public override async ValueTask DisposeAsync()
+    private async Task StopAsync()
     {
         Api.Dispose();
         _downloads?.Dispose();
         await base.DisposeAsync();
+    }
+
+    public override async ValueTask DisposeAsync()
+    {
+        await StopAsync();
+        await _infra.DropDatabaseAsync(_connectionString);
     }
 }
 
