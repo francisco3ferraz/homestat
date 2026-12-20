@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { daysCompleted, daysIn, monthsAgo, seedPast } from './past.ts'
+import { daysCompleted, daysIn, monthsAgo, seasonsAgo, seedPast, yearsAgo } from './past.ts'
 
 const attic = 'Compare attic'
 const cellar = 'Compare cellar'
@@ -8,11 +8,18 @@ const warmth = 'a_compare_1'
 const damp = 'a_compare_2'
 const once = 'a_compare_3'
 const current = 'a_compare_4'
+const seasonal = 'a_compare_5'
+const yearly = 'a_compare_6'
 const latest = monthsAgo(1)
 const yearEarlier = monthsAgo(13)
 const underWay = monthsAgo(0)
 // The two latest finished months of 31 days, so the month under way has never completed as many days as they have.
 const [long, longBefore] = Array.from({ length: 11 }, (_, i) => monthsAgo(i + 1)).filter((m) => daysIn(m) === 31)
+const season = seasonsAgo(1)
+const seasonBefore = seasonsAgo(2)
+const seasonYearEarlier = seasonsAgo(5)
+const year = yearsAgo(1)
+const yearBefore = yearsAgo(2)
 
 const at = (room: string, metric: string, month: string, day: number, time: string, value: number) => ({
   room,
@@ -30,6 +37,8 @@ seedPast({
     [damp]: { name: 'Compare damp', unit: '%' },
     [once]: { name: 'Compare once', unit: '°C' },
     [current]: { name: 'Compare current', unit: '°C' },
+    [seasonal]: { name: 'Compare seasonal', unit: '°C' },
+    [yearly]: { name: 'Compare yearly', unit: '°C' },
   },
   readings: [
     // Hours averaging 21, 24 and 19.5, so 21.5 over the month; by Reading it would be 21.4.
@@ -53,6 +62,19 @@ seedPast({
     at(attic, current, long, 1, '12:10', 18),
     at(attic, current, long, 31, '12:10', 30),
     at(attic, current, longBefore, 1, '12:10', 25),
+    // Hours averaging 20 over the Season; averaging its days would give 18.5.
+    at(attic, seasonal, season.months[0], 1, '12:10', 20),
+    at(attic, seasonal, season.months[0], 1, '13:10', 26),
+    at(attic, seasonal, season.months[2], 1, '12:10', 14),
+    at(attic, seasonal, seasonYearEarlier.months[1], 1, '12:10', 21),
+    at(attic, seasonal, seasonBefore.months[0], 1, '12:10', 30),
+    // Hours averaging 20 over January, where averaging its days would give 22.5, and 18 over the year, where averaging
+    // its months would give 16.
+    at(attic, yearly, `${year}-01`, 1, '12:10', 10),
+    at(attic, yearly, `${year}-01`, 1, '13:10', 20),
+    at(attic, yearly, `${year}-01`, 2, '12:10', 30),
+    at(attic, yearly, `${year}-03`, 1, '12:10', 12),
+    at(attic, yearly, `${yearBefore}-03`, 1, '12:10', 15),
   ],
 })
 
@@ -60,11 +82,13 @@ seedPast({
 const named = (month: string) =>
   new Date(`${month}-01T00:00Z`).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 const room = (page: Page, name: string) => page.getByRole('region', { name, exact: true })
-const row = (page: Page, inRoom: string, month: string) =>
+const figuresOf = (page: Page, inRoom: string, period: string) =>
   room(page, inRoom)
     .getByRole('table', { name: 'Figures' })
     .getByRole('row')
-    .filter({ has: page.getByRole('rowheader', { name: named(month) }) })
+    .filter({ has: page.getByRole('rowheader', { name: period }) })
+const row = (page: Page, inRoom: string, month: string) => figuresOf(page, inRoom, named(month))
+const kind = (page: Page, name: string) => page.getByRole('radiogroup', { name: 'Compare by' }).getByRole('radio', { name })
 const month = (page: Page, value: string) => page.getByRole('group', { name: /^Months/ }).getByRole('checkbox', { name: named(value) })
 const roomChoice = (page: Page, name: string) => page.getByRole('group', { name: 'Rooms' }).getByRole('checkbox', { name })
 const metric = (page: Page) => page.getByRole('combobox', { name: 'Metric' })
@@ -224,8 +248,72 @@ test('no sixth month can be picked, and no fewer than two', async ({ page }) => 
   await expect(month(page, monthsAgo(5))).toBeEnabled()
 })
 
-test('with fewer than two months to compare the page says so', async ({ page }) => {
-  await page.goto(`/compare?metric=${once}`)
+test('Seasons are compared day by day, and the kind is kept in the URL', async ({ page }) => {
+  await page.goto(`/compare?metric=${seasonal}`)
+  await expect(kind(page, 'Months')).toBeChecked()
+  await pick(kind(page, 'Seasons'))
+  await expect(page).toHaveURL(/kind=seasons/)
+
+  // Like months, they open on the latest against the same one a year earlier.
+  const figures = (name: string) => figuresOf(page, attic, name).getByRole('cell')
+  const daysOf = (months: string[]) => months.reduce((days, m) => days + daysIn(m), 0)
+  await expect(figures(season.name)).toHaveText(['20 °C', '14 °C', '26 °C', '—', `2 of ${daysOf(season.months)} days`])
+  await expect(figures(seasonYearEarlier.name)).toHaveText([
+    '21 °C',
+    '21 °C',
+    '21 °C',
+    '1 °C higher',
+    `1 of ${daysOf(seasonYearEarlier.months)} days`,
+  ])
+
+  // Any other Season can join them.
+  await pick(page.getByRole('group', { name: /^Seasons/ }).getByRole('checkbox', { name: seasonBefore.name }))
+  await expect(figures(seasonBefore.name).nth(3)).toHaveText('10 °C higher')
+
+  await page.reload()
+  await expect(kind(page, 'Seasons')).toBeChecked()
+  await expect(room(page, attic).getByRole('table', { name: 'Figures' }).getByRole('rowheader')).toHaveText([
+    season.name,
+    seasonBefore.name,
+    seasonYearEarlier.name,
+  ])
+  await room(page, attic).getByText('Show as table').click()
+  const days = room(page, attic).getByRole('table', { name: 'Average of each day' }).getByRole('row')
+  await expect(days.nth(1).getByRole('cell').first()).toHaveText('23 °C')
+  await expect(
+    days
+      .nth(daysOf(season.months.slice(0, 2)) + 1)
+      .getByRole('cell')
+      .first(),
+  ).toHaveText('14 °C')
+})
+
+test('years are compared month by month', async ({ page }) => {
+  await page.goto(`/compare?metric=${yearly}`)
+  await pick(kind(page, 'Years'))
+
+  const daysOf = (inYear: string) => 337 + daysIn(`${inYear}-02`)
+  await expect(figuresOf(page, attic, year).getByRole('cell')).toHaveText(['18 °C', '10 °C', '30 °C', '—', `3 of ${daysOf(year)} days`])
+  await expect(figuresOf(page, attic, yearBefore).getByRole('cell')).toHaveText([
+    '15 °C',
+    '15 °C',
+    '15 °C',
+    '3 °C lower',
+    `1 of ${daysOf(yearBefore)} days`,
+  ])
+
+  await expect(room(page, attic).getByRole('img', { name: `Average of each month in ${year}, ${yearBefore}.` })).toBeVisible()
+  await room(page, attic).getByText('Show as table').click()
+  const months = room(page, attic).getByRole('table', { name: 'Average of each month' })
+  await expect(months.getByRole('row', { name: /^January/ }).getByRole('cell')).toHaveText(['20 °C', 'no Readings'])
+  await expect(months.getByRole('row', { name: /^March/ }).getByRole('cell')).toHaveText(['12 °C', '15 °C'])
+  await expect(months.getByRole('rowheader')).toHaveCount(12)
+})
+
+test('with fewer than two Periods to compare the page says so', async ({ page }) => {
+  await page.goto(`/compare?metric=${once}&kind=years`)
+  await expect(page.getByText('Compare once needs Readings before today in two years before they can be compared.')).toBeVisible()
+  await kind(page, 'Months').click()
   await expect(page.getByText('Compare once needs Readings before today in two months before they can be compared.')).toBeVisible()
   await expect(page.getByRole('table')).toHaveCount(0)
 })

@@ -1,21 +1,21 @@
 import type { PeriodFigures } from '../../api/client'
 import { formatValue } from '../../lib/units'
-import { monthName } from './months'
+import { kinds, periodName, type PeriodKind } from './periods'
 import Swatch from './Swatch'
 
-/** One Room's figures for each month, latest first, each against the latest. */
-export default function FiguresTable({ periods, unit }: { periods: PeriodFigures[]; unit: string | null }) {
+/** One Room's figures for each Period, latest first, each against the latest. */
+export default function FiguresTable({ periods, kind, unit }: { periods: PeriodFigures[]; kind: PeriodKind; unit: string | null }) {
   const show = (value: number | null) => (value === null ? '—' : formatValue(value, unit))
   return (
     <div className="overflow-x-auto">
       <table aria-label="Figures" className="w-full text-sm tabular-nums">
         <thead className="text-left text-xs whitespace-nowrap text-muted">
           <tr>
-            <th className="px-5 py-2 font-normal">Month</th>
+            <th className="px-5 py-2 font-normal first-letter:uppercase">{kinds[kind].one}</th>
             <th className="px-5 py-2 font-normal">Average</th>
             <th className="px-5 py-2 font-normal">Minimum</th>
             <th className="px-5 py-2 font-normal">Maximum</th>
-            <th className="px-5 py-2 font-normal">Average against {monthName(periods[0].period)}</th>
+            <th className="px-5 py-2 font-normal">Average against {periodName(periods[0].period)}</th>
             <th className="px-5 py-2 font-normal">With Readings</th>
           </tr>
         </thead>
@@ -26,7 +26,7 @@ export default function FiguresTable({ periods, unit }: { periods: PeriodFigures
                 <span className="mr-3">
                   <Swatch index={i} />
                 </span>
-                {monthName(p.period)}
+                {periodName(p.period)}
               </th>
               <td className="px-5 py-2.5">{show(p.average)}</td>
               <td className="px-5 py-2.5">{show(p.min)}</td>

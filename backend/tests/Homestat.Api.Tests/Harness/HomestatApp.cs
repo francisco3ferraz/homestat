@@ -258,7 +258,7 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
         return (await response.Content.ReadFromJsonAsync<ComparisonOptionsView>())!;
     }
 
-    /// <param name="periods">Months, such as "2026-12".</param>
+    /// <param name="periods">Months such as "2026-12", Seasons such as "2026-winter" or years such as "2026".</param>
     public Task<HttpResponseMessage> GetComparisonResponseAsync(string metric, Guid[] roomIds, string[] periods) =>
         Api.GetAsync($"/api/comparisons?metric={metric}{string.Concat(roomIds.Select(id => $"&room={id}"))}{string.Concat(periods.Select(p => $"&period={p}"))}");
 
@@ -412,7 +412,7 @@ public record HistoryView(string Resolution, List<ReadingView> Readings, List<Ho
 
 public record HourView(DateTimeOffset Hour, double Min, double Avg, double Max);
 
-public record ComparisonOptionsView(List<RoomView> Rooms, List<PeriodOptionView> Months);
+public record ComparisonOptionsView(List<RoomView> Rooms, List<PeriodOptionView> Months, List<PeriodOptionView> Seasons, List<PeriodOptionView> Years);
 
 public record PeriodOptionView(string Period, bool HasCompletedDay);
 
@@ -424,7 +424,7 @@ public record PeriodView(
     string Period, int Days, int DaysWithReadings, double? Average, double? Min, double? Max, double? Difference,
     int Length, int Completed, List<PointView> Points);
 
-public record PointView(int Day, double Average);
+public record PointView(int Position, double Average);
 
 public record PersonView(Guid Id, string Name, string Phone, string ApiKeyHint, bool IsAdmin, List<Guid> RoomIds);
 

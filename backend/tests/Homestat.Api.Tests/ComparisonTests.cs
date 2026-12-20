@@ -232,6 +232,117 @@ public sealed class ComparisonTests(Infrastructure infra, SharedApp shared) : IC
             (await app.GetComparisonOptionsAsync("temperature")).Months);
     }
 
+    [Fact]
+    public async Task A_winter_runs_from_december_to_the_end_of_february_and_is_compared_with_any_other_season()
+    {
+        await using var app = await HomestatApp.StartAsync(infra);
+        await using var device = await app.AnnouncedDeviceAsync(Announce);
+        var kitchen = await app.CreateRoomAsync("Kitchen");
+        (await app.PlaceDeviceAsync(device.Id, kitchen.Id)).EnsureSuccessStatusCode();
+
+        // December has 31 days, so 1 January is the winter's 32nd and 28 February its 90th and last.
+        await PublishAsync(app, device, "2026-12-01T10:10Z", 10);
+        await PublishAsync(app, device, "2027-01-01T00:10Z", 14);
+        await PublishAsync(app, device, "2027-02-28T23:10Z", 18);
+        await PublishAsync(app, device, "2027-03-01T00:10Z", 50);
+        await PublishAsync(app, device, "2027-06-15T10:10Z", 26);
+        // 23:30 on 31 August in Lisbon, the summer's 92nd and last day.
+        await PublishAsync(app, device, "2027-08-31T22:30Z", 30);
+        app.Clock.SetUtcNow(At("2027-08-31T23:00Z"));
+
+        var options = await app.GetComparisonOptionsAsync("temperature");
+        Assert.Equal(
+            [
+                new PeriodOptionView("2027-summer", HasCompletedDay: true),
+                new PeriodOptionView("2027-spring", HasCompletedDay: true),
+                new PeriodOptionView("2026-winter", HasCompletedDay: true),
+            ],
+            options.Seasons);
+        Assert.Equal(
+            [new PeriodOptionView("2027", HasCompletedDay: true), new PeriodOptionView("2026", HasCompletedDay: true)],
+            options.Years);
+
+        var comparison = await app.GetComparisonAsync("temperature", [kitchen.Id], ["2026-winter", "2027-summer"]);
+
+        Assert.Null(comparison.FirstDays);
+        var periods = Assert.Single(comparison.Rooms).Periods;
+        Assert.Equal(
+            [
+                new Figures("2027-summer", Average: 28, Min: 26, Max: 30, Difference: 0, DaysWithReadings: 2, Days: 92),
+                new Figures("2026-winter", Average: 14, Min: 10, Max: 18, Difference: -14, DaysWithReadings: 3, Days: 90),
+            ],
+            periods.Select(FiguresOf));
+        Assert.Equal([(92, 92), (90, 90)], periods.Select(p => (p.Length, p.Completed)));
+        Assert.Equal([new PointView(15, 26), new PointView(92, 30)], periods[0].Points);
+        Assert.Equal([new PointView(1, 10), new PointView(32, 14), new PointView(90, 18)], periods[1].Points);
+    }
+
+    [Fact]
+    public async Task While_a_winter_is_unfinished_the_one_before_is_cut_to_as_many_days()
+    {
+        await using var app = await HomestatApp.StartAsync(infra);
+        await using var device = await app.AnnouncedDeviceAsync(Announce);
+        var kitchen = await app.CreateRoomAsync("Kitchen");
+        (await app.PlaceDeviceAsync(device.Id, kitchen.Id)).EnsureSuccessStatusCode();
+
+        // 33 days of the later winter are over on 3 January; with all its days the earlier one would average 16.
+        await PublishAsync(app, device, "2026-12-01T10:10Z", 10);
+        await PublishAsync(app, device, "2027-01-01T10:10Z", 14);
+        await PublishAsync(app, device, "2027-02-10T10:10Z", 24);
+        await PublishAsync(app, device, "2027-12-10T10:10Z", 15);
+        await PublishAsync(app, device, "2028-01-02T10:10Z", 17);
+        await PublishAsync(app, device, "2028-01-03T10:10Z", 40);
+
+        var comparison = await app.GetComparisonAsync("temperature", [kitchen.Id], ["2026-winter", "2027-winter"]);
+
+        Assert.Equal(33, comparison.FirstDays);
+        var periods = Assert.Single(comparison.Rooms).Periods;
+        Assert.Equal(
+            [
+                new Figures("2027-winter", Average: 16, Min: 15, Max: 17, Difference: 0, DaysWithReadings: 2, Days: 33),
+                new Figures("2026-winter", Average: 12, Min: 10, Max: 14, Difference: -4, DaysWithReadings: 2, Days: 33),
+            ],
+            periods.Select(FiguresOf));
+        // The later winter has a 29 February.
+        Assert.Equal([(91, 33), (90, 90)], periods.Select(p => (p.Length, p.Completed)));
+        Assert.Equal([new PointView(10, 15), new PointView(33, 17)], periods[0].Points);
+        Assert.Equal([new PointView(1, 10), new PointView(32, 14), new PointView(72, 24)], periods[1].Points);
+    }
+
+    [Fact]
+    public async Task A_years_points_are_its_complete_months_though_the_days_of_the_month_under_way_count_in_its_figures()
+    {
+        await using var app = await HomestatApp.StartAsync(infra);
+        await using var device = await app.AnnouncedDeviceAsync(Announce);
+        var kitchen = await app.CreateRoomAsync("Kitchen");
+        (await app.PlaceDeviceAsync(device.Id, kitchen.Id)).EnsureSuccessStatusCode();
+
+        // On 10 March 2028, a leap year, 69 days are over: up to 10 March in 2027, whose 11 March is past them.
+        await PublishAsync(app, device, "2027-02-14T10:10Z", 17);
+        await PublishAsync(app, device, "2027-03-10T10:10Z", 20);
+        await PublishAsync(app, device, "2027-03-11T10:10Z", 50);
+        // January's hours average 20; averaging its days would give 22.5.
+        await PublishAsync(app, device, "2028-01-05T10:10Z", 10);
+        await PublishAsync(app, device, "2028-01-05T11:10Z", 20);
+        await PublishAsync(app, device, "2028-01-06T10:10Z", 30);
+        await PublishAsync(app, device, "2028-03-02T10:10Z", 12);
+        app.Clock.SetUtcNow(At("2028-03-10T12:00Z"));
+
+        var comparison = await app.GetComparisonAsync("temperature", [kitchen.Id], ["2028", "2027"]);
+
+        Assert.Equal(69, comparison.FirstDays);
+        var periods = Assert.Single(comparison.Rooms).Periods;
+        Assert.Equal(
+            [
+                new Figures("2028", Average: 18, Min: 10, Max: 30, Difference: 0, DaysWithReadings: 3, Days: 69),
+                new Figures("2027", Average: 18.5, Min: 17, Max: 20, Difference: 0.5, DaysWithReadings: 2, Days: 69),
+            ],
+            periods.Select(FiguresOf));
+        Assert.Equal([(12, 2), (12, 12)], periods.Select(p => (p.Length, p.Completed)));
+        Assert.Equal([new PointView(1, 20)], periods[0].Points);
+        Assert.Equal([new PointView(2, 17), new PointView(3, 35)], periods[1].Points);
+    }
+
     // The backend's clock stands at 1 December 2026.
     [Theory]
     [InlineData("")]
@@ -243,7 +354,14 @@ public sealed class ComparisonTests(Infrastructure infra, SharedApp shared) : IC
     [InlineData("2026-11,2026-10-01")]
     [InlineData("2026-11,October")]
     [InlineData("2026-11,2027-01")]
-    public async Task Anything_but_two_to_five_different_months_that_have_started_is_rejected(string periods)
+    [InlineData("2026-autumn,2027-spring")]
+    [InlineData("2026-autumn,2026-monsoon")]
+    [InlineData("2026,26")]
+    [InlineData("2026,2027")]
+    [InlineData("2026-11,2026-autumn")]
+    [InlineData("2026-11,2025")]
+    [InlineData("2025-autumn,2025")]
+    public async Task Anything_but_two_to_five_different_periods_of_one_kind_that_have_started_is_rejected(string periods)
     {
         var response = await shared.App.GetComparisonResponseAsync(
             "temperature", [Guid.NewGuid()], periods.Split(',', StringSplitOptions.RemoveEmptyEntries));

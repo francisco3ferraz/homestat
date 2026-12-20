@@ -16,6 +16,24 @@ export function daysIn(month: string) {
   return new Date(Date.UTC(year, number, 0)).getUTCDate()
 }
 
+/** The Season this many before the one under way in the home: its name, such as "Winter 2026/27", and its three months. */
+export function seasonsAgo(count: number) {
+  // Seasons start in March, June, September and December, the months whose number 3 divides.
+  const first = (Number(today.slice(5, 7)) % 3) + 3 * count
+  const months = [monthsAgo(first), monthsAgo(first - 1), monthsAgo(first - 2)]
+  const [year, month] = months[0].split('-')
+  const name = {
+    '03': `Spring ${year}`,
+    '06': `Summer ${year}`,
+    '09': `Autumn ${year}`,
+    '12': `Winter ${year}/${months[2].slice(2, 4)}`,
+  }[month]!
+  return { name, months }
+}
+
+/** The year this many before the one under way in the home, such as "2025". */
+export const yearsAgo = (count: number) => String(Number(today.slice(0, 4)) - count)
+
 /** How many days of the month under way are over: none on its first. */
 export const daysCompleted = Number(today.slice(8)) - 1
 

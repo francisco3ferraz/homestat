@@ -1,4 +1,3 @@
-using System.Globalization;
 using Dapper;
 using Homestat.Api.Rooms;
 using Npgsql;
@@ -7,8 +6,6 @@ namespace Homestat.Api.Comparisons;
 
 public sealed class ComparisonStore(NpgsqlDataSource db, HomeTimezone timezone, TimeProvider clock)
 {
-    private const string MonthFormat = "yyyy-MM";
-
     // Each hour of a Metric with the Room it counts for, by the home's clock.
     // An hour in which a Device moved can't be split, so it counts for the Room the Device was in when the hour began.
     // Readings from before a Metric Conflict may be in a different unit from the one the Metric ends up with, so they
@@ -35,23 +32,26 @@ public sealed class ComparisonStore(NpgsqlDataSource db, HomeTimezone timezone, 
             where exists (select 1 from room_hours h where h.room_id = r.id)
             order by lower(r.name), r.id
             """, new { metric, timezone = timezone.Zone.Id });
-        var months = await conn.QueryAsync<PeriodOption>($"""
+        var months = (await conn.QueryAsync<MonthRow>($"""
             {RoomHours}
-            select to_char(hour, 'YYYY-MM') as Period, bool_or(hour < @today) as HasCompletedDay
+            select date_trunc('month', hour)::date as Start, bool_or(hour < @today) as HasCompletedDay
             from room_hours
             group by 1
             order by 1 desc
-            """, new { metric, timezone = timezone.Zone.Id, today = Today().ToDateTime(TimeOnly.MinValue) });
-        return new ComparisonOptions(rooms.ToList(), months.ToList());
+            """, new { metric, timezone = timezone.Zone.Id, today = Today().ToDateTime(TimeOnly.MinValue) })).ToList();
+        return new ComparisonOptions(rooms.ToList(), Offered(PeriodKind.Month), Offered(PeriodKind.Season), Offered(PeriodKind.Year));
+
+        // Seasons and years are made of whole months, and grouping keeps the order the months come in.
+        List<PeriodOption> Offered(PeriodKind kind) =>
+            months.GroupBy(m => Period.Containing(kind, m.Start)).Select(p => new PeriodOption(p.Key.ToString(), p.Any(m => m.HasCompletedDay))).ToList();
     }
 
-    /// <summary>Reads a month such as "2026-12" into its first day. Null when it isn't one, or hasn't started in the home yet.</summary>
-    public DateOnly? StartedMonth(string month) =>
-        DateOnly.TryParseExact(month, MonthFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var start) && start <= Today() ? start : null;
+    /// <summary>Reads a Period such as "2026-12". Null when it isn't one, or hasn't started in the home yet.</summary>
+    public Period? StartedPeriod(string text) => Period.Parse(text) is { } period && period.Start <= Today() ? period : null;
 
-    /// <param name="months">The first day of each month to compare.</param>
+    /// <param name="chosen">The Periods to compare, all of one kind and started.</param>
     /// <returns>Null when there is no such Metric, or no such Room for one of the IDs.</returns>
-    public async Task<Comparison?> CompareAsync(string metric, IReadOnlyList<Guid> roomIds, IReadOnlyList<DateOnly> months)
+    public async Task<Comparison?> CompareAsync(string metric, IReadOnlyList<Guid> roomIds, IReadOnlyList<Period> chosen)
     {
         await using var conn = await db.OpenConnectionAsync();
         if (!await MetricExistsAsync(conn, metric))
@@ -62,22 +62,19 @@ public sealed class ComparisonStore(NpgsqlDataSource db, HomeTimezone timezone, 
             return null;
 
         var today = Today();
-        var starts = months.OrderDescending().ToArray();
+        var periods = chosen.OrderByDescending(p => p.Start).ToList();
         // Only the latest can be unfinished.
-        int? firstDays = starts[0].AddMonths(1) > today ? today.DayNumber - starts[0].DayNumber : null;
-        var periods = starts.Select(start =>
-        {
-            var length = start.AddMonths(1).DayNumber - start.DayNumber;
-            return (Start: start, Length: length, Completed: Math.Min(length, today.DayNumber - start.DayNumber), Days: Math.Min(length, firstDays ?? length));
-        }).ToList();
+        int? firstDays = periods[0].End > today ? periods[0].DaysCompleted(today) : null;
+        int DaysCovered(Period p) => Math.Min(p.Days, firstDays ?? p.Days);
         var parameters = new
         {
             metric,
             timezone = timezone.Zone.Id,
             ids,
-            starts,
-            figureEnds = periods.Select(p => p.Start.AddDays(p.Days)).ToArray(),
-            pointEnds = periods.Select(p => p.Start.AddDays(p.Completed)).ToArray(),
+            byMonth = periods[0].Kind == PeriodKind.Year,
+            starts = periods.Select(p => p.Start).ToArray(),
+            figureEnds = periods.Select(p => p.Start.AddDays(DaysCovered(p))).ToArray(),
+            pointEnds = periods.Select(p => p.EndOfPoints(p.PointsCompleted(today))).ToArray(),
         };
         // Averaging the points instead would count an hour of a day with few of them for more.
         var figures = (await conn.QueryAsync<FiguresRow>($"""
@@ -90,23 +87,24 @@ public sealed class ComparisonStore(NpgsqlDataSource db, HomeTimezone timezone, 
             """, parameters)).ToDictionary(r => (r.RoomId, r.Start));
         var points = (await conn.QueryAsync<PointRow>($"""
             {RoomHours}
-            select h.room_id as RoomId, p.start, h.hour::date - p.start + 1 as Day, avg(h.avg) as Average
+            select h.room_id as RoomId, p.start, case when @byMonth then extract(month from h.hour)::int else h.hour::date - p.start + 1 end as Position,
+                avg(h.avg) as Average
             from unnest(@starts, @pointEnds) as p (start, until)
             join room_hours h on h.hour >= p.start and h.hour < p.until
             where h.room_id = any(@ids)
-            group by h.room_id, p.start, day
-            order by day
-            """, parameters)).ToLookup(r => (r.RoomId, r.Start), r => new DayPoint(r.Day, r.Average));
+            group by 1, 2, 3
+            order by 3
+            """, parameters)).ToLookup(r => (r.RoomId, r.Start), r => new PeriodPoint(r.Position, r.Average));
 
         return new Comparison(firstDays, rooms.Select(room =>
         {
-            var latest = figures.GetValueOrDefault((room.Id, starts[0]))?.Average;
+            var latest = figures.GetValueOrDefault((room.Id, periods[0].Start))?.Average;
             return new RoomComparison(room, periods.Select(p =>
             {
                 var whole = figures.GetValueOrDefault((room.Id, p.Start));
                 return new PeriodFigures(
-                    p.Start.ToString(MonthFormat, CultureInfo.InvariantCulture), p.Days, whole?.Days ?? 0, whole?.Average, whole?.Min, whole?.Max,
-                    whole?.Average - latest, p.Length, p.Completed, points[(room.Id, p.Start)].ToList());
+                    p.ToString(), DaysCovered(p), whole?.Days ?? 0, whole?.Average, whole?.Min, whole?.Max, whole?.Average - latest,
+                    p.Length, p.PointsCompleted(today), points[(room.Id, p.Start)].ToList());
             }).ToList());
         }).ToList());
     }
@@ -117,7 +115,9 @@ public sealed class ComparisonStore(NpgsqlDataSource db, HomeTimezone timezone, 
     private static Task<bool> MetricExistsAsync(NpgsqlConnection conn, string metric) =>
         conn.ExecuteScalarAsync<bool>("select exists (select 1 from metrics where key = @metric)", new { metric });
 
+    private sealed record MonthRow(DateOnly Start, bool HasCompletedDay);
+
     private sealed record FiguresRow(Guid RoomId, DateOnly Start, int Days, double Min, double Average, double Max);
 
-    private sealed record PointRow(Guid RoomId, DateOnly Start, int Day, double Average);
+    private sealed record PointRow(Guid RoomId, DateOnly Start, int Position, double Average);
 }

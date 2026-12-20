@@ -1,6 +1,6 @@
 import { looks } from './looks'
 
-/** A short piece of a month's line with its marker, as the key to the charts. */
+/** A short piece of a Period's line with its marker, as the key to the charts. */
 export default function Swatch({ index }: { index: number }) {
   const { stroke, fill, dashes, marker } = looks[index]
   return (

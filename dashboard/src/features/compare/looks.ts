@@ -1,5 +1,5 @@
 /**
- * How the months of a Comparison are drawn, latest first, the same in every chart and table. Each has its own dashes and
+ * How the Periods of a Comparison are drawn, latest first, the same in every chart and table. Each has its own dashes and
  * its own marker, for a day with no line to either side, so colour is never all that tells two apart.
  */
 export const looks = [
