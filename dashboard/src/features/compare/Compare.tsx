@@ -41,10 +41,7 @@ export default function Compare() {
 
   return (
     <>
-      <PageHeading
-        title="Compare"
-        note="How a Metric differed between months, Seasons or years in each Room. Today’s Readings don’t count yet."
-      />
+      <PageHeading title="Compare" note="How a Metric differed between months, Seasons or years in each Room. Today isn’t counted." />
       {numeric === undefined ? (
         !error && <p className="text-sm text-muted">Loading…</p>
       ) : metric === undefined ? (

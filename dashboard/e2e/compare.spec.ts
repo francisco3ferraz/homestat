@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { daysCompleted, daysIn, monthsAgo, seasonsAgo, seedPast, yearsAgo } from './past.ts'
+import { daysIn, daysSince, monthsAgo, seasonsAgo, seedPast, yearsAgo } from './past.ts'
 
 const attic = 'Compare attic'
 const cellar = 'Compare cellar'
@@ -13,6 +13,7 @@ const yearly = 'a_compare_6'
 const latest = monthsAgo(1)
 const yearEarlier = monthsAgo(13)
 const underWay = monthsAgo(0)
+const daysCompleted = daysSince(underWay)
 // The two latest finished months of 31 days, so the month under way has never completed as many days as they have.
 const [long, longBefore] = Array.from({ length: 11 }, (_, i) => monthsAgo(i + 1)).filter((m) => daysIn(m) === 31)
 const season = seasonsAgo(1)
@@ -20,6 +21,25 @@ const seasonBefore = seasonsAgo(2)
 const seasonYearEarlier = seasonsAgo(5)
 const year = yearsAgo(1)
 const yearBefore = yearsAgo(2)
+// The Season and the year under way, each with the same one a year earlier and a Metric read on the first day of both.
+const longUnderWay = [
+  {
+    heading: 'Seasons',
+    one: 'Season',
+    metric: 'a_compare_7',
+    name: 'Compare this season',
+    now: { name: seasonsAgo(0).name, start: seasonsAgo(0).months[0] },
+    before: { name: seasonsAgo(4).name, start: seasonsAgo(4).months[0] },
+  },
+  {
+    heading: 'Years',
+    one: 'year',
+    metric: 'a_compare_8',
+    name: 'Compare this year',
+    now: { name: yearsAgo(0), start: `${yearsAgo(0)}-01` },
+    before: { name: year, start: `${year}-01` },
+  },
+]
 
 const at = (room: string, metric: string, month: string, day: number, time: string, value: number) => ({
   room,
@@ -39,6 +59,7 @@ seedPast({
     [current]: { name: 'Compare current', unit: '°C' },
     [seasonal]: { name: 'Compare seasonal', unit: '°C' },
     [yearly]: { name: 'Compare yearly', unit: '°C' },
+    ...Object.fromEntries(longUnderWay.map((p) => [p.metric, { name: p.name, unit: '°C' }])),
   },
   readings: [
     // Hours averaging 21, 24 and 19.5, so 21.5 over the month; by Reading it would be 21.4.
@@ -75,6 +96,7 @@ seedPast({
     at(attic, yearly, `${year}-01`, 2, '12:10', 30),
     at(attic, yearly, `${year}-03`, 1, '12:10', 12),
     at(attic, yearly, `${yearBefore}-03`, 1, '12:10', 15),
+    ...longUnderWay.flatMap((p) => [at(attic, p.metric, p.now.start, 1, '00:10', 20), at(attic, p.metric, p.before.start, 1, '00:10', 18)]),
   ],
 })
 
@@ -309,6 +331,25 @@ test('years are compared month by month', async ({ page }) => {
   await expect(months.getByRole('row', { name: /^March/ }).getByRole('cell')).toHaveText(['12 °C', '15 °C'])
   await expect(months.getByRole('rowheader')).toHaveCount(12)
 })
+
+for (const { heading, one, metric, name, now, before } of longUnderWay)
+  test(`while a ${one} is under way the figures cover the days it has completed`, async ({ page }) => {
+    await page.goto(`/compare?metric=${metric}`)
+    await pick(kind(page, heading))
+    const over = daysSince(now.start)
+    if (over === 0) {
+      // With the one that started today passed over, only the year earlier is left.
+      await expect(page.getByText(`${name} needs Readings before today in two ${one}s before they can be compared.`)).toBeVisible()
+      return
+    }
+    const days = over === 1 ? 'day' : `${over} days`
+    await expect(
+      page.getByText(`${now.name} is still under way, so the figures cover only the first ${days} of each ${one}.`),
+    ).toBeVisible()
+    const covered = `1 of ${over} ${over === 1 ? 'day' : 'days'}`
+    await expect(figuresOf(page, attic, now.name).getByRole('cell')).toHaveText(['20 °C', '20 °C', '20 °C', '—', covered])
+    await expect(figuresOf(page, attic, before.name).getByRole('cell')).toHaveText(['18 °C', '18 °C', '18 °C', '2 °C lower', covered])
+  })
 
 test('with fewer than two Periods to compare the page says so', async ({ page }) => {
   await page.goto(`/compare?metric=${once}&kind=years`)

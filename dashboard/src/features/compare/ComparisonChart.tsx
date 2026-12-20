@@ -12,11 +12,20 @@ const margin = { top: 10, right: 12, bottom: 24, left: 44 }
 const plotWidth = width - margin.left - margin.right
 const plotHeight = height - margin.top - margin.bottom
 
+const byDay = { point: 'day', heading: 'Day', tick: String, row: String, title: (position: number) => `Day ${position}` }
+const byMonth = {
+  point: 'month',
+  heading: 'Month',
+  tick: (position: number) => monthName(position, 'short'),
+  row: (position: number) => monthName(position),
+  title: (position: number) => monthName(position),
+}
+
 /** What a point stands for in each kind of Period, and which positions besides the last are labelled along the chart. */
-const axes: Record<PeriodKind, { point: string; caption: string; ticks: number[] }> = {
-  months: { point: 'day', caption: 'Average of each day, by day of the month', ticks: [1, 5, 10, 15, 20, 25] },
-  seasons: { point: 'day', caption: 'Average of each day, by day of the Season', ticks: [1, 15, 30, 45, 60, 75] },
-  years: { point: 'month', caption: 'Average of each month', ticks: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
+const axes = {
+  months: { ...byDay, caption: 'Average of each day, by day of the month', ticks: [1, 5, 10, 15, 20, 25] },
+  seasons: { ...byDay, caption: 'Average of each day, by day of the Season', ticks: [1, 15, 30, 45, 60, 75] },
+  years: { ...byMonth, caption: 'Average of each month', ticks: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
 }
 
 /**
@@ -35,7 +44,7 @@ export default function ComparisonChart({
   domain: [number, number]
 }) {
   const [hovered, setHovered] = useState<number>()
-  const { point: pointIs, caption, ticks } = axes[kind]
+  const axis = axes[kind]
   const length = Math.max(...periods.map((p) => p.length))
   const x = (position: number) => margin.left + ((position - 1) / (length - 1)) * plotWidth
   const y = (value: number) => margin.top + plotHeight - ((value - lo) / (hi - lo)) * plotHeight
@@ -57,12 +66,12 @@ export default function ComparisonChart({
   return (
     // On a phone the chart scrolls sideways rather than shrink until its labels can't be read.
     <figure className="overflow-x-auto px-5 pt-4 pb-3">
-      <figcaption className="mb-1 text-xs text-muted">{caption}</figcaption>
+      <figcaption className="mb-1 text-xs text-muted">{axis.caption}</figcaption>
       <div className="relative min-w-lg">
         <svg
           viewBox={`0 0 ${width} ${height}`}
           role="img"
-          aria-label={`Average of each ${pointIs} in ${periods.map((p) => periodName(p.period)).join(', ')}.`}
+          aria-label={`Average of each ${axis.point} in ${periods.map((p) => periodName(p.period)).join(', ')}.`}
           className="block h-auto w-full text-[11px] tabular-nums"
           onPointerMove={hover}
           onPointerLeave={() => setHovered(undefined)}
@@ -75,9 +84,9 @@ export default function ComparisonChart({
               </text>
             </g>
           ))}
-          {[...ticks, length].map((position) => (
+          {[...axis.ticks, length].map((position) => (
             <text key={position} className="fill-muted" x={x(position)} y={height - 6} textAnchor="middle">
-              {kind === 'years' ? monthName(position, 'short') : position}
+              {axis.tick(position)}
             </text>
           ))}
           {hovered !== undefined && (
@@ -117,7 +126,7 @@ export default function ComparisonChart({
             className="pointer-events-none absolute top-2 z-10 rounded-md border border-line bg-card px-2.5 py-1.5 text-xs whitespace-nowrap shadow-sm"
             style={tooltipPosition(x(hovered) / width)}
           >
-            <p className="mb-1 text-muted">{kind === 'years' ? monthName(hovered) : `Day ${hovered}`}</p>
+            <p className="mb-1 text-muted">{axis.title(hovered)}</p>
             <ul className="grid gap-0.5 tabular-nums">
               {periods.map((period, i) => (
                 <li key={period.period} className="flex items-center gap-2">
@@ -133,10 +142,10 @@ export default function ComparisonChart({
       <details className="mt-1 text-xs">
         <summary className="cursor-pointer text-muted hover:text-ink">Show as table</summary>
         <div className="mt-2 max-h-64 overflow-auto">
-          <table aria-label={`Average of each ${pointIs}`} className="w-full tabular-nums">
+          <table aria-label={`Average of each ${axis.point}`} className="w-full tabular-nums">
             <thead className="text-left text-muted">
               <tr>
-                <th className="py-1 pr-4 font-normal">{kind === 'years' ? 'Month' : 'Day'}</th>
+                <th className="py-1 pr-4 font-normal">{axis.heading}</th>
                 {periods.map((period, i) => (
                   <th key={period.period} className="py-1 pr-4 font-normal">
                     <Swatch index={i} /> {periodName(period.period)}
@@ -148,7 +157,7 @@ export default function ComparisonChart({
               {Array.from({ length }, (_, i) => i + 1).map((position) => (
                 <tr key={position} className="border-t border-line">
                   <th scope="row" className="py-1 pr-4 text-left font-normal">
-                    {kind === 'years' ? monthName(position) : position}
+                    {axis.row(position)}
                   </th>
                   {periods.map((period) => (
                     <td key={period.period} className="py-1 pr-4">

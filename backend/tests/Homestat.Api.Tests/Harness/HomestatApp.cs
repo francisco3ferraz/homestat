@@ -414,7 +414,7 @@ public record HourView(DateTimeOffset Hour, double Min, double Avg, double Max);
 
 public record ComparisonOptionsView(List<RoomView> Rooms, List<PeriodOptionView> Months, List<PeriodOptionView> Seasons, List<PeriodOptionView> Years);
 
-public record PeriodOptionView(string Period, bool HasCompletedDay);
+public record PeriodOptionView(string Period, bool HasReadingsBeforeToday);
 
 public record ComparisonView(int? FirstDays, List<RoomComparisonView> Rooms);
 

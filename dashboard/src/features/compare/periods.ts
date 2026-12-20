@@ -35,7 +35,7 @@ export function monthName(month: number, style: 'long' | 'short' = 'long') {
  * @returns Nothing when there aren't two to compare.
  */
 export function openingPeriods(offered: PeriodOption[]) {
-  const periods = offered.filter((p) => p.hasCompletedDay).map((p) => p.period)
+  const periods = offered.filter((p) => p.hasReadingsBeforeToday).map((p) => p.period)
   if (periods.length < fewestPeriods) return undefined
   const [latest, before] = periods
   const yearEarlier = `${Number(latest.slice(0, 4)) - 1}${latest.slice(4)}`

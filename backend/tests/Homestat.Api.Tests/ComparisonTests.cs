@@ -223,12 +223,12 @@ public sealed class ComparisonTests(Infrastructure infra, SharedApp shared) : IC
 
         app.Clock.SetUtcNow(At("2027-06-01T22:59Z"));
         Assert.Equal(
-            [new PeriodOptionView("2027-06", HasCompletedDay: false), new PeriodOptionView("2027-01", HasCompletedDay: true)],
+            [new PeriodOptionView("2027-06", HasReadingsBeforeToday: false), new PeriodOptionView("2027-01", HasReadingsBeforeToday: true)],
             (await app.GetComparisonOptionsAsync("temperature")).Months);
 
         app.Clock.SetUtcNow(At("2027-06-01T23:00Z"));
         Assert.Equal(
-            [new PeriodOptionView("2027-06", HasCompletedDay: true), new PeriodOptionView("2027-01", HasCompletedDay: true)],
+            [new PeriodOptionView("2027-06", HasReadingsBeforeToday: true), new PeriodOptionView("2027-01", HasReadingsBeforeToday: true)],
             (await app.GetComparisonOptionsAsync("temperature")).Months);
     }
 
@@ -253,13 +253,13 @@ public sealed class ComparisonTests(Infrastructure infra, SharedApp shared) : IC
         var options = await app.GetComparisonOptionsAsync("temperature");
         Assert.Equal(
             [
-                new PeriodOptionView("2027-summer", HasCompletedDay: true),
-                new PeriodOptionView("2027-spring", HasCompletedDay: true),
-                new PeriodOptionView("2026-winter", HasCompletedDay: true),
+                new PeriodOptionView("2027-summer", HasReadingsBeforeToday: true),
+                new PeriodOptionView("2027-spring", HasReadingsBeforeToday: true),
+                new PeriodOptionView("2026-winter", HasReadingsBeforeToday: true),
             ],
             options.Seasons);
         Assert.Equal(
-            [new PeriodOptionView("2027", HasCompletedDay: true), new PeriodOptionView("2026", HasCompletedDay: true)],
+            [new PeriodOptionView("2027", HasReadingsBeforeToday: true), new PeriodOptionView("2026", HasReadingsBeforeToday: true)],
             options.Years);
 
         var comparison = await app.GetComparisonAsync("temperature", [kitchen.Id], ["2026-winter", "2027-summer"]);

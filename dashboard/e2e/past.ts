@@ -34,8 +34,8 @@ export function seasonsAgo(count: number) {
 /** The year this many before the one under way in the home, such as "2025". */
 export const yearsAgo = (count: number) => String(Number(today.slice(0, 4)) - count)
 
-/** How many days of the month under way are over: none on its first. */
-export const daysCompleted = Number(today.slice(8)) - 1
+/** How many days are over since a month started: none on its first. */
+export const daysSince = (month: string) => (Date.parse(today) - Date.parse(`${month}-01`)) / 86_400_000
 
 /** One Reading a Device took in a Room, at a day and time by the home's clock. */
 type PastReading = { room: string; metric: string; month: string; day: number; time: string; value: number }
