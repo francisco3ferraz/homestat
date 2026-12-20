@@ -24,7 +24,13 @@ public sealed class Infrastructure : IAsyncLifetime
     private readonly bool _ownsDatabase;
     private readonly IContainer _mosquitto;
 
-    public Infrastructure() : this(new PostgreSqlBuilder("timescale/timescaledb:latest-pg17").WithLogger(NullLogger.Instance).Build(), ownsDatabase: true, brokerPort: null)
+    // Every test's database takes shared memory until the container stops, and the whole suite's need more than Docker's default 64 MB.
+    public Infrastructure() : this(
+        new PostgreSqlBuilder("timescale/timescaledb:latest-pg17")
+            .WithLogger(NullLogger.Instance)
+            .WithCreateParameterModifier(p => p.HostConfig!.ShmSize = 512 * 1024 * 1024)
+            .Build(),
+        ownsDatabase: true, brokerPort: null)
     {
     }
 

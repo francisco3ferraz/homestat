@@ -199,7 +199,7 @@ public sealed class DeviceRegistry(
                 return (was.Found, false);
             await conn.ExecuteAsync("update devices set room_id = @roomId where id = @id", new { id, roomId }, tx);
             var now = clock.GetUtcNow();
-            await conn.ExecuteAsync("update placements set ended_at = @now where device_id = @id and ended_at is null", new { id, now }, tx);
+            await EndPlacementAsync(conn, tx, id, now);
             if (roomId is not null)
                 await conn.ExecuteAsync("insert into placements (device_id, room_id, started_at) values (@id, @roomId, @now)", new { id, roomId, now }, tx);
             await tx.CommitAsync();
@@ -210,6 +210,9 @@ public sealed class DeviceRegistry(
             await PublishAsync(LiveEventTypes.DeviceChanged, id);
         return found;
     }
+
+    private static Task EndPlacementAsync(NpgsqlConnection conn, NpgsqlTransaction tx, string id, DateTimeOffset now) =>
+        conn.ExecuteAsync("update placements set ended_at = @now where device_id = @id and ended_at is null", new { id, now }, tx);
 
     /// <param name="friendlyName">Null to go back to the name the Device announces.</param>
     /// <returns>False when there is no such Device.</returns>
@@ -244,6 +247,8 @@ public sealed class DeviceRegistry(
                     where id = @id and discovered_at is not null
                     """, new { id }, tx) == 0)
                 return false;
+            // Ended rather than deleted, so the Room's past survives its Device being replaced.
+            await EndPlacementAsync(conn, tx, id, clock.GetUtcNow());
             await conn.ExecuteAsync("delete from sensors where device_id = @id", new { id }, tx);
             await tx.CommitAsync();
             return true;
