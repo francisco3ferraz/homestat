@@ -1,0 +1,46 @@
+import type { PeriodFigures } from '../../api/client'
+import { formatValue } from '../../lib/units'
+import { monthName } from './months'
+
+/** One Room's figures for each month, latest first, each against the latest. */
+export default function FiguresTable({ periods, unit }: { periods: PeriodFigures[]; unit: string | null }) {
+  const show = (value: number | null) => (value === null ? '—' : formatValue(value, unit))
+  return (
+    <div className="overflow-x-auto">
+      <table aria-label="Figures" className="w-full text-sm tabular-nums">
+        <thead className="text-left text-xs text-muted">
+          <tr>
+            <th className="px-5 py-2 font-normal">Month</th>
+            <th className="px-5 py-2 font-normal">Average</th>
+            <th className="px-5 py-2 font-normal">Minimum</th>
+            <th className="px-5 py-2 font-normal">Maximum</th>
+            <th className="px-5 py-2 font-normal">Average against {monthName(periods[0].period)}</th>
+            <th className="px-5 py-2 font-normal">With Readings</th>
+          </tr>
+        </thead>
+        <tbody>
+          {periods.map((p, i) => (
+            <tr key={p.period} className="border-t border-line whitespace-nowrap">
+              <th scope="row" className="px-5 py-2.5 text-left font-medium">
+                {monthName(p.period)}
+              </th>
+              <td className="px-5 py-2.5">{show(p.average)}</td>
+              <td className="px-5 py-2.5">{show(p.min)}</td>
+              <td className="px-5 py-2.5">{show(p.max)}</td>
+              <td className="px-5 py-2.5">{i === 0 || p.difference === null ? '—' : describeDifference(p.difference, unit)}</td>
+              <td className="px-5 py-2.5 text-muted">
+                {p.daysWithReadings} of {p.days} days
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function describeDifference(difference: number, unit: string | null) {
+  const size = formatValue(Math.abs(difference), unit)
+  if (size === formatValue(0, unit)) return 'the same'
+  return `${size} ${difference > 0 ? 'higher' : 'lower'}`
+}

@@ -11,6 +11,10 @@ test('the sidebar reaches every view, each with its own URL, and back and forwar
   await expect(page).toHaveURL(/\/devices$/)
   await expect(heading).toHaveText('Devices')
 
+  await sidebar.getByRole('link', { name: 'Compare' }).click()
+  await expect(page).toHaveURL(/\/compare$/)
+  await expect(heading).toHaveText('Compare')
+
   await sidebar.getByRole('link', { name: /^Alerts/ }).click()
   await expect(page).toHaveURL(/\/alerts$/)
   await expect(heading).toHaveText('Alerts')

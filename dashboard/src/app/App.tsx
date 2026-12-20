@@ -4,6 +4,7 @@ import { api } from '../api/client'
 import Login from './Login.tsx'
 import AlertDetail from '../features/alerts/AlertDetail'
 import Alerts from '../features/alerts/Alerts'
+import Compare from '../features/compare/Compare'
 import DeviceDetail from '../features/devices/DeviceDetail'
 import Devices from '../features/devices/Devices'
 import Releases from '../features/firmware/Releases'
@@ -66,6 +67,7 @@ export default function App() {
             <Route index element={<Overview />} />
             <Route path="devices" element={<Devices />} />
             <Route path="devices/:id" element={<DeviceDetail />} />
+            <Route path="compare" element={<Compare />} />
             <Route path="alerts" element={<Alerts />} />
             <Route path="alerts/:id" element={<AlertDetail />} />
             <Route path="firmware" element={<Releases />} />

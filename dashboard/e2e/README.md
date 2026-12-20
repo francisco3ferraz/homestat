@@ -14,7 +14,8 @@ A spec run alone gets a fresh stack whose simulated Devices first report up to 3
 that needs a Reading waits up to 60 seconds for its first one. A spec that passes in the full run can still fail alone.
 
 `attention.spec.ts` stops and restarts the broker and the database itself, by their container names in the
-`homestat-e2e` project, so it needs the `docker` command and breaks a kept stack for a few seconds.
+`homestat-e2e` project, so it needs the `docker` command and breaks a kept stack for a few seconds. `seedPast` (`past.ts`) needs it
+too, to write Readings from earlier months straight into that project's database, as no simulated Device can report them.
 
 Specs leave the home changed (a resolved Metric Conflict stays resolved), so a rerun on a kept stack can fail falsely. Finish with a full `scripts/e2e.sh`.
 
