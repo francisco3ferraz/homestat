@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Console;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Homestat.Api.Tests.Harness;
@@ -104,6 +105,11 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
         builder.UseSetting("Home:Timezone", _timezone);
         if (_unset is not null)
             builder.UseSetting(_unset, null);
+        // Every test starts a backend, and their start-up logs would bury a failed test's message. LogRecorder still gets them all.
+        // So would the warning that there is no built dashboard to serve.
+        builder.ConfigureLogging(logging => logging
+            .AddFilter<ConsoleLoggerProvider>(null, LogLevel.Warning)
+            .AddFilter<ConsoleLoggerProvider>("Microsoft.AspNetCore.StaticFiles", LogLevel.Error));
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<TimeProvider>(Clock);
