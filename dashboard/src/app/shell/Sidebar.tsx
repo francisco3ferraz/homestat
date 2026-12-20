@@ -16,6 +16,7 @@ const icons = {
       <path d="M9 1v4M15 1v4M9 19v4M15 19v4M1 9h4M1 15h4M19 9h4M19 15h4" />
     </>
   ),
+  compare: <path d="M3 3v18h18M7 15l4-6 4 3 5-7M7 19l4-3 4 1 5-4" />,
   firmware: <path d="M12 3v12M7 10l5 5 5-5M4 21h16" />,
   alerts: <path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0" />,
   settings: (
@@ -120,6 +121,7 @@ export default function Sidebar({ onLogOut }: { onLogOut: () => void }) {
         <NavItem to="/devices" icon="devices" label="Devices" active={within(pathname, '/devices')}>
           <Badge count={unassigned} what="Unassigned" />
         </NavItem>
+        <NavItem to="/compare" icon="compare" label="Compare" active={within(pathname, '/compare')} />
         <NavItem to="/alerts" icon="alerts" label="Alerts" active={within(pathname, '/alerts')}>
           <Badge count={firing} what="Firing" firing />
         </NavItem>

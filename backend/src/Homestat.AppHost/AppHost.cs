@@ -27,6 +27,7 @@ var api = builder.AddDotnetProject("api", "../Homestat.Api/Homestat.Api.csproj")
     .WithEnvironment("Mqtt__Username", "backend")
     .WithEnvironment("Mqtt__Password", backendPassword)
     .WithEnvironment("Admin__Password", adminPassword)
+    .WithEnvironment("Home__Timezone", "Europe/Lisbon")
     .WithHttpHealthCheck("/health")
     .WithEndpoint("http", endpoint => endpoint.Port = 5296);
 

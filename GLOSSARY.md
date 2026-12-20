@@ -27,6 +27,17 @@ _Avoid_: Sample, datapoint, event
 The min, avg and max of one **Metric** on one **Device** over one hour by the backend's clock, kept after its raw **Readings** are dropped at 30 days. For a yes/no Metric, avg is the share of Readings that were yes.
 _Avoid_: Rollup, bucket, aggregate
 
+**Period**:
+One calendar month, **Season** or calendar year, starting and ending at midnight in the home's timezone. Only Periods of the same kind are compared with each other.
+_Avoid_: Range (that is a stretch of time up to now), interval
+
+**Season**:
+Three whole calendar months: spring is March to May, summer June to August, autumn September to November, winter December to February. A winter is named by both years it spans (e.g. Winter 2026/27).
+
+**Comparison**:
+One **Metric** in one or more **Rooms** over two to five **Periods** of the same kind. A **Reading** counts for the Room its **Device** was in when the Reading was received, even if the Device has since moved or been forgotten. While one of the Periods is unfinished, the figures of all of them cover only as many days as it has completed.
+_Avoid_: Trend, report
+
 **Unassigned Device**:
 A discovered **Device** not yet placed in a **Room**; visible, but its **Readings** never notify anyone.
 

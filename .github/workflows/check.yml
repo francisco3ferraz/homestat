@@ -51,6 +51,12 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
       - run: scripts/e2e.sh
+      # A month, a Season or a year that started today has cases of its own, which most days' runs never reach.
+      - name: Compare on the first of a year and of a Season
+        run: |
+          next=$(($(date -u +%Y) + 1))
+          E2E_AT=$next-01-01T12:00Z scripts/e2e.sh compare
+          E2E_AT=$next-03-01T12:00Z scripts/e2e.sh compare
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

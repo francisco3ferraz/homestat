@@ -1,5 +1,6 @@
 using System.Net;
 using Homestat.Api.Tests.Harness;
+using static Homestat.Api.Tests.Harness.Announces;
 
 namespace Homestat.Api.Tests;
 
@@ -293,10 +294,4 @@ public sealed class AlertTests(Infrastructure infra)
         await app.PlaceDeviceAsync(device.Id, kitchen.Id);
         return (device, kitchen);
     }
-
-    private static string TwoMetrics(string key, string unit) => $$"""
-        {"name":"Hall","sensors":[{"key":"dht11","metrics":[
-          {"key":"{{key}}","name":"Temperature","unit":"{{unit}}","kind":"numeric","interval":30},
-          {"key":"humidity","name":"Humidity","unit":"%","kind":"numeric","interval":30}]}]}
-        """;
 }

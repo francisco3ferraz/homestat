@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Console;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Homestat.Api.Tests.Harness;
@@ -22,6 +23,9 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
     /// <summary>The backend's address as Devices see it, which update commands point them at.</summary>
     public const string DownloadBaseUrl = "http://homestat.test:8080";
 
+    /// <summary>The home's timezone: UTC in winter, an hour ahead of it in summer.</summary>
+    public const string Timezone = "Europe/Lisbon";
+
     public static readonly TimeSpan RolloutPassAfter = TimeSpan.FromMinutes(10);
     public static readonly TimeSpan RolloutFailAfter = TimeSpan.FromMinutes(20);
 
@@ -29,6 +33,7 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
     private readonly string _connectionString;
     private readonly FakeCallMeBot? _callMeBot;
     private readonly string? _unset;
+    private readonly string _timezone;
     private HttpClient? _downloads;
 
     public FakeTimeProvider Clock { get; }
@@ -37,20 +42,33 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
     /// <summary>A client logged in as the admin.</summary>
     public HttpClient Api { get; private set; } = null!;
 
-    private HomestatApp(Infrastructure infra, string connectionString, FakeCallMeBot? callMeBot = null, string? unset = null, DateTimeOffset? at = null)
+    private HomestatApp(
+        Infrastructure infra, string connectionString, FakeCallMeBot? callMeBot = null, string? unset = null, string timezone = Timezone, DateTimeOffset? at = null)
     {
         _infra = infra;
         _connectionString = connectionString;
         _callMeBot = callMeBot;
         _unset = unset;
+        _timezone = timezone;
         Clock = new FakeTimeProvider(at ?? Start);
     }
 
     /// <param name="callMeBot">Send Notifications through the real CallMeBot adapter to this stand-in, instead of to <see cref="Notifier"/>.</param>
     /// <param name="unset">A setting the backend is started without, such as "Firmware:DownloadBaseUrl".</param>
-    public static async Task<HomestatApp> StartAsync(Infrastructure infra, FakeCallMeBot? callMeBot = null, string? unset = null)
+    public static async Task<HomestatApp> StartAsync(
+        Infrastructure infra, FakeCallMeBot? callMeBot = null, string? unset = null, string timezone = Timezone)
     {
-        var app = new HomestatApp(infra, await infra.CreateDatabaseAsync(), callMeBot, unset);
+        var app = new HomestatApp(infra, await infra.CreateDatabaseAsync(), callMeBot, unset, timezone);
+        await app.ConnectAsync();
+        return app;
+    }
+
+    /// <summary>A backend started on a database an older version left behind, which it migrates as it starts.</summary>
+    /// <param name="from">The last migration the older version had, such as "0019_rollout_failures.sql".</param>
+    /// <param name="rows">SQL that fills in the older schema.</param>
+    public static async Task<HomestatApp> StartUpgradedAsync(Infrastructure infra, string from, string rows)
+    {
+        var app = new HomestatApp(infra, await infra.CreateDatabaseAsync(from, rows));
         await app.ConnectAsync();
         return app;
     }
@@ -60,7 +78,7 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
     // (by default HomestatApp.Start, like any new backend's).
     public async Task<HomestatApp> RestartAsync(Func<Task>? whileDown = null, DateTimeOffset? at = null)
     {
-        await DisposeAsync();
+        await StopAsync();
         if (whileDown is not null)
             await whileDown();
         var app = new HomestatApp(_infra, _connectionString, _callMeBot, at: at);
@@ -84,8 +102,14 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
         builder.UseSetting("Firmware:DownloadBaseUrl", DownloadBaseUrl);
         builder.UseSetting("Firmware:RolloutPassAfter", RolloutPassAfter.ToString());
         builder.UseSetting("Firmware:RolloutFailAfter", RolloutFailAfter.ToString());
+        builder.UseSetting("Home:Timezone", _timezone);
         if (_unset is not null)
             builder.UseSetting(_unset, null);
+        // Every test starts a backend, and their start-up logs would bury a failed test's message. LogRecorder still gets them all.
+        // So would the warning that there is no built dashboard to serve.
+        builder.ConfigureLogging(logging => logging
+            .AddFilter<ConsoleLoggerProvider>(null, LogLevel.Warning)
+            .AddFilter<ConsoleLoggerProvider>("Microsoft.AspNetCore.StaticFiles", LogLevel.Error));
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<TimeProvider>(Clock);
@@ -228,6 +252,29 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
             return metric is not null && (until is null || until(metric)) ? metric : null;
         }, $"metric {key}");
 
+    public Task<HttpResponseMessage> GetComparisonOptionsResponseAsync(string metric) => Api.GetAsync($"/api/comparisons/options?metric={metric}");
+
+    /// <summary>The Rooms the Admin is offered when comparing a Metric.</summary>
+    public async Task<List<RoomView>> GetComparableRoomsAsync(string metric) => (await GetComparisonOptionsAsync(metric)).Rooms;
+
+    public async Task<ComparisonOptionsView> GetComparisonOptionsAsync(string metric)
+    {
+        var response = await GetComparisonOptionsResponseAsync(metric);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<ComparisonOptionsView>())!;
+    }
+
+    /// <param name="periods">Months such as "2026-12", Seasons such as "2026-winter" or years such as "2026".</param>
+    public Task<HttpResponseMessage> GetComparisonResponseAsync(string metric, Guid[] roomIds, string[] periods) =>
+        Api.GetAsync($"/api/comparisons?metric={metric}{string.Concat(roomIds.Select(id => $"&room={id}"))}{string.Concat(periods.Select(p => $"&period={p}"))}");
+
+    public async Task<ComparisonView> GetComparisonAsync(string metric, Guid[] roomIds, string[] periods)
+    {
+        var response = await GetComparisonResponseAsync(metric, roomIds, periods);
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<ComparisonView>())!;
+    }
+
     public Task<HttpResponseMessage> RenameMetricAsync(string key, string? name) => Api.PutAsJsonAsync($"/api/metrics/{key}/name", new { name });
 
     public async Task<List<MetricConflictView>> GetMetricConflictsAsync() =>
@@ -336,11 +383,17 @@ public sealed class HomestatApp : WebApplicationFactory<Program>
             return response.IsSuccessStatusCode ? response : null;
         }, "a healthy backend");
 
-    public override async ValueTask DisposeAsync()
+    private async Task StopAsync()
     {
         Api.Dispose();
         _downloads?.Dispose();
         await base.DisposeAsync();
+    }
+
+    public override async ValueTask DisposeAsync()
+    {
+        await StopAsync();
+        await _infra.DropDatabaseAsync(_connectionString);
     }
 }
 
@@ -364,6 +417,20 @@ public record MetricConflictView(string DeviceId, string Metric, string? Unit, s
 public record HistoryView(string Resolution, List<ReadingView> Readings, List<HourView> Hours);
 
 public record HourView(DateTimeOffset Hour, double Min, double Avg, double Max);
+
+public record ComparisonOptionsView(List<RoomView> Rooms, List<PeriodOptionView> Months, List<PeriodOptionView> Seasons, List<PeriodOptionView> Years);
+
+public record PeriodOptionView(string Period, bool HasReadingsBeforeToday);
+
+public record ComparisonView(int? FirstDays, List<RoomComparisonView> Rooms);
+
+public record RoomComparisonView(RoomView Room, List<PeriodView> Periods);
+
+public record PeriodView(
+    string Period, int Days, int DaysWithReadings, double? Average, double? Min, double? Max, double? Difference,
+    int Length, int Completed, List<PointView> Points);
+
+public record PointView(int Position, double Average);
 
 public record PersonView(Guid Id, string Name, string Phone, string ApiKeyHint, bool IsAdmin, List<Guid> RoomIds);
 

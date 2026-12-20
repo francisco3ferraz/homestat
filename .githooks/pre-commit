@@ -52,6 +52,12 @@ if [ -n "$compose" ]; then
   sh -n scripts/e2e.sh
 fi
 
+# A setting Compose came to require after .env was filled in would otherwise show only when the stack next starts. It
+# only warns, as .env isn't part of the commit.
+if [ -f .env ] && ! problem=$(docker compose --profile simulator config -q 2>&1); then
+  echo "pre-commit: warning: the Compose stack won't start with this .env: $problem" >&2
+fi
+
 [ -n "$sections" ] || exit 0
 
 # shellcheck disable=SC2086

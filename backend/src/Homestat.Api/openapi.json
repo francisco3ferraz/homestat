@@ -1145,6 +1145,107 @@
         }
       }
     },
+    "/api/comparisons/options": {
+      "get": {
+        "tags": [
+          "Comparisons"
+        ],
+        "summary": "Lists the Rooms that have Readings for a Metric, and the months, Seasons and years with Readings in any of them. An hour of Readings counts for the Room its Device was in when the hour began, even if the Device has since moved or been forgotten.",
+        "operationId": "GetComparisonOptions",
+        "parameters": [
+          {
+            "name": "metric",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComparisonOptions"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/comparisons": {
+      "get": {
+        "tags": [
+          "Comparisons"
+        ],
+        "summary": "Compares a Metric in each 'room' over two to five 'period's of one kind: months such as 2026-12, Seasons such as 2026-winter,\nnamed by the year they start in, or years such as 2026. They start at midnight in the home's timezone. Each hour with Readings\ncounts equally in an average. For a yes/no Metric that is the share of yes, from 0 to 1, and there is no minimum or maximum.\nToday never counts, and while one of the Periods is under way the figures of them all cover only as many days as it has\ncompleted.",
+        "operationId": "GetComparison",
+        "parameters": [
+          {
+            "name": "metric",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "room",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          },
+          {
+            "name": "period",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comparison"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
     "/api/alert-rules": {
       "get": {
         "tags": [
@@ -1721,6 +1822,63 @@
           }
         }
       },
+      "Comparison": {
+        "required": [
+          "firstDays",
+          "rooms"
+        ],
+        "type": "object",
+        "properties": {
+          "firstDays": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "rooms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoomComparison"
+            }
+          }
+        }
+      },
+      "ComparisonOptions": {
+        "required": [
+          "rooms",
+          "months",
+          "seasons",
+          "years"
+        ],
+        "type": "object",
+        "properties": {
+          "rooms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Room"
+            }
+          },
+          "months": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PeriodOption"
+            }
+          },
+          "seasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PeriodOption"
+            }
+          },
+          "years": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PeriodOption"
+            }
+          }
+        }
+      },
       "ConditionOperator": {
         "enum": [
           "greater-than",
@@ -2156,6 +2314,108 @@
           "rollout-failed"
         ]
       },
+      "PeriodFigures": {
+        "required": [
+          "period",
+          "days",
+          "daysWithReadings",
+          "average",
+          "min",
+          "max",
+          "difference",
+          "length",
+          "completed",
+          "points"
+        ],
+        "type": "object",
+        "properties": {
+          "period": {
+            "type": "string"
+          },
+          "days": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "daysWithReadings": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "average": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "min": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "max": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "difference": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "length": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "completed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PeriodPoint"
+            }
+          }
+        }
+      },
+      "PeriodOption": {
+        "required": [
+          "period",
+          "hasReadingsBeforeToday"
+        ],
+        "type": "object",
+        "properties": {
+          "period": {
+            "type": "string"
+          },
+          "hasReadingsBeforeToday": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PeriodPoint": {
+        "required": [
+          "position",
+          "average"
+        ],
+        "type": "object",
+        "properties": {
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "average": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
       "Person": {
         "required": [
           "id",
@@ -2454,6 +2714,24 @@
           }
         }
       },
+      "RoomComparison": {
+        "required": [
+          "room",
+          "periods"
+        ],
+        "type": "object",
+        "properties": {
+          "room": {
+            "$ref": "#/components/schemas/Room"
+          },
+          "periods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PeriodFigures"
+            }
+          }
+        }
+      },
       "RoomRequest": {
         "required": [
           "name"
@@ -2648,6 +2926,9 @@
     },
     {
       "name": "Readings"
+    },
+    {
+      "name": "Comparisons"
     },
     {
       "name": "Alert Rules"

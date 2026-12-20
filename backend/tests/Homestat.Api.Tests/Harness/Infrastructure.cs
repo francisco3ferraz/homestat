@@ -76,13 +76,41 @@ public sealed class Infrastructure : IAsyncLifetime
     public async Task<string> CreateDatabaseAsync()
     {
         var name = "homestat_" + Guid.NewGuid().ToString("N");
-        await using (var conn = new NpgsqlConnection(_postgres.GetConnectionString()))
-        {
-            await conn.OpenAsync();
-            await using var cmd = new NpgsqlCommand($"create database {name}", conn);
-            await cmd.ExecuteNonQueryAsync();
-        }
+        await ExecuteAsync(_postgres.GetConnectionString(), $"create database {name}");
         return new NpgsqlConnectionStringBuilder(_postgres.GetConnectionString()) { Database = name }.ConnectionString;
+    }
+
+    /// <summary>A database with the migrations up to <paramref name="lastMigration"/>, filled in by <paramref name="rows"/>.</summary>
+    public async Task<string> CreateDatabaseAsync(string lastMigration, string rows)
+    {
+        const string Prefix = "migrations/";
+        var assembly = typeof(Program).Assembly;
+        var names = assembly.GetManifestResourceNames().Where(n => n.StartsWith(Prefix)).Select(n => n[Prefix.Length..]).Order().ToList();
+        Assert.Contains(lastMigration, names);
+
+        var connectionString = await CreateDatabaseAsync();
+        await ExecuteAsync(connectionString, "create table schema_migrations (name text primary key, applied_at timestamptz not null default now())");
+        foreach (var name in names.Take(names.IndexOf(lastMigration) + 1))
+        {
+            using var reader = new StreamReader(assembly.GetManifestResourceStream(Prefix + name)!);
+            await ExecuteAsync(connectionString, await reader.ReadToEndAsync());
+            await ExecuteAsync(connectionString, $"insert into schema_migrations (name) values ('{name}')");
+        }
+        await ExecuteAsync(connectionString, rows);
+        return connectionString;
+    }
+
+    // A database takes shared memory for as long as it exists, and those of the whole suite need more than Docker gives a container.
+    // Forced, as TimescaleDB's background workers stay connected to it.
+    public Task DropDatabaseAsync(string connectionString) =>
+        ExecuteAsync(_postgres.GetConnectionString(), $"drop database {new NpgsqlConnectionStringBuilder(connectionString).Database} with (force)");
+
+    private static async Task ExecuteAsync(string connectionString, string sql)
+    {
+        await using var conn = new NpgsqlConnection(connectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        await cmd.ExecuteNonQueryAsync();
     }
 
     public async ValueTask DisposeAsync()

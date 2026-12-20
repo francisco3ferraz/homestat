@@ -10,8 +10,11 @@ export default defineConfig({
   testDir: 'e2e',
   // The tests share one running home, and some change it, so they take turns.
   workers: 1,
+  // CI uploads the HTML report of a failed run, with its traces.
+  reporter: [['list'], ['html', { open: 'never' }]],
   use: {
     baseURL: process.env.HOMESTAT_URL ?? 'http://localhost:8080',
+    trace: 'retain-on-failure',
   },
   projects: [
     { name: 'log in', testMatch: /\.setup\.ts$/ },
