@@ -118,6 +118,37 @@ test('the Metric, Rooms and months chosen are kept in the URL, through a reload 
   await expect(room(page, cellar)).toBeVisible()
 })
 
+test('each Room’s chart draws a line per month on one scale, and shows every month’s value for the day pointed at', async ({ page }) => {
+  await page.goto('/compare')
+  const chart = (inRoom: string) =>
+    room(page, inRoom).getByRole('img', { name: `Average of each day in ${named(latest)}, ${named(yearEarlier)}.` })
+  // The latest month's two days have one without Readings between them, so only the year earlier's are joined.
+  await expect(chart(attic).locator('polyline')).toHaveCount(1)
+  await expect(chart(cellar).locator('polyline')).toHaveCount(0)
+  // The attic is at 18 to 22.5 °C and the cellar at 10 °C.
+  for (const name of [attic, cellar])
+    for (const tick of ['10', '15', '20']) await expect(chart(name).getByText(tick, { exact: true }).first()).toBeVisible()
+  const heightOf = async (name: string) => (await chart(name).getByText('15', { exact: true }).first().boundingBox())!.y
+  const top = async (name: string) => (await chart(name).boundingBox())!.y
+  expect((await heightOf(attic)) - (await top(attic))).toBeCloseTo((await heightOf(cellar)) - (await top(cellar)), 0)
+
+  const box = (await chart(attic).boundingBox())!
+  // Day 1 is where the plot starts, 44 of the chart's 720 units across; day 3 is two days further on.
+  const pointAt = (day: number) =>
+    chart(attic).hover({ position: { x: ((44 + ((day - 1) * 664) / 30) / 720) * box.width, y: box.height / 2 } })
+  const months = room(page, attic).getByRole('tooltip').getByRole('listitem')
+  await pointAt(1)
+  await expect(months).toHaveText([`${named(latest)}22.5 °C`, `${named(yearEarlier)}20 °C`])
+  await pointAt(3)
+  await expect(months).toHaveText([`${named(latest)}19.5 °C`, `${named(yearEarlier)}no Readings`])
+
+  await room(page, attic).getByText('Show as table').click()
+  const days = room(page, attic).getByRole('table', { name: 'Average of each day' }).getByRole('row')
+  await expect(days.nth(1).getByRole('cell')).toHaveText(['22.5 °C', '20 °C'])
+  await expect(days.nth(2).getByRole('cell')).toHaveText(['no Readings', '18 °C'])
+  await expect(days.nth(3).getByRole('cell')).toHaveText(['19.5 °C', 'no Readings'])
+})
+
 test('without Readings a year earlier it opens on the latest month before instead', async ({ page }) => {
   await page.goto('/compare')
   await metric(page).selectOption({ label: 'Compare damp' })

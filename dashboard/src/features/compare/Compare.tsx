@@ -1,10 +1,12 @@
 import { useEffect, useId, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { api, type Comparison, type ComparisonOptions, type Metric } from '../../api/client'
+import { paddedDomain } from '../../components/chart'
 import { field } from '../../components/fields'
 import PageHeading from '../../components/PageHeading'
 import Panel from '../../components/Panel'
 import { useHomeData } from '../../home/context'
+import ComparisonChart from './ComparisonChart'
 import FiguresTable from './FiguresTable'
 import { fewest, monthName, most, openingMonths } from './months'
 
@@ -163,10 +165,16 @@ function RoomComparisons({ metric, selection }: { metric: Metric; selection: str
 
   if (failed) return <LoadFailed />
   if (!comparison) return <p className="text-sm text-muted">Loading…</p>
+  const domain = paddedDomain(comparison.rooms.flatMap((r) => r.periods.flatMap((p) => p.points.map((point) => point.average))))
   return (
     <div className="grid max-w-4xl gap-6">
       {comparison.rooms.map(({ room, periods }) => (
         <Panel key={room.id} title={room.name}>
+          {periods.every((p) => p.points.length === 0) ? (
+            <p className="m-5 grid h-36 place-items-center rounded-lg bg-sunk text-sm text-muted">No Readings in these months.</p>
+          ) : (
+            <ComparisonChart periods={periods} unit={metric.unit} domain={domain} />
+          )}
           <FiguresTable periods={periods} unit={metric.unit} />
         </Panel>
       ))}

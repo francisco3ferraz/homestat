@@ -1,6 +1,7 @@
 import type { PeriodFigures } from '../../api/client'
 import { formatValue } from '../../lib/units'
 import { monthName } from './months'
+import Swatch from './Swatch'
 
 /** One Room's figures for each month, latest first, each against the latest. */
 export default function FiguresTable({ periods, unit }: { periods: PeriodFigures[]; unit: string | null }) {
@@ -8,7 +9,7 @@ export default function FiguresTable({ periods, unit }: { periods: PeriodFigures
   return (
     <div className="overflow-x-auto">
       <table aria-label="Figures" className="w-full text-sm tabular-nums">
-        <thead className="text-left text-xs text-muted">
+        <thead className="text-left text-xs whitespace-nowrap text-muted">
           <tr>
             <th className="px-5 py-2 font-normal">Month</th>
             <th className="px-5 py-2 font-normal">Average</th>
@@ -22,6 +23,9 @@ export default function FiguresTable({ periods, unit }: { periods: PeriodFigures
           {periods.map((p, i) => (
             <tr key={p.period} className="border-t border-line whitespace-nowrap">
               <th scope="row" className="px-5 py-2.5 text-left font-medium">
+                <span className="mr-3">
+                  <Swatch index={i} />
+                </span>
                 {monthName(p.period)}
               </th>
               <td className="px-5 py-2.5">{show(p.average)}</td>

@@ -1,7 +1,8 @@
 @import 'tailwindcss';
 
-/* Neutral greys throughout; the only colours are status: red Firing, amber Pending, green online. Each token holds its
-   light and dark value, and color-scheme picks one: the OS's under System, or the one the Admin chose. */
+/* Neutral greys throughout; the only colours are status: red Firing, amber Pending, green online, and the Periods of a
+   Comparison, which keep clear of those three. Each token holds its light and dark value, and color-scheme picks one:
+   the OS's under System, or the one the Admin chose. */
 :root {
   color-scheme: light dark;
   --bg: light-dark(#fafafa, #09090b);
@@ -20,6 +21,11 @@
   --pend: light-dark(#d97706, #fbbf24);
   --ok: light-dark(#16a34a, #4ade80);
   --off: light-dark(#a1a1aa, #52525b);
+  --period-1: light-dark(#18181b, #f4f4f5);
+  --period-2: light-dark(#2563eb, #60a5fa);
+  --period-3: light-dark(#c026d3, #e879f9);
+  --period-4: light-dark(#0e7490, #22d3ee);
+  --period-5: light-dark(#92400e, #d4a373);
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -46,6 +52,11 @@
   --color-pend: var(--pend);
   --color-ok: var(--ok);
   --color-off: var(--off);
+  --color-period-1: var(--period-1);
+  --color-period-2: var(--period-2);
+  --color-period-3: var(--period-3);
+  --color-period-4: var(--period-4);
+  --color-period-5: var(--period-5);
   --font-sans: Inter, ui-sans-serif, system-ui, 'Segoe UI', sans-serif;
   --ease-out: var(--ease);
   /* A dialog's backdrop fades in while the dialog scales in. */

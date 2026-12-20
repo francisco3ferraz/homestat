@@ -1,5 +1,6 @@
 import { useState, type PointerEvent } from 'react'
 import type { MetricKind, ReadingHistory } from '../api/client'
+import { niceTicks, paddedDomain, tooltipPosition } from './chart'
 
 const width = 600
 const height = 200
@@ -62,7 +63,8 @@ export default function HistoryChart({ history, from, to, kind, unit, intervalSe
 
   // A yes/no rule has no line to draw: its condition is the whole of either value.
   const lines = boolean ? [] : thresholds
-  const [lo, hi] = boolean ? [0, 1] : valueDomain(points, lines)
+  // Wide enough for every threshold too, so a line the Readings never came near still shows how far off it is.
+  const [lo, hi] = boolean ? [0, 1] : paddedDomain([...points.flatMap((p) => [p.min, p.max]), ...lines.map((l) => l.value)])
   const x = (t: number) => margin.left + ((Math.min(Math.max(t, from), to) - from) / (to - from)) * plotWidth
   const y = (v: number) => margin.top + plotHeight - ((v - lo) / (hi - lo)) * plotHeight
   const yTicks = boolean ? [] : niceTicks(lo, hi)
@@ -249,29 +251,4 @@ function yesPeriods(segments: Point[][], hourly: boolean, intervalSeconds: numbe
     })
   }
   return periods
-}
-
-// Near either edge the tooltip hangs inward, so it never runs off the chart.
-function tooltipPosition(at: number) {
-  const shift = at < 0.25 ? 0 : at > 0.75 ? -100 : -50
-  return { left: `${at * 100}%`, transform: `translateX(${shift}%)` }
-}
-
-// Wide enough for every value and threshold, so a line the Readings never came near still shows how far off it is.
-function valueDomain(points: Point[], thresholds: Threshold[]): [number, number] {
-  const lo = Math.min(...points.map((p) => p.min), ...thresholds.map((t) => t.value))
-  const hi = Math.max(...points.map((p) => p.max), ...thresholds.map((t) => t.value))
-  if (lo === hi) return [lo - 1, hi + 1]
-  const pad = (hi - lo) * 0.1
-  return [lo - pad, hi + pad]
-}
-
-// Round-numbered ticks (steps of 1, 2 or 5 times a power of ten) inside the domain.
-function niceTicks(lo: number, hi: number) {
-  const rough = (hi - lo) / 4
-  const power = 10 ** Math.floor(Math.log10(rough))
-  const step = [1, 2, 5, 10].map((m) => m * power).find((s) => s >= rough)!
-  const ticks = []
-  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) ticks.push(Number(v.toFixed(10)))
-  return ticks
 }
