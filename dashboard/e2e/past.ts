@@ -54,8 +54,8 @@ const list = (values: string[]) => values.map((v) => `'${v}'`).join(', ')
 
 /**
  * Fills the throwaway database with Readings from earlier days, which no simulated Device can report, and their
- * Hourly Summaries, for the tests of the file that calls it. It removes them afterwards, and before, in case an earlier
- * run on a kept stack was cut short.
+ * Hourly Summaries, for the tests of the file that calls it. It removes them afterwards, unless E2E_KEEP=1, and
+ * before, in case an earlier run on a kept stack left them.
  */
 export function seedPast({ rooms, metrics, readings }: Past) {
   const keys = Object.keys(metrics)
@@ -97,7 +97,8 @@ export function seedPast({ rooms, metrics, readings }: Past) {
           .join(', ')}) as r (device_id, metric, at, numeric_value, boolean_value);
       ${summarize}`),
   )
-  test.afterAll(() => runSql(remove))
+  // A kept stack keeps them too, to look at the pages they fill.
+  if (process.env.E2E_KEEP !== '1') test.afterAll(() => runSql(remove))
 }
 
 // In the database container of the Compose project scripts/e2e.sh starts, so it can never touch the home's own.

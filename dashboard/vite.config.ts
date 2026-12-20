@@ -12,5 +12,7 @@ export default defineConfig({
     proxy: {
       '/api': apiUrl,
     },
+    // Vite reloads every open page when an HTML file changes, and Playwright writes its report as HTML.
+    watch: { ignored: ['**/playwright-report/**', '**/test-results/**'] },
   },
 })
