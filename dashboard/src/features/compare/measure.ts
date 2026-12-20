@@ -12,7 +12,7 @@ export function measureOf({ kind, unit }: Metric): Measure {
 
 /** A yes/no Metric's Comparison with its shares of yes, from 0 to 1, as percentages. */
 export function inPercent(comparison: Comparison): Comparison {
-  const percent = (share: number | null) => share && share * 100
+  const percent = (share: number | null) => (share === null ? null : share * 100)
   return {
     ...comparison,
     rooms: comparison.rooms.map(({ room, periods }) => ({

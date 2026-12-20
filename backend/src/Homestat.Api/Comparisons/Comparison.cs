@@ -29,5 +29,5 @@ public sealed record PeriodFigures(
     int Length, int Completed, IReadOnlyList<PeriodPoint> Points);
 
 /// <param name="Position">The number of the day, or of a year's month, from the start of its Period, the first being 1.</param>
-/// <param name="Average">The mean of its Hourly Summaries' averages, each hour counting equally.</param>
+/// <param name="Average">The mean of its Hourly Summaries' averages, each hour counting equally; for a yes/no Metric the share of yes, from 0 to 1.</param>
 public sealed record PeriodPoint(int Position, double Average);
