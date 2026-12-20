@@ -64,4 +64,4 @@ The platform runs on one old Linux laptop, lid closed, with no desktop or browse
 
 ## Commits
 
-Each commit is one cohesive piece of related logic: a feature together with its tests, schema and wiring, small enough to review in one sitting. A pure module whose ticket stops short of wiring it in may land before the code that uses it. A change to the API's shape lands in one commit with the dashboard code its generated types break. Flag both extremes: a whole ticket in one commit, and a stream of tiny commits (a one-line config tweak or a single review fix on its own) that belong with the logic they change.
+Each commit is one cohesive piece of related logic: a feature together with its tests, schema and wiring, small enough to review in one sitting. A pure module may land before the code that uses it. A change to the API's shape lands in one commit with the dashboard code its generated types break. Flag both extremes: a whole feature in one commit, and a stream of tiny commits (a one-line config tweak or a single review fix on its own) that belong with the logic they change.
