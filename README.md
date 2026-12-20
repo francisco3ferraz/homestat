@@ -1,10 +1,10 @@
 # Homestat
 
-A self-hosted home monitoring platform. ESP32 Devices around the house report temperature, humidity and other Readings over MQTT. A backend on an old laptop stores them, sends WhatsApp messages when something needs attention, and serves a dashboard reached over Tailscale.
+A self-hosted home monitoring platform. ESP32 Devices around the house report temperature, humidity and other Readings over MQTT. A backend on an old laptop stores them, sends Notifications on WhatsApp when something needs attention, and serves a dashboard reached over Tailscale.
 
 - **Devices discover themselves.** A Device announces its Sensors and Metrics when it connects, and shows up as Unassigned until it is placed in a Room. When it announces a Metric in a different unit or kind from the one the home already has, the Admin resolves the Metric Conflict.
 - **Live and past Readings.** The Overview shows every Room's latest Readings as they arrive. A Device's page charts each Metric over the last hour, day, week or month. Raw Readings are kept for 30 days and Hourly Summaries for good.
-- **Alerts on WhatsApp.** Alert Rules watch a Metric in some Rooms or on one Device, optionally for a while, with reminders while an Alert stays Firing. The Persons subscribed to a Room get a WhatsApp message through CallMeBot when an Alert fires and resolves, and Admins also hear when a Device goes offline. Every Notification is logged with its delivery status.
+- **Alerts on WhatsApp.** Alert Rules watch a Metric in some Rooms or on one Device, optionally for a while, with reminders while an Alert stays Firing. The Persons subscribed to a Room get a Notification on WhatsApp through CallMeBot when an Alert fires and resolves, and Admins also hear when a Device goes offline. Every Notification is logged with its delivery status.
 - **Comparisons.** The Compare page sets two to five months, Seasons or years side by side for one Metric in each Room, by the Room each Device was in at the time.
 - **Firmware updates over the air.** The Admin uploads a Firmware Release and rolls it out to one Test Device first. When that passes, the other Devices can be updated from the dashboard, and a Release that fails is rolled back by the Device itself.
 - **A simulated home** of fake Devices, for development, the end-to-end tests and trying it out.
