@@ -23,7 +23,7 @@ public sealed class ComparisonStore(NpgsqlDataSource db, HomeTimezone timezone, 
     public async Task<ComparisonOptions?> OptionsAsync(string metric)
     {
         await using var conn = await db.OpenConnectionAsync();
-        if (!await MetricExistsAsync(conn, metric))
+        if (await MetricKindAsync(conn, metric) is null)
             return null;
         var rooms = await conn.QueryAsync<Room>($"""
             {RoomHours}
@@ -54,7 +54,7 @@ public sealed class ComparisonStore(NpgsqlDataSource db, HomeTimezone timezone, 
     public async Task<Comparison?> CompareAsync(string metric, IReadOnlyList<Guid> roomIds, IReadOnlyList<Period> chosen)
     {
         await using var conn = await db.OpenConnectionAsync();
-        if (!await MetricExistsAsync(conn, metric))
+        if (await MetricKindAsync(conn, metric) is not { } kind)
             return null;
         var ids = roomIds.Distinct().ToArray();
         var rooms = (await conn.QueryAsync<Room>("select id, name from rooms where id = any(@ids) order by lower(name), id", new { ids })).ToList();
@@ -102,8 +102,10 @@ public sealed class ComparisonStore(NpgsqlDataSource db, HomeTimezone timezone, 
             return new RoomComparison(room, periods.Select(p =>
             {
                 var covered = figures.GetValueOrDefault((room.Id, p.Start));
+                // Those of a yes/no Metric would only say whether it was ever no and ever yes.
+                var extremes = kind == "numeric" ? covered : null;
                 return new PeriodFigures(
-                    p.ToString(), DaysCovered(p), covered?.Days ?? 0, covered?.Average, covered?.Min, covered?.Max, covered?.Average - latest,
+                    p.ToString(), DaysCovered(p), covered?.Days ?? 0, covered?.Average, extremes?.Min, extremes?.Max, covered?.Average - latest,
                     p.Length, p.PointsCompleted(today), points[(room.Id, p.Start)].ToList());
             }).ToList());
         }).ToList());
@@ -112,8 +114,9 @@ public sealed class ComparisonStore(NpgsqlDataSource db, HomeTimezone timezone, 
     // The day under way in the home.
     private DateOnly Today() => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), timezone.Zone).DateTime);
 
-    private static Task<bool> MetricExistsAsync(NpgsqlConnection conn, string metric) =>
-        conn.ExecuteScalarAsync<bool>("select exists (select 1 from metrics where key = @metric)", new { metric });
+    /// <returns>Null when there is no such Metric.</returns>
+    private static Task<string?> MetricKindAsync(NpgsqlConnection conn, string metric) =>
+        conn.ExecuteScalarAsync<string?>("select kind from metrics where key = @metric", new { metric });
 
     private sealed record MonthRow(DateOnly Start, bool HasReadingsBeforeToday);
 

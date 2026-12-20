@@ -10,6 +10,10 @@ public sealed class ComparisonTests(Infrastructure infra, SharedApp shared) : IC
         {"name":"Thermometer","sensors":[{"key":"dht11","metrics":[{"key":"temperature","name":"Temperature","unit":"°C","kind":"numeric","interval":30}]}]}
         """;
 
+    private const string MotionAnnounce = """
+        {"name":"Motion detector","sensors":[{"key":"pir","metrics":[{"key":"motion","name":"Motion","kind":"boolean","interval":30}]}]}
+        """;
+
     [Fact]
     public async Task The_same_month_in_two_years_is_compared_with_every_hour_counting_equally()
     {
@@ -343,6 +347,76 @@ public sealed class ComparisonTests(Infrastructure infra, SharedApp shared) : IC
         Assert.Equal([new PointView(2, 17), new PointView(3, 35)], periods[1].Points);
     }
 
+    [Fact]
+    public async Task A_yes_no_metric_is_compared_by_its_share_of_yes_with_every_hour_counting_equally_and_no_minimum_or_maximum()
+    {
+        await using var app = await HomestatApp.StartAsync(infra);
+        await using var device = await app.AnnouncedDeviceAsync(MotionAnnounce);
+        var kitchen = await app.CreateRoomAsync("Kitchen");
+        (await app.PlaceDeviceAsync(device.Id, kitchen.Id)).EnsureSuccessStatusCode();
+
+        // December's hours are yes for 1/4, 1, 1 and 0 of their Readings, so 9/16 over the month; by Reading it would be 3/7, by day 3/8.
+        await PublishMotionAsync(app, device, "2026-12-02T10:10Z", true);
+        await PublishMotionAsync(app, device, "2026-12-02T10:20Z", false);
+        await PublishMotionAsync(app, device, "2026-12-02T10:30Z", false);
+        await PublishMotionAsync(app, device, "2026-12-02T10:40Z", false);
+        await PublishMotionAsync(app, device, "2026-12-02T11:10Z", true);
+        await PublishMotionAsync(app, device, "2026-12-02T12:10Z", true);
+        await PublishMotionAsync(app, device, "2026-12-05T10:10Z", false);
+        await PublishMotionAsync(app, device, "2027-01-03T10:10Z", true);
+        await PublishMotionAsync(app, device, "2027-01-03T10:20Z", false);
+        app.Clock.SetUtcNow(At("2027-02-01T00:00Z"));
+
+        var room = Assert.Single((await app.GetComparisonAsync("motion", [kitchen.Id], ["2026-12", "2027-01"])).Rooms);
+
+        Assert.Equal(
+            [
+                new Figures("2027-01", Average: 0.5, Min: null, Max: null, Difference: 0, DaysWithReadings: 1, Days: 31),
+                new Figures("2026-12", Average: 0.5625, Min: null, Max: null, Difference: 0.0625, DaysWithReadings: 2, Days: 31),
+            ],
+            room.Periods.Select(FiguresOf));
+        Assert.Equal([new PointView(3, 0.5)], room.Periods[0].Points);
+        Assert.Equal([new PointView(2, 0.75), new PointView(5, 0)], room.Periods[1].Points);
+    }
+
+    [Fact]
+    public async Task A_yes_no_metrics_years_are_cut_to_the_days_the_one_under_way_has_completed()
+    {
+        await using var app = await HomestatApp.StartAsync(infra);
+        await using var device = await app.AnnouncedDeviceAsync(MotionAnnounce);
+        var kitchen = await app.CreateRoomAsync("Kitchen");
+        (await app.PlaceDeviceAsync(device.Id, kitchen.Id)).EnsureSuccessStatusCode();
+
+        // 69 days are over on 10 March 2028, up to 10 March in 2027: with 11 March its share would be 3/4, not 5/8.
+        await PublishMotionAsync(app, device, "2027-02-14T10:10Z", true);
+        await PublishMotionAsync(app, device, "2027-03-10T10:10Z", true);
+        await PublishMotionAsync(app, device, "2027-03-10T10:20Z", false);
+        await PublishMotionAsync(app, device, "2027-03-10T10:30Z", false);
+        await PublishMotionAsync(app, device, "2027-03-10T10:40Z", false);
+        await PublishMotionAsync(app, device, "2027-03-11T10:10Z", true);
+        // January's hours are 3/4 yes; by day it would be 1/2. The year's are 1/2 yes; by month it would be 3/8.
+        await PublishMotionAsync(app, device, "2028-01-05T10:10Z", true);
+        await PublishMotionAsync(app, device, "2028-01-05T11:10Z", true);
+        await PublishMotionAsync(app, device, "2028-01-05T12:10Z", true);
+        await PublishMotionAsync(app, device, "2028-01-06T10:10Z", false);
+        await PublishMotionAsync(app, device, "2028-03-02T10:10Z", false);
+        await PublishMotionAsync(app, device, "2028-03-02T11:10Z", false);
+        app.Clock.SetUtcNow(At("2028-03-10T12:00Z"));
+
+        var comparison = await app.GetComparisonAsync("motion", [kitchen.Id], ["2028", "2027"]);
+
+        Assert.Equal(69, comparison.FirstDays);
+        var periods = Assert.Single(comparison.Rooms).Periods;
+        Assert.Equal(
+            [
+                new Figures("2028", Average: 0.5, Min: null, Max: null, Difference: 0, DaysWithReadings: 3, Days: 69),
+                new Figures("2027", Average: 0.625, Min: null, Max: null, Difference: 0.125, DaysWithReadings: 2, Days: 69),
+            ],
+            periods.Select(FiguresOf));
+        Assert.Equal([new PointView(1, 0.75)], periods[0].Points);
+        Assert.Equal([new PointView(2, 1), new PointView(3, 0.625)], periods[1].Points);
+    }
+
     // The backend's clock stands at 1 December 2026.
     [Theory]
     [InlineData("")]
@@ -395,6 +469,9 @@ public sealed class ComparisonTests(Infrastructure infra, SharedApp shared) : IC
 
     private static Task PublishAsync(HomestatApp app, FakeDevice device, string at, int temperature) =>
         app.PublishReadingsAsync(device, At(at), $$"""{"temperature":{{temperature}}}""");
+
+    private static Task PublishMotionAsync(HomestatApp app, FakeDevice device, string at, bool motion) =>
+        app.PublishReadingsAsync(device, At(at), $$"""{"motion":{{(motion ? "true" : "false")}}}""");
 
     private static Figures FiguresOf(PeriodView p) => new(p.Period, p.Average, p.Min, p.Max, p.Difference, p.DaysWithReadings, p.Days);
 

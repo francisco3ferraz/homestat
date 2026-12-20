@@ -31,8 +31,9 @@ public static class ComparisonEndpoints
             .WithSummary("""
                 Compares a Metric in each 'room' over two to five 'period's of one kind: months such as 2026-12, Seasons such as 2026-winter,
                 named by the year they start in, or years such as 2026. They start at midnight in the home's timezone. Each hour with Readings
-                counts equally in an average. Today never counts, and while one of the Periods is under way the figures of them all cover only
-                as many days as it has completed.
+                counts equally in an average. For a yes/no Metric that is the share of yes, from 0 to 1, and there is no minimum or maximum.
+                Today never counts, and while one of the Periods is under way the figures of them all cover only as many days as it has
+                completed.
                 """);
 
         return app;

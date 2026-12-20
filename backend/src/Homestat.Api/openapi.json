@@ -1184,7 +1184,7 @@
         "tags": [
           "Comparisons"
         ],
-        "summary": "Compares a Metric in each 'room' over two to five 'period's of one kind: months such as 2026-12, Seasons such as 2026-winter,\nnamed by the year they start in, or years such as 2026. They start at midnight in the home's timezone. Each hour with Readings\ncounts equally in an average. Today never counts, and while one of the Periods is under way the figures of them all cover only\nas many days as it has completed.",
+        "summary": "Compares a Metric in each 'room' over two to five 'period's of one kind: months such as 2026-12, Seasons such as 2026-winter,\nnamed by the year they start in, or years such as 2026. They start at midnight in the home's timezone. Each hour with Readings\ncounts equally in an average. For a yes/no Metric that is the share of yes, from 0 to 1, and there is no minimum or maximum.\nToday never counts, and while one of the Periods is under way the figures of them all cover only as many days as it has\ncompleted.",
         "operationId": "GetComparison",
         "parameters": [
           {

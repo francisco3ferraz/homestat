@@ -17,7 +17,9 @@ public sealed record RoomComparison(Room Room, IReadOnlyList<PeriodFigures> Peri
 /// <param name="Period">The month, Season or year, such as 2026-12, 2026-winter or 2026.</param>
 /// <param name="Days">How many days the figures cover.</param>
 /// <param name="DaysWithReadings">How many of them have Readings.</param>
-/// <param name="Average">The mean of their Hourly Summaries' averages, each hour counting equally.</param>
+/// <param name="Average">The mean of their Hourly Summaries' averages, each hour counting equally; for a yes/no Metric the share of yes, from 0 to 1.</param>
+/// <param name="Min">Null for a yes/no Metric.</param>
+/// <param name="Max">Null for a yes/no Metric.</param>
 /// <param name="Difference">Its average minus that of the latest Period in the Comparison; null when either has no Readings.</param>
 /// <param name="Length">How many days the whole month or Season has, or 12 for a year, whose points are months.</param>
 /// <param name="Completed">How many of those are over.</param>
