@@ -26,6 +26,8 @@ The backend is tested as a black box, through `backend/tests/Homestat.Api.Tests/
 
 Flag tests that read database rows, call internal types directly, or swap other services. Expected values come from an independent source (a literal, a golden contract example), never recomputed the way the code computes them. An expected value worked out by hand or by another tool (a hash, an encoded frame) says beside it how it was worked out, so a reviewer can tell it wasn't copied from the code's own output.
 
+A test of a calculation uses figures for which the likeliest wrong calculation gives a different answer. Work that answer out too: hours averaging 21, 24 and 18 don't show that each hour counts equally if averaging their Readings also gives 21. Flag figures that both calculations fit.
+
 A migration that moves or fills in data has a test in `MigrationTests`. It may write rows, but only through `HomestatApp.StartUpgradedAsync`, on the schema as it was before that migration; what the upgraded backend made of them is still read over REST. Flag such a migration without one.
 
 The Rule Engine (`backend/src/Homestat.RuleEngine`) is the one other seam. It's pure, with no I/O and no clock of its own, so `backend/tests/Homestat.RuleEngine.Tests` calls `Engine.Evaluate` directly with table-driven cases. Exhaustive edge cases of conditions, windows, reminders, precedence and force-resolve belong there, not in the black-box suite. Those tests still go only through `Evaluate` and the types it takes and returns.
